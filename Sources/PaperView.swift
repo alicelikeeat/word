@@ -381,7 +381,6 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let t = now, dt = CGFloat(min(0.05, max(0, t - last)))
         last = t
         let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
-        var busy = false
         var busy = dragging
         if let f = flight {
             let p = min(1, CGFloat((t - f.t0) / f.dur)), e = 1 - pow(1 - p, 3)

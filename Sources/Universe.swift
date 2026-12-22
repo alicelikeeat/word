@@ -85,7 +85,7 @@ enum Multiverse {
         Material(id: "book", name: "书纸", craft: "铅印", kind: 0, slice: 0, paper: 0xF4ECDB, ink: 0x1A1715, title: 0x141210, mine: 0x1D3F78, ai: 0x0A6A74, relief: 0.152, tone: 0.0088),
         Material(id: "xuan", name: "生宣", craft: "水墨", kind: 1, slice: 1, paper: 0xF3EEDF, ink: 0x15171B, title: 0x15171B, mine: 0xA8291C, ai: 0x1F5C6B, relief: 0.238, tone: 0.011, torn: 1),
         Material(id: "gold", name: "磁青纸", craft: "泥金", kind: 2, slice: 2, paper: 0x182541, ink: 0xE8B04A, title: 0xE8B04A, mine: 0xE4E2DA, ai: 0x8FD8C8, relief: 0.213, tone: 0.0708, dark: true),
-        Material(id: "stone", name: "青石", craft: "刻字", kind: 3, slice: 3, paper: 0x40484B, ink: 0xF0EFE8, title: 0xF0EFE8, mine: 0xF7CF74, ai: 0x9BDCD0, relief: 0.19, tone: 0.109, dark: true, thick: 1.8),
+        Material(id: "stone", name: "青石", craft: "刻字", kind: 3, slice: 3, paper: 0x373E41, ink: 0xF0EFE8, title: 0xF0EFE8, mine: 0xF7CF74, ai: 0x9BDCD0, relief: 0.19, tone: 0.109, dark: true, thick: 1.8),
         Material(id: "silk", name: "绢", craft: "墨与朱砂", kind: 4, slice: 4, paper: 0xDACDB2, ink: 0x120E0C, title: 0x120E0C, mine: 0x8A1D12, ai: 0x1F5F58, relief: 0.553, tone: 0.0351),
         Material(id: "brass", name: "黄铜", craft: "蚀刻", kind: 5, slice: 5, paper: 0xB8975C, ink: 0x17110B, title: 0x17110B, mine: 0x5A1712, ai: 0x0E3B3E, relief: 0.125, tone: 0.0349, thick: 1.25),
         Material(id: "lacquer", name: "黑漆", craft: "螺钿", kind: 6, slice: 6, paper: 0x17100E, ink: 0xDCDCD6, title: 0xDCDCD6, mine: 0xE2B65C, ai: 0x7FD0C4, relief: 0.125, tone: 0.06, dark: true, thick: 1.25),
