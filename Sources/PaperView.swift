@@ -320,10 +320,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             guard let l = labels[c.id] else { continue }
             l.alpha = a
             guard a > 0 else { continue }
-            let p = screen(CGPoint(x: c.rect.midX, y: c.rect.minY))
+            let p = screen(CGPoint(x: c.rect.midX, y: c.rect.midY))
             let w = max(90, c.rect.width * k)
             l.bounds = CGRect(x: 0, y: 0, width: w, height: 60)
-            l.center = CGPoint(x: p.x, y: p.y - 34)
+            l.center = p
         }
     }
 

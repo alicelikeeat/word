@@ -18,23 +18,50 @@ struct Board {
 
     mutating func build(_ paper: Paper) {
         boxes = []; columns = []
+        var heights: [Int: CGFloat] = [:]
+        for st in paper.streams {
+            let face = Multiverse.face(st.universe.face)
+            for g in st.segs { heights[st.id, default: -Layout.gap] += layout(of: g, face: face).height + Layout.gap }
+        }
+        let tops = Self.shelve(paper, heights)
         var kept: [Int: (ids: [UInt32], face: String, layout: SegLayout)] = [:]
         for st in paper.streams {
-            var y = CGFloat(st.y)
+            let top = tops[st.id] ?? CGFloat(st.y)
+            var y = top
             let face = Multiverse.face(st.universe.face)
             for g in st.segs {
-                let l: SegLayout
-                if let c = cache[g.id], c.face == face.id, c.ids == g.ids { l = c.layout } else { l = Layout.seg(g.chars, face: face) }
+                let l = layout(of: g, face: face)
                 kept[g.id] = (g.ids, face.id, l)
                 boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: CGFloat(st.x), y: y, layout: l, count: g.chars.count))
                 y += l.height + Layout.gap
             }
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix(10)) } ?? ""
             columns.append(Column(id: st.id, title: st.title.isEmpty ? first : st.title,
-                                  rect: CGRect(x: st.x, y: st.y, width: Layout.width, height: max(Layout.lineHeight, y - CGFloat(st.y) - Layout.gap)),
+                                  rect: CGRect(x: st.x, y: top, width: Layout.width, height: max(Layout.lineHeight, y - top - Layout.gap)),
                                   universe: st.universe))
         }
         cache = kept
+    }
+
+    private mutating func layout(of g: Seg, face: Face) -> SegLayout {
+        if let c = cache[g.id], c.face == face.id, c.ids == g.ids { return c.layout }
+        let l = Layout.seg(g.chars, face: face)
+        cache[g.id] = (g.ids, face.id, l)
+        return l
+    }
+
+    /// 上面的字写长了，下面的一栏自己往下让；写的字删了，它又回到原处
+    private static func shelve(_ paper: Paper, _ heights: [Int: CGFloat]) -> [Int: CGFloat] {
+        var tops: [Int: CGFloat] = [:], placed: [(st: Stream, bottom: CGFloat)] = []
+        for st in paper.streams.sorted(by: { $0.y < $1.y }) {
+            var y = CGFloat(st.y)
+            for p in placed where abs(p.st.x - st.x) < Double(Layout.width) + 20 {
+                y = max(y, p.bottom + (p.st.universe.material == st.universe.material ? 40 : 170))
+            }
+            tops[st.id] = y
+            placed.append((st, y + (heights[st.id] ?? 0)))
+        }
+        return tops
     }
 
     func box(_ seg: Int) -> Box? { boxes.first { $0.seg == seg } }

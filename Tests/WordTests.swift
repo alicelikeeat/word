@@ -119,4 +119,21 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(Set(Multiverse.materials.map(\.id)).count, Multiverse.materials.count)
         XCTAssertEqual(Set(Multiverse.faces.map(\.id)).count, Multiverse.faces.count)
     }
+
+    func testColumnsMakeRoomForEachOther() {
+        let p = Paper(), a = p.makeSeg(.mine, "短")
+        p.addStream(title: "", x: 0, y: 0, segs: [a])
+        p.addStream(title: "", x: 30, y: 240, segs: [p.makeSeg(.mine, "下面")], universe: Universe(face: "song", material: "gold"))
+        p.addStream(title: "", x: 600, y: 240, segs: [p.makeSeg(.mine, "旁边")])
+        var b = Board()
+        b.build(p)
+        XCTAssertEqual(b.columns[1].rect.minY, 240)
+        p.setText(a.id, Array(String(repeating: "字", count: 400)))
+        b.build(p)
+        XCTAssertGreaterThanOrEqual(b.columns[1].rect.minY, b.columns[0].rect.maxY + 170)
+        XCTAssertEqual(b.columns[2].rect.minY, 240)
+        p.setText(a.id, ["短"])
+        b.build(p)
+        XCTAssertEqual(b.columns[1].rect.minY, 240)
+    }
 }

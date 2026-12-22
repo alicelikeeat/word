@@ -136,7 +136,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> tex [[texture(0)
         }
     }
     if (ink == 5) alpha *= .55;
-    alpha *= i.alpha;
+    alpha *= i.alpha * mix(.20, 1., smoothstep(.36, .60, u[1].x));      // 远看时正文淡下去，让题目站出来
     return float4(saturate(col) * alpha, alpha);
 }
 

@@ -82,7 +82,14 @@ enum Multiverse {
         Material(id: "diamond", name: "钻石", base: 0xBFD9EE, light: 0xFFFFFF, mine: 0xF3A6C4, ai: 0x8FF0D8, paper: 0x0B1020, paper2: 0x27375C, metal: 0.35, facet: 1, sparkle: 1, glow: 0.3, rainbow: 0.8, liquid: 0.5),
         Material(id: "jade", name: "琉璃", base: 0x0E7A5C, light: 0x63C7A4, mine: 0xC2502E, ai: 0x2C6BC4, paper: 0xF1F8F4, paper2: 0xBFE3D5, metal: 0.55, rainbow: 0.25, liquid: 1.2),
         Material(id: "lava", name: "熔岩", base: 0xFF6A1F, light: 0xFFE9A0, mine: 0xFFC23D, ai: 0x7BE0FF, paper: 0x160806, paper2: 0x5A1608, metal: 0.4, bleed: 0.35, glow: 1, liquid: 1.7, grain: 0.5),
-        Material(id: "night", name: "星夜", base: 0xDCE6FF, light: 0xFFFFFF, mine: 0xFFB58A, ai: 0x8DF2E0, paper: 0x070B1F, paper2: 0x23306B, sparkle: 0.3, glow: 0.7, liquid: 1.1, stars: 1)
+        Material(id: "night", name: "星夜", base: 0xDCE6FF, light: 0xFFFFFF, mine: 0xFFB58A, ai: 0x8DF2E0, paper: 0x070B1F, paper2: 0x23306B, sparkle: 0.3, glow: 0.7, liquid: 1.1, stars: 1),
+        Material(id: "silver", name: "白银", base: 0xA9B2BC, light: 0xFFFFFF, mine: 0xE08B7A, ai: 0x7FD0E0, paper: 0x15181C, paper2: 0x353C45, metal: 1, sparkle: 0.3, glow: 0.15, liquid: 0.8),
+        Material(id: "cinnabar", name: "朱砂", base: 0xB3261A, light: 0xE0705A, mine: 0x1C1A18, ai: 0x1F6B63, paper: 0xF7EFDF, paper2: 0xE2CFA8, bleed: 0.55, liquid: 1.2, grain: 0.8),
+        Material(id: "porcelain", name: "青花", base: 0x1D3F94, light: 0x5D86D6, mine: 0xB4382A, ai: 0x0F7A6A, paper: 0xF5F9FC, paper2: 0xD3E1EF, metal: 0.35, bleed: 0.35, liquid: 1),
+        Material(id: "neon", name: "霓虹", base: 0xFF4FC3, light: 0xFFE3F6, mine: 0x5CF2FF, ai: 0xC6FF5E, paper: 0x0D0614, paper2: 0x34104A, metal: 0.25, glow: 1, liquid: 1.3),
+        Material(id: "ice", name: "寒冰", base: 0x2F7FA8, light: 0x7FC4E2, mine: 0xC04A5E, ai: 0x4A55B8, paper: 0xEDF7FB, paper2: 0xB9DCEB, metal: 0.4, facet: 0.55, rainbow: 0.2, liquid: 0.4),
+        Material(id: "amethyst", name: "紫晶", base: 0xB48CFF, light: 0xF3E8FF, mine: 0xFFB36B, ai: 0x86F0D0, paper: 0x140A26, paper2: 0x3B2168, metal: 0.4, facet: 0.8, sparkle: 0.6, glow: 0.45, rainbow: 0.35, liquid: 0.7),
+        Material(id: "aurora", name: "极光", base: 0x7DF5C1, light: 0xE6FFF5, mine: 0xFFA3D1, ai: 0x9DB8FF, paper: 0x04141A, paper2: 0x0F5A55, sparkle: 0.2, glow: 0.8, rainbow: 0.5, liquid: 1.6, stars: 0.6)
     ]
 
     /// 深色模式下的素墨

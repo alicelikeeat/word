@@ -91,7 +91,7 @@ final class WordUITests: XCTestCase {
         for (m, f) in [("ink", "liujian"), ("gold", "mashan"), ("diamond", "huangyou"), ("jade", "xiaowei"), ("lava", "kuaile"), ("night", "zhimang")] {
             let b = app.buttons["材质-\(m)"], c = app.buttons["字体-\(f)"]
             var n = 0
-            while !b.isHittable, n < 4 { app.buttons["材质-gold"].swipeLeft(); n += 1 }
+            while !b.isHittable, n < 8 { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '材质-'")).allElementsBoundByIndex.first { $0.isHittable }?.swipeLeft(); n += 1 }
             b.tap()
             n = 0
             while !c.isHittable, n < 8 { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '字体-'")).allElementsBoundByIndex.first { $0.isHittable }?.swipeLeft(); n += 1 }
@@ -101,11 +101,19 @@ final class WordUITests: XCTestCase {
             shot("11-\(m)")
             app.buttons["宇宙"].tap(); sleep(1)
         }
+        for m in ["silver", "cinnabar", "porcelain", "neon", "ice", "amethyst", "aurora"] {
+            let b = app.buttons["材质-\(m)"]
+            var n = 0
+            while !b.isHittable, n < 8 { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '材质-'")).allElementsBoundByIndex.first { $0.isHittable }?.swipeLeft(); n += 1 }
+            b.tap(); sleep(2)
+            XCTAssertEqual(probe[3], m)
+            shot("12-\(m)")
+        }
         app.buttons["穿越"].tap(); sleep(2)
-        XCTAssertNotEqual(probe[3], "night")
+        XCTAssertNotEqual(probe[3], "aurora")
         app.buttons["好了"].tap(); sleep(1)
         app.buttons["看全部"].tap(); sleep(2)
-        shot("12-多重宇宙远看")
+        shot("14-多重宇宙远看")
     }
 
     /// 手指按在水面上时字怎么让开
