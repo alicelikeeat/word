@@ -68,11 +68,18 @@ jobs:
         with: { name: shots, path: shots, if-no-files-found: ignore }
 
   ipa:
-    runs-on: macos-26
-    timeout-minutes: 30
+    # arm 的机器常常排不上队，编译安装包用 intel 的
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: xcodebuild -version && brew install xcodegen && xcodegen generate
+      - name: Newest Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          brew install xcodegen && xcodegen generate
       - name: Build (no signing)
         run: |
           set -o pipefail
