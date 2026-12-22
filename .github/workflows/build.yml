@@ -16,11 +16,15 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: xcodebuild -version && brew install xcodegen && xcodegen generate
+      - run: |
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version && xcrun simctl list runtimes
+          brew install xcodegen && xcodegen generate
       - name: Pick a simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c "
@@ -67,58 +71,3 @@ jobs:
         if: always()
         with: { name: shots, path: shots, if-no-files-found: ignore }
 
-  ipa:
-    # arm 的机器常常排不上队，编译安装包用 intel 的
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Newest Xcode 26
-        run: |
-          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
-          sudo xcode-select -s "$X/Contents/Developer"
-          xcodebuild -version
-          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-          brew install xcodegen && xcodegen generate
-      - name: Build (no signing)
-        run: |
-          set -o pipefail
-          VER=$(tr -d '[:space:]' < VERSION); echo "VER=$VER" >> "$GITHUB_ENV"
-          xcodebuild build -project Word.xcodeproj -scheme Word -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION="$VER" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            2>&1 | tee build.log | grep -E "error:|BUILD"
-          grep -q "BUILD SUCCEEDED" build.log
-      - name: Package and check
-        run: |
-          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Word.app Payload/
-          test -f Payload/Word.app/Word && test -f Payload/Word.app/default.metallib
-          ls Payload/Word.app/*.ttf Payload/Word.app/*OFL.txt
-          plutil -p Payload/Word.app/Info.plist | grep -E "Version|MinimumOS"
-          zip -qry "Word-v$VER-unsigned.ipa" Payload && ls -lh *.ipa
-      - uses: actions/upload-artifact@v4
-        with: { name: ipa, path: "*.ipa" }
-
-  release:
-    needs: [test, ipa]
-    if: contains(github.event.head_commit.message, '[发布]')
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: ipa }
-      - name: Notes
-        run: |
-          VER=$(tr -d '[:space:]' < VERSION); echo "VER=$VER" >> "$GITHUB_ENV"
-          if git ls-remote --exit-code --tags origin "v$VER"; then echo "v$VER 已经发过，先改 VERSION"; exit 1; fi
-          { cat RELEASE_NOTES.md; echo; echo "---"; echo "未签名 IPA，用 TrollStore、AltStore 或 Sideloadly 自行签名安装。"; } > body.md
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.VER }}
-          target_commitish: ${{ github.sha }}
-          name: Word v${{ env.VER }}
-          body_path: body.md
-          fail_on_unmatched_files: true
-          files: "*.ipa"
