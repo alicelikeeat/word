@@ -169,7 +169,7 @@ struct Dock: View {
     private var pending: some View {
         VStack(spacing: 10) {
             if let p = desk.pending, !p.isInsert {
-                Text(p.changes > 0 ? "改了 \(p.changes) 处，点亮色的字能单独退回" : "都退回去了").font(.footnote.weight(.medium))
+                Text(p.changes > 0 ? "改了 \(p.changes) 处，点变了色的字能单独退回" : "都退回去了").font(.footnote.weight(.medium))
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassEffect(.regular, in: .capsule)
             }

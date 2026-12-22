@@ -65,6 +65,13 @@ final class Desk: NSObject, UITextViewDelegate {
         view.fly(to: c, k: 1, animated: false)
         syncUniverse()
         Task { AI.warmUp() }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-lens") {
+            Task { @MainActor in
+                while true { view.pretendTouch(CGPoint(x: 200, y: 300)); try? await Task.sleep(for: .seconds(0.7)) }
+            }
+        }
+        #endif
     }
 
     func text(of seg: Int) -> String? { paper.find(seg).map { paper.streams[$0.s].segs[$0.g].text } }
@@ -409,8 +416,10 @@ final class Desk: NSObject, UITextViewDelegate {
 
     private func refresh() {
         var tint: [UInt32: Float] = [:]
-        if case .rewrite(_, let rev) = pending {
-            for p in rev.parts where !p.same { for id in p.shownIDs { tint[id] = p.on ? 3 : 4 } }
+        if case .rewrite(let seg, let rev) = pending {
+            // AI 那段字本来就是青色，改动就换成朱色，免得看不出来
+            let on: Float = paper.find(seg).map { paper.streams[$0.s].segs[$0.g].ink } == .ai ? 1 : 3
+            for p in rev.parts where !p.same { for id in p.shownIDs { tint[id] = p.on ? on : 4 } }
         }
         if let seg = penSeg, let r = pen.markedRange, let (s, g) = paper.find(seg) {
             let ids = paper.streams[s].segs[g].ids

@@ -107,4 +107,13 @@ final class WordUITests: XCTestCase {
         app.buttons["看全部"].tap(); sleep(2)
         shot("12-多重宇宙远看")
     }
+
+    /// 手指按在水面上时字怎么让开
+    func test5Liquid() {
+        app.terminate()
+        app.launchArguments.append("-lens")
+        app.launch()
+        sleep(4)
+        shot("13-手指按着")
+    }
 }

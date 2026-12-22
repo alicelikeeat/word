@@ -322,8 +322,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             guard a > 0 else { continue }
             let p = screen(CGPoint(x: c.rect.midX, y: c.rect.minY))
             let w = max(90, c.rect.width * k)
-            l.bounds = CGRect(x: 0, y: 0, width: w, height: 46)
-            l.center = CGPoint(x: p.x, y: p.y - 30)
+            l.bounds = CGRect(x: 0, y: 0, width: w, height: 60)
+            l.center = CGPoint(x: p.x, y: p.y - 34)
         }
     }
 
@@ -547,6 +547,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     // MARK: 旁白和测试用
+
+    #if DEBUG
+    /// 测试截图用：假装手指停在某处
+    func pretendTouch(_ p: CGPoint) { finger = p; touching = true; ripple(at: world(CGPoint(x: p.x, y: p.y + 260)), power: 14) }
+    #endif
 
     private var spoken: [Int: PaperElement] = [:]     // 系统不会替我们留着，得自己拿住
 
