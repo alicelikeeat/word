@@ -110,8 +110,8 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> tex [[texture(0)
                 if (d < best) { best = d; who = id + o; }
             }
             float r = hash(who + 3.1), tw = .5 + .5 * sin(r * 40 + shine * 3);
-            float3 fac = mix(col * .45, q[1].rgb, r * .7 + tw * .3);
-            fac += rainbow * .28 * cos(6.28 * (r + shine * .1 + float3(0, .33, .67)));
+            float3 fac = mix(col * .78, q[1].rgb, r * .7 + tw * .3);
+            fac += rainbow * .15 * cos(6.28 * (r + shine * .1 + float3(0, .33, .67)));
             col = mix(col, fac, facet * far);
         }
         if (sparkle > 0) {
@@ -121,10 +121,12 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> tex [[texture(0)
         }
         if (bleed > 0) {
             float f = fbm(i.wp * .33), fine = noise(i.wp * 1.7);
+            float load = smoothstep(.30, .72, fbm(i.wp * float2(.035, .055) + 11));    // 笔里的墨有多有少
             float wet = smoothstep(.30 + .22 * f, .62 + .1 * fine, max(a, b * 1.25));
             alpha = mix(a, max(a * (.62 + .5 * f), wet * (.55 + .5 * f)), bleed * far);
-            alpha = max(alpha, b * .30 * bleed * f * far);
-            col = mix(col, q[1].rgb, bleed * .55 * smoothstep(.45, .8, f) * far);
+            alpha = max(alpha, b * bleed * far * (.10 + .55 * load * f));            // 湿的地方洇开
+            alpha *= mix(1., .72 + .28 * load, bleed * far);
+            col = mix(col, q[1].rgb, bleed * far * (.55 * smoothstep(.45, .8, f) + .5 * (1 - load)) * .8);
         }
         if (glow > 0) {
             float h = saturate(b * 1.3) * glow * .5;
@@ -155,8 +157,11 @@ fragment float4 paperF(B i [[stage_in]], constant float4 *u [[buffer(1)]], const
         float4 r = u[POOL + j * 2]; int mi = int(u[POOL + j * 2 + 1].x);
         float2 h = r.zw * .5, q = abs(p - r.xy - h) - h + 30 * k;
         float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - 30 * k;
-        d += (noise(wp * .02) - .5) * 60 * k;                          // 边是活的，不是框
-        float w = 1 - smoothstep(-6 * k, 46 * k, d);
+        d += (fbm(wp * .011 + float(mi) * 7) - .5) * 110 * k;          // 边是活的，不是框
+        float w = 1 - smoothstep(-10 * k, 60 * k, d);
+        // 走近了，这个宇宙就从字底下漫开，铺满整张纸
+        float full = u[POOL + j * 2 + 1].y;
+        if (full > 0) w = max(w, 1 - smoothstep(0., 140., d - full * (length(u[0].xy) + 140)));
         if (w <= 0) continue;
         col = mix(col, m[mi * 8 + 4].rgb, w); deep = mix(deep, m[mi * 8 + 5].rgb, w);
         stars = mix(stars, m[mi * 8 + 6].y, w); grain = mix(grain, m[mi * 8 + 6].z, w);

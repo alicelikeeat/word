@@ -94,10 +94,10 @@ final class WordUITests: XCTestCase {
             while !b.isHittable, n < 4 { app.buttons["材质-gold"].swipeLeft(); n += 1 }
             b.tap()
             n = 0
-            while !c.isHittable, n < 8 { app.scrollViews.element(boundBy: 1).swipeLeft(); n += 1 }
-            if c.isHittable { c.tap() }
+            while !c.isHittable, n < 8 { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '字体-'")).allElementsBoundByIndex.first { $0.isHittable }?.swipeLeft(); n += 1 }
+            c.tap()
             app.buttons["好了"].tap(); sleep(3)
-            XCTAssertEqual(probe[3], m)
+            XCTAssertEqual(probe[3], m); XCTAssertEqual(probe[2], f)
             shot("11-\(m)")
             app.buttons["宇宙"].tap(); sleep(1)
         }

@@ -17,10 +17,6 @@ struct Face: Identifiable, Hashable {
         let s = size * scale
         switch ps {
         case "": return .systemFont(ofSize: s)
-        case "serif":
-            if let f = UIFont(name: "STSongti-SC-Regular", size: s) { return f }
-            let d = UIFont.systemFont(ofSize: s).fontDescriptor
-            return UIFont(descriptor: d.withDesign(.serif) ?? d, size: s)
         case "rounded":
             let d = UIFont.systemFont(ofSize: s).fontDescriptor
             return UIFont(descriptor: d.withDesign(.rounded) ?? d, size: s)
@@ -65,7 +61,7 @@ struct Universe: Codable, Hashable {
 
 enum Multiverse {
     static let faces: [Face] = [
-        Face(id: "song", name: "宋体", ps: "serif", scale: 1),
+        Face(id: "song", name: "宋体", ps: "NotoSerifSC-Medium", scale: 1),
         Face(id: "hei", name: "苹方", ps: "", scale: 0.95),
         Face(id: "round", name: "圆体", ps: "rounded", scale: 0.95),
         Face(id: "mashan", name: "马善政楷书", ps: "MaShanZheng-Regular", scale: 1.12),
@@ -84,7 +80,7 @@ enum Multiverse {
         Material(id: "ink", name: "水墨", base: 0x1B1D20, light: 0x6C7278, mine: 0xA83224, ai: 0x1F5C6B, paper: 0xF6F4EE, paper2: 0xD9DAD6, bleed: 1, liquid: 1.5, grain: 1),
         Material(id: "gold", name: "鎏金", base: 0xC8942E, light: 0xFFF3C4, mine: 0xD9704A, ai: 0x7FD6C2, paper: 0x17110C, paper2: 0x3A2A16, metal: 1, sparkle: 0.35, glow: 0.25, liquid: 0.7),
         Material(id: "diamond", name: "钻石", base: 0xBFD9EE, light: 0xFFFFFF, mine: 0xF3A6C4, ai: 0x8FF0D8, paper: 0x0B1020, paper2: 0x27375C, metal: 0.35, facet: 1, sparkle: 1, glow: 0.3, rainbow: 0.8, liquid: 0.5),
-        Material(id: "jade", name: "琉璃", base: 0x1E8C6E, light: 0xD8FFF0, mine: 0xC2502E, ai: 0x2C6BC4, paper: 0xF1F8F4, paper2: 0xBFE3D5, metal: 0.55, rainbow: 0.25, liquid: 1.2),
+        Material(id: "jade", name: "琉璃", base: 0x0E7A5C, light: 0x63C7A4, mine: 0xC2502E, ai: 0x2C6BC4, paper: 0xF1F8F4, paper2: 0xBFE3D5, metal: 0.55, rainbow: 0.25, liquid: 1.2),
         Material(id: "lava", name: "熔岩", base: 0xFF6A1F, light: 0xFFE9A0, mine: 0xFFC23D, ai: 0x7BE0FF, paper: 0x160806, paper2: 0x5A1608, metal: 0.4, bleed: 0.35, glow: 1, liquid: 1.7, grain: 0.5),
         Material(id: "night", name: "星夜", base: 0xDCE6FF, light: 0xFFFFFF, mine: 0xFFB58A, ai: 0x8DF2E0, paper: 0x070B1F, paper2: 0x23306B, sparkle: 0.3, glow: 0.7, liquid: 1.1, stars: 1)
     ]

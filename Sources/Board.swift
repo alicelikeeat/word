@@ -78,7 +78,7 @@ struct Board {
         let next = cs[r.upperBound]
         let end = abs(next.y - last.y) < 1 && next.x > last.x ? next.x : last.x + 21
         func R(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) -> CGRect {
-            CGRect(x: b.x + x0 - 5, y: b.y + y0 + 1, width: x1 - x0 + 10, height: y1 - y0 - 2)
+            CGRect(x: b.x + x0 - 5, y: b.y + y0 - 5, width: x1 - x0 + 10, height: y1 - y0 + 10)
         }
         if abs(a.y - last.y) < 1 { return [R(a.x, a.y, end, a.y + lh)] }
         var out = [R(a.x, a.y, Layout.width, a.y + lh)]

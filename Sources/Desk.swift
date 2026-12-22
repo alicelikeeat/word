@@ -18,7 +18,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var back: [CGPoint] = []
     private(set) var universe = Universe()
     private(set) var frames = 0
-    var picking = false
+    var picking = false { didSet { if picking { hint = false } } }
     var note: String?
     var hint = !UserDefaults.standard.bool(forKey: "hintSeen")
 
@@ -157,6 +157,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 不用长按也行：升级正在写的、或者屏幕中间的那一段
     func chooseHere() {
+        hint = false
         if pending != nil { keep() }
         let seg: Int, at: Int
         if let s = penSeg, let g = paper.find(s), !paper.streams[g.s].segs[g.g].chars.isEmpty {

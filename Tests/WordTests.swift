@@ -79,7 +79,7 @@ final class WordTests: XCTestCase {
     func testEveryFaceIsInstalledAndDraws() {
         for f in Multiverse.faces {
             let font = f.font(20)
-            if !["", "serif", "rounded"].contains(f.ps) { XCTAssertEqual(font.fontName, f.ps, f.name) }
+            if !["", "rounded"].contains(f.ps) { XCTAssertEqual(font.fontName, f.ps, f.name) }
             let c = Array("天地玄黄，abc 123。\n第二行")
             let l = Layout.seg(c, face: f)
             XCTAssertEqual(l.carets.count, c.count + 1, f.name)

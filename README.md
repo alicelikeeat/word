@@ -37,6 +37,6 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 
 ## 字体许可
 
-九种随 App 附带的字体都用 SIL Open Font License 1.1，原样附带，没有修改，来自 [google/fonts](https://github.com/google/fonts)：马善政楷书、志莽行书、流江毛草、龙藏体、站酷小薇体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑。许可全文在 `Sources/Licenses`。宋体、苹方和圆体用系统自带的。
+十种随 App 附带的字体都用 SIL Open Font License 1.1，来自 [google/fonts](https://github.com/google/fonts)：马善政楷书、志莽行书、流江毛草、龙藏体、站酷小薇体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑，都是原样附带；宋体用思源宋体（Noto Serif SC），取中等字重，只留常用的一万多个字。许可全文在 `Sources/Licenses`。苹方和圆体用系统自带的。
 
 自带的几篇古文都已进入公有领域。

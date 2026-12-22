@@ -61,6 +61,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 画过多少帧。静下来之后这个数不该再涨。
     private(set) var frames = 0
 
+    /// 每个宇宙漫开了多少：走近的那一栏铺满屏幕，其他的缩回字底下
+    private var flood: [Int: Float] = [:]
+
     /// 要被点亮的一块（圈选），纸面坐标
     var selection: [CGRect] = [] { didSet { wake() } }
     private var labels: [Int: UILabel] = [:]
@@ -369,6 +372,16 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         ripples.removeAll { t - $0.t > 2.4 }
         busy = busy || !ripples.isEmpty || t < animEnd
 
+        // 眼前这一栏的宇宙漫开
+        let here = k > 0.75 ? nearestColumn().flatMap { $0.rect.insetBy(dx: -20, dy: -60).intersects(visibleWorld) ? $0.id : nil } : nil
+        for c in board.columns {
+            let to: Float = c.id == here && c.universe.material != "plain" ? 1 : 0, from = flood[c.id] ?? 0
+            guard from != to else { continue }
+            let step = Float(dt) / 0.7
+            flood[c.id] = from < to ? min(to, from + step) : max(to, from - step)
+            busy = true
+        }
+
         if !busy {
             settle()
             let s = window?.screen.scale ?? 3     // 停在整像素上，字最清楚
@@ -392,14 +405,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         for (i, r) in ripples.prefix(8).enumerated() { u[5 + i] = SIMD4(r.x, r.y, r.t, r.power) }
         let view = visibleWorld.insetBy(dx: -140, dy: -140)
         var pools = 0
-        for c in board.columns where pools < 8 {
+        for c in board.columns.sorted(by: { flood[$0.id] ?? 0 < flood[$1.id] ?? 0 }).suffix(64) where pools < 8 {
             let m = Multiverse.materialIndex(c.universe.material)
             guard m > 0 else { continue }
             let r = c.rect.insetBy(dx: -64, dy: -72)
-            guard r.intersects(view) else { continue }
+            guard r.intersects(view) || (flood[c.id] ?? 0) > 0 else { continue }
             let o = screen(r.origin)
             u[13 + pools * 2] = SIMD4(f(o.x), f(o.y), f(r.width * k), f(r.height * k))
-            u[14 + pools * 2] = SIMD4(Float(m), 0, 0, 0)
+            u[14 + pools * 2] = SIMD4(Float(m), { $0 * $0 * (3 - 2 * $0) }(flood[c.id] ?? 0), 0, 0)
             pools += 1
         }
         u[4] = SIMD4(Float(min(8, ripples.count)), Float(pools), f(contentScaleFactor), f((cam.x + cam.y) * 0.008))
@@ -535,10 +548,15 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     // MARK: 旁白和测试用
 
+    private var spoken: [Int: PaperElement] = [:]     // 系统不会替我们留着，得自己拿住
+
     override var accessibilityElements: [Any]? {
         get {
-            board.boxes.map { b in
-                let e = PaperElement(accessibilityContainer: self)
+            let ids = Set(board.boxes.map(\.seg))
+            spoken = spoken.filter { ids.contains($0.key) }
+            return board.boxes.map { b in
+                let e = spoken[b.seg] ?? PaperElement(accessibilityContainer: self)
+                spoken[b.seg] = e
                 let r = CGRect(origin: screen(b.rect.origin), size: CGSize(width: b.rect.width * k, height: b.rect.height * k))
                 e.accessibilityFrameInContainerSpace = r
                 e.accessibilityLabel = desk?.text(of: b.seg)
