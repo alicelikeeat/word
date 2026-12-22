@@ -507,7 +507,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         e2.endEncoding()
 
         // 三：玻璃，然后是字。手指按着时先画到一边
-        let final = pass.colorAttachments[0].texture
+        let screenTex = pass.colorAttachments[0].texture
         let lens = blob.size > 1 && sceneTex != nil
         if lens { pass.colorAttachments[0].texture = sceneTex; pass.colorAttachments[0].storeAction = .store }
         guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
@@ -529,7 +529,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
         // 四：透过手指底下那滴玻璃看
         if lens {
-            pass.colorAttachments[0].texture = final
+            pass.colorAttachments[0].texture = screenTex
             guard let e4 = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
             e4.setRenderPipelineState(lensPipe)
             e4.setVertexBytes(u, length: bytes, index: 1); e4.setFragmentBytes(u, length: bytes, index: 1)
