@@ -1,6 +1,7 @@
 name: Build
 # 每次推送：在模拟器里跑测试并截图，同时编译未签名 IPA。
 # 提交说明里带 [发布]，且这个版本还没发过，就建一个 Release。
+# 带 [发布自 运行编号] 就不重编：核对那次运行全过、代码一字没变，直接把它的安装包发出去。
 
 on:
   push:
@@ -16,6 +17,7 @@ permissions:
 
 jobs:
   test:
+    if: "!contains(github.event.head_commit.message, '[发布自')"
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -68,6 +70,7 @@ jobs:
         with: { name: shots, path: shots, if-no-files-found: ignore }
 
   ipa:
+    if: "!contains(github.event.head_commit.message, '[发布自')"
     # arm 的机器常常排不上队，编译安装包用 intel 的
     runs-on: macos-15-intel
     timeout-minutes: 45
@@ -114,6 +117,38 @@ jobs:
           VER=$(tr -d '[:space:]' < VERSION); echo "VER=$VER" >> "$GITHUB_ENV"
           if git ls-remote --exit-code --tags origin "v$VER"; then echo "v$VER 已经发过，先改 VERSION"; exit 1; fi
           { cat RELEASE_NOTES.md; echo; echo "---"; echo "未签名 IPA，用 TrollStore、AltStore 或 Sideloadly 自行签名安装。"; } > body.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VER }}
+          target_commitish: ${{ github.sha }}
+          name: Word v${{ env.VER }}
+          body_path: body.md
+          fail_on_unmatched_files: true
+          files: "*.ipa"
+
+  promote:
+    if: contains(github.event.head_commit.message, '[发布自')
+    runs-on: ubuntu-latest
+    permissions: { contents: write, actions: read }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Check the tested run
+        run: |
+          RUN=$(printf '%s' "$MSG" | grep -oE '\[发布自 [0-9]+\]' | grep -oE '[0-9]+' | head -1)
+          read SHA OK < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.head_sha) \(.conclusion)"')
+          echo "run $RUN sha $SHA $OK"; test "$OK" = success
+          git diff --exit-code "$SHA" HEAD -- Sources Tests UITests project.yml VERSION
+          VER=$(tr -d '[:space:]' < VERSION)
+          if git ls-remote --exit-code --tags origin "v$VER"; then echo "v$VER 已经发过"; exit 1; fi
+          echo "RUN=$RUN" >> "$GITHUB_ENV"; echo "VER=$VER" >> "$GITHUB_ENV"
+          { cat RELEASE_NOTES.md; echo; echo "---"; echo "未签名 IPA，用 TrollStore、AltStore 或 Sideloadly 自行签名安装。"; } > body.md
+      - uses: actions/download-artifact@v4
+        with: { name: ipa, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - run: ls -lh *.ipa && test -f "Word-v$VER-unsigned.ipa"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VER }}
