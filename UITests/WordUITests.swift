@@ -88,47 +88,46 @@ final class WordUITests: XCTestCase {
     func test4Universes() {
         app.buttons["宇宙"].tap(); sleep(1)
         shot("10-选宇宙")
-        for (m, f) in [("ink", "liujian"), ("gold", "mashan"), ("diamond", "huangyou"), ("jade", "xiaowei"), ("lava", "kuaile"), ("night", "zhimang")] {
+        for (m, f) in [("xuan", "mashan"), ("gold", "kai"), ("stone", "mashan"), ("silk", "xiaowei"), ("brass", "song"), ("lacquer", "song"), ("diamond", "mashan"), ("book", "song")] {
             let b = app.buttons["材质-\(m)"], c = app.buttons["字体-\(f)"]
-            var n = 0
-            while !b.isHittable, n < 8 { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '材质-'")).allElementsBoundByIndex.first { $0.isHittable }?.swipeLeft(); n += 1 }
-            b.tap()
-            n = 0
-            while !c.isHittable, n < 8 { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '字体-'")).allElementsBoundByIndex.first { $0.isHittable }?.swipeLeft(); n += 1 }
-            c.tap()
-            app.buttons["好了"].tap(); sleep(3)
+            find(b, "材质-"); b.tap()
+            find(c, "字体-"); c.tap()
+            app.buttons["好了"].tap(); sleep(2)
             XCTAssertEqual(probe[3], m); XCTAssertEqual(probe[2], f)
             shot("11-\(m)")
             app.buttons["宇宙"].tap(); sleep(1)
         }
-        for m in ["silver", "cinnabar", "porcelain", "neon", "ice", "amethyst", "aurora"] {
-            let b = app.buttons["材质-\(m)"]
-            var n = 0
-            while !b.isHittable, n < 8 { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '材质-'")).allElementsBoundByIndex.first { $0.isHittable }?.swipeLeft(); n += 1 }
-            b.tap(); sleep(2)
-            XCTAssertEqual(probe[3], m)
-            shot("12-\(m)")
-        }
         app.buttons["穿越"].tap(); sleep(2)
-        XCTAssertNotEqual(probe[3], "aurora")
+        XCTAssertNotEqual(probe[3], "book")
         app.buttons["好了"].tap(); sleep(1)
         app.buttons["看全部"].tap(); sleep(2)
-        shot("14-多重宇宙远看")
+        shot("12-远看")
     }
 
-    /// 手指按在水面上时字怎么让开
-    func test5Liquid() {
-        app.terminate()
-        app.launchArguments.append("-lens")
-        app.launch()
-        sleep(4)
-        shot("13-手指按着")
-        for (n, a) in [("浅色", ["-compare"]), ("深色", ["-compare", "-dark"]), ("鎏金", ["-compare", "-world", "mashan", "gold"]), ("楷书琉璃", ["-lens", "-world", "kai", "jade"])] {
+    /// 横着翻，直到那一个露出来；先往左翻，翻到头再往回
+    private func find(_ e: XCUIElement, _ row: String) {
+        for n in 0..<14 where !e.isHittable {
+            let any = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", row)).allElementsBoundByIndex.first { $0.isHittable }
+            if n < 7 { any?.swipeLeft() } else { any?.swipeRight() }
+        }
+    }
+
+    /// 刚写下的字是湿的，干了就不再绘制
+    func test5WetThenDry() {
+        for (n, a) in [("宣纸", ["-world", "mashan", "xuan"]), ("夜里", ["-dark"])] {
             app.terminate()
             app.launchArguments = ["-fresh", "-fakeAI"] + a
-            app.launch()
-            sleep(3)
-            shot("15-对比-" + n)
+            app.launch(); sleep(3)
+            book("崇祯五年").coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 16)).tap(); sleep(1)
+            app.typeText("Snow.")
+            shot("13-湿-" + n)
+            sleep(9)
+            shot("14-干-" + n)
+            let f = probe[0]; sleep(3)
+            XCTAssertEqual(probe[0], f)
         }
+        at(0.5, 0.42).press(forDuration: 0.02, thenDragTo: at(0.5, 0.25)); sleep(2)
+        app.buttons["看全部"].tap(); sleep(2)
+        shot("15-夜里看全部")
     }
 }

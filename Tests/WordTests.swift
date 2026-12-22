@@ -102,6 +102,60 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(Multiverse.face("kai").name, "楷书")
     }
 
+    func testTitleIsBigAndTheAuthorSmall() {
+        for f in Multiverse.faces {
+            let c = Array("湖心亭看雪 · 张岱"), l = Layout.title(c, face: f, small: Multiverse.face("kai"), size: 42)
+            XCTAssertEqual(l.carets.count, c.count + 1, f.name)
+            XCTAssertEqual(l.glyphs.count, 7, f.name)
+            XCTAssertEqual(l.glyphs.filter { Atlas.isBig($0.key.size) }.count, 5, f.name)
+            XCTAssertGreaterThan(l.glyphs[5].y, l.glyphs[0].y)
+            XCTAssertLessThanOrEqual(l.width, Layout.width, f.name)
+        }
+        XCTAssertEqual(Layout.title(Array("没有作者"), face: Multiverse.faces[0], small: Multiverse.faces[0], size: 34).glyphs.count, 4)
+    }
+
+    /// 书的正文只用读得下去的字体；自己的纸选什么是什么
+    func testBrushFacesStayOnTitlesAndYourOwnPages() {
+        let p = Paper()
+        p.addStream(title: "书", x: 0, y: 0, segs: [p.makeSeg(.title, "书"), p.makeSeg(.print, "正文"), p.makeSeg(.mine, "我")], universe: Universe(face: "zhimang", material: "xuan"))
+        p.addStream(title: "", x: 900, y: 0, segs: [p.makeSeg(.mine, "我的")], universe: Universe(face: "zhimang", material: "xuan"))
+        XCTAssertEqual(Multiverse.face(for: .title, in: p.streams[0]).id, "zhimang")
+        XCTAssertEqual(Multiverse.face(for: .print, in: p.streams[0]).id, "kai")
+        XCTAssertEqual(Multiverse.face(for: .mine, in: p.streams[0]).id, "kai")
+        XCTAssertEqual(Multiverse.face(for: .mine, in: p.streams[1]).id, "zhimang")
+    }
+
+    /// 0.3 存下来的纸，打开后每种旧材质都有去处
+    func testOldUniversesMoveToRealMaterials() {
+        let ids = Set(Multiverse.materials.map(\.id))
+        for old in ["plain", "ink", "gold", "diamond", "jade", "lava", "night", "silver", "cinnabar", "porcelain", "neon", "ice", "amethyst", "aurora"] {
+            XCTAssertTrue(ids.contains(Multiverse.moved[old] ?? old), old)
+        }
+        XCTAssertEqual(Multiverse.materialIndex("ink"), 1)
+    }
+
+    func testEveryMaterialHasItsTextures() {
+        for n in Matter.names { XCTAssertNotNil(Matter.pixels("matter-\(n)-g"), n); XCTAssertNotNil(Matter.pixels("matter-\(n)-t"), n) }
+        for m in Multiverse.materials { XCTAssertNotNil(UIImage(named: "swatch-\(m.id).jpg"), m.id); XCTAssertLessThan(m.slice, Matter.names.count) }
+        // 纹理的平均起伏应当是平的：颜色换算混进来的话这里会歪
+        let p = Matter.pixels("matter-paper-g")!
+        let mean = stride(from: 0, to: p.count, by: 4).reduce(0) { $0 + Int(p[$1]) } / (p.count / 4)
+        XCTAssertEqual(mean, 127, accuracy: 3)
+    }
+
+    func testCarvingKnowsHowDeepTheStrokeIs() {
+        let n = 40                                             // 中间一根宽 16 的竖条
+        let d = Chisel.depth({ (12..<28).contains($0 % n) }, n)
+        XCTAssertEqual(d[20 * n + 5], 0)
+        XCTAssertEqual(d[20 * n + 12], 1, accuracy: 0.01)
+        XCTAssertEqual(d[20 * n + 19], 8, accuracy: 0.01)
+        XCTAssertEqual(d[20 * n + 27], 1, accuracy: 0.01)
+        var a = [UInt8](repeating: 0, count: n * n * 4)
+        for y in 10..<70 { for x in 20..<60 { a[y * n * 2 + x] = 255 } }
+        let out = Chisel.carve(a, side: n, gem: 7)
+        XCTAssertGreaterThan(stride(from: 3, to: out.count, by: 4).filter { out[$0] > 200 }.count, 200)
+    }
+
     func testTrailingNewlineMovesTheCaretDown() {
         let l = Layout.seg(Array("字\n"), face: Multiverse.faces[0])
         XCTAssertEqual(l.carets.last, CGPoint(x: 0, y: Layout.lineHeight))
@@ -136,7 +190,7 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(b.columns[1].rect.minY, 240)
         p.setText(a.id, Array(String(repeating: "字", count: 400)))
         b.build(p)
-        XCTAssertGreaterThanOrEqual(b.columns[1].rect.minY, b.columns[0].rect.maxY + 170)
+        XCTAssertGreaterThanOrEqual(b.columns[1].rect.minY, b.columns[0].rect.maxY + 230)
         XCTAssertEqual(b.columns[2].rect.minY, 240)
         p.setText(a.id, ["短"])
         b.build(p)
