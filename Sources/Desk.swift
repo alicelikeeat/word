@@ -445,7 +445,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let c = view.world(CGPoint(x: view.bounds.midX, y: view.bounds.midY))
         var p: (Int, String)?
         if case .rewrite(let seg, let rev) = pending { p = (seg, String(rev.original)) }
-        let snap = paper.snapshot(last: (c.x, c.y), pending: p), md = paper.manuscript
+        let snap = paper.snapshot(last: (Double(c.x), Double(c.y)), pending: p), md = paper.manuscript
         Task.detached(priority: .utility) {
             if let d = try? JSONEncoder().encode(snap) { try? d.write(to: Paper.file, options: .atomic) }
             try? md.write(to: Paper.draftFile, atomically: true, encoding: .utf8)
