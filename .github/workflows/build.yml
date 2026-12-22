@@ -54,6 +54,15 @@ jobs:
                       if n and os.path.exists(src): os.rename(src, os.path.join('shots', n.replace('/', '_')))
           P
           cp test.log shots/ || true
+      - name: Thumbnails in the log
+        if: always()
+        run: |
+          cd shots
+          for f in *.png; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 560 "$f" --out t.jpg >/dev/null
+            echo "@@SHOT $f"; base64 -i t.jpg; echo "@@END"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots, if-no-files-found: ignore }

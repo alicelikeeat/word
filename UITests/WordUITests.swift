@@ -20,7 +20,7 @@ final class WordUITests: XCTestCase {
     }
     private var probe: [String] { app.staticTexts["probe"].label.components(separatedBy: "|") }
     private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-    private func book(_ s: String) -> XCUIElement { app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
+    private func book(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
 
     func test1ReadWriteRead() {
         shot("01-打开")
