@@ -1,0 +1,122 @@
+import XCTest
+@testable import Word
+
+final class WordTests: XCTestCase {
+    override class func setUp() { Multiverse.registerFonts() }
+
+    private func book(_ t: String) -> (Paper, Int) {
+        let p = Paper(), s = p.makeSeg(.print, t)
+        p.addStream(title: "书", x: 0, y: 0, segs: [s])
+        return (p, s.id)
+    }
+
+    func testOpenThenLeaveRestoresTheBook() {
+        let t = "甲乙丙。丁戊己。庚辛。"
+        let (p, s) = book(t)
+        let ids = p.streams[0].segs[0].ids
+        let new = p.open(after: 1, in: s)!
+        XCTAssertEqual(p.streams[0].segs.map(\.text), ["甲乙丙。", "", "丁戊己。庚辛。"])
+        XCTAssertEqual(p.find(new)?.g, 1)
+        p.tidy()
+        XCTAssertEqual(p.streams[0].segs.map(\.text), [t])
+        XCTAssertEqual(p.streams[0].segs[0].ids, ids)
+    }
+
+    func testWritingStaysBetweenTheLines() {
+        let (p, s) = book("甲乙丙。丁戊己。")
+        let new = p.open(after: 0, in: s)!
+        p.setText(new, Array("我的话"))
+        p.tidy()
+        XCTAssertEqual(p.streams[0].segs.map(\.text), ["甲乙丙。", "我的话", "丁戊己。"])
+        XCTAssertEqual(p.manuscript, "我的话")
+        // 删光自己的字，书并回原样
+        p.setText(new, [])
+        p.tidy()
+        XCTAssertEqual(p.streams[0].segs.map(\.text), ["甲乙丙。丁戊己。"])
+    }
+
+    func testSentenceEndTakesClosingQuote() {
+        let c = Array("王曰：「何必见戴？」又一句。")
+        XCTAssertEqual(Sentence.end(c, from: 5), 10)
+        XCTAssertEqual(Sentence.end(c, from: 11), c.count)
+    }
+
+    func testRevisionRoundTrips() {
+        let cases = [("雪下得非常大，我非常冷。", "雪下得很大，我冷。"), ("", "新"), ("旧", ""), ("一二三", "一二三"), ("abc", "xbz")]
+        for (a, b) in cases {
+            var r = Revision(from: Array(a), to: Array(b))
+            XCTAssertEqual(String(r.original), a)
+            XCTAssertEqual(String(r.result), b)
+            for i in r.parts.indices { r.parts[i].on = false }
+            XCTAssertEqual(String(r.result), a)
+        }
+    }
+
+    func testRevisionOfARangeLeavesTheRestAlone() {
+        let whole = Array("开头。中间非常好。结尾。")
+        var r = Revision(of: whole, range: 3..<9, to: Array("中间很好。"))
+        XCTAssertEqual(String(r.original), "开头。中间非常好。结尾。")
+        XCTAssertEqual(String(r.result), "开头。中间很好。结尾。")
+        let p = Paper()
+        r.number(p.freshIDs(whole.count)) { p.freshIDs($0) }
+        for part in r.parts { XCTAssertEqual(part.shown.count, part.shownIDs.count) }
+        let ids = r.parts.flatMap(\.shownIDs)
+        XCTAssertEqual(Set(ids).count, ids.count)
+    }
+
+    func testPendingChangesAreSavedAsTheOriginal() {
+        let p = Paper(), s = p.makeSeg(.mine, "原来的字")
+        p.addStream(title: "", x: 0, y: 0, segs: [s])
+        var r = Revision(from: s.chars, to: Array("新字"))
+        r.number(s.ids) { p.freshIDs($0) }
+        p.show(r, in: s.id)
+        XCTAssertEqual(p.snapshot(last: nil, pending: (s.id, "原来的字")).streams[0].segs[0].text, "原来的字")
+        p.settle(r, in: s.id)
+        XCTAssertEqual(p.streams[0].segs[0].text, "新字")
+        XCTAssertEqual(p.streams[0].segs[0].ids.count, 2)
+    }
+
+    func testEveryFaceIsInstalledAndDraws() {
+        for f in Multiverse.faces {
+            let font = f.font(20)
+            if !["", "serif", "rounded"].contains(f.ps) { XCTAssertEqual(font.fontName, f.ps, f.name) }
+            let c = Array("天地玄黄，abc 123。\n第二行")
+            let l = Layout.seg(c, face: f)
+            XCTAssertEqual(l.carets.count, c.count + 1, f.name)
+            XCTAssertEqual(l.height, Layout.lineHeight * 2, f.name)
+            XCTAssertFalse(l.glyphs.contains { $0.key.glyph == 0 }, f.name)
+        }
+    }
+
+    func testStarterTextsHaveNoMissingGlyphs() {
+        let p = Paper()
+        Texts.fill(p)
+        for f in Multiverse.faces { for st in p.streams { for g in st.segs {
+            XCTAssertFalse(Layout.seg(g.chars, face: f).glyphs.contains { $0.key.glyph == 0 }, "\(f.name) \(st.title)")
+        } } }
+    }
+
+    func testTrailingNewlineMovesTheCaretDown() {
+        let l = Layout.seg(Array("字\n"), face: Multiverse.faces[0])
+        XCTAssertEqual(l.carets.last, CGPoint(x: 0, y: Layout.lineHeight))
+        XCTAssertEqual(l.height, Layout.lineHeight * 2)
+    }
+
+    func testHitTesting() {
+        let (p, s) = book("一二三四五六七八九十")
+        var b = Board()
+        b.build(p)
+        XCTAssertEqual(b.hit(CGPoint(x: 1, y: 10)), .char(seg: s, index: 0))
+        XCTAssertEqual(b.hit(CGPoint(x: 100, y: 60)), .below(stream: p.streams[0].id))
+        XCTAssertEqual(b.hit(CGPoint(x: 900, y: 10)), .blank)
+        XCTAssertEqual(Board.paragraph(Array("甲乙\n丙丁"), at: 4), 3..<5)
+        XCTAssertEqual(b.rects(b.boxes[0], 0..<3).count, 1)
+    }
+
+    func testRandomUniverseIsAlwaysNew() {
+        var u = Universe()
+        for _ in 0..<50 { let n = Multiverse.random(not: u); XCTAssertNotEqual(n.face, u.face); XCTAssertNotEqual(n.material, u.material); u = n }
+        XCTAssertEqual(Set(Multiverse.materials.map(\.id)).count, Multiverse.materials.count)
+        XCTAssertEqual(Set(Multiverse.faces.map(\.id)).count, Multiverse.faces.count)
+    }
+}

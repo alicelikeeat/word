@@ -1,0 +1,110 @@
+import SwiftUI
+import UIKit
+import CoreText
+
+// 多重宇宙 = 字体 × 材质。加一种字体：把 ttf 放进 Fonts，再在 faces 里加一行。
+// 加一种材质：在 materials 里加一行数据，不用写新的着色器。
+
+struct Face: Identifiable, Hashable {
+    let id: String
+    let name: String
+    /// 字体的 PostScript 名；空的用系统字体
+    let ps: String
+    /// 视觉大小修正：手写体的字面偏小
+    let scale: CGFloat
+
+    func font(_ size: CGFloat) -> UIFont {
+        let s = size * scale
+        switch ps {
+        case "": return .systemFont(ofSize: s)
+        case "serif":
+            if let f = UIFont(name: "STSongti-SC-Regular", size: s) { return f }
+            let d = UIFont.systemFont(ofSize: s).fontDescriptor
+            return UIFont(descriptor: d.withDesign(.serif) ?? d, size: s)
+        case "rounded":
+            let d = UIFont.systemFont(ofSize: s).fontDescriptor
+            return UIFont(descriptor: d.withDesign(.rounded) ?? d, size: s)
+        default: return UIFont(name: ps, size: s) ?? .systemFont(ofSize: s)
+        }
+    }
+}
+
+struct Material: Identifiable {
+    let id: String
+    let name: String
+    let base: UInt32, light: UInt32, mine: UInt32, ai: UInt32
+    let paper: UInt32, paper2: UInt32
+    var metal: Float = 0      // 金属明暗
+    var facet: Float = 0      // 切面
+    var bleed: Float = 0      // 晕染
+    var sparkle: Float = 0    // 闪点
+    var glow: Float = 0       // 发光
+    var rainbow: Float = 0    // 色散
+    var liquid: Float = 1     // 液体有多软
+    var stars: Float = 0      // 底下的星
+    var grain: Float = 0      // 纸纹
+
+    /// 交给着色器的 8 个 float4
+    var packed: [SIMD4<Float>] {
+        func c(_ h: UInt32, _ w: Float) -> SIMD4<Float> {
+            SIMD4(Float(h >> 16 & 255) / 255, Float(h >> 8 & 255) / 255, Float(h & 255) / 255, w)
+        }
+        return [c(base, metal), c(light, facet), c(mine, bleed), c(ai, sparkle),
+                c(paper, glow), c(paper2, rainbow), SIMD4(liquid, stars, grain, 0), .zero]
+    }
+    var dark: Bool { (paper >> 8 & 255) < 110 }
+    static func color(_ h: UInt32) -> Color {
+        Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255)
+    }
+}
+
+struct Universe: Codable, Hashable {
+    var face = "song"
+    var material = "plain"
+}
+
+enum Multiverse {
+    static let faces: [Face] = [
+        Face(id: "song", name: "宋体", ps: "serif", scale: 1),
+        Face(id: "hei", name: "苹方", ps: "", scale: 0.95),
+        Face(id: "round", name: "圆体", ps: "rounded", scale: 0.95),
+        Face(id: "mashan", name: "马善政楷书", ps: "MaShanZheng-Regular", scale: 1.12),
+        Face(id: "zhimang", name: "志莽行书", ps: "ZhiMangXing-Regular", scale: 1.16),
+        Face(id: "liujian", name: "流江毛草", ps: "LiuJianMaoCao-Regular", scale: 1.16),
+        Face(id: "longcang", name: "龙藏体", ps: "LongCang-Regular", scale: 1.14),
+        Face(id: "xiaowei", name: "小薇体", ps: "ZCOOLXiaoWei-Regular", scale: 1.02),
+        Face(id: "kuaile", name: "快乐体", ps: "ZCOOLKuaiLe-Regular", scale: 1.02),
+        Face(id: "huangyou", name: "庆科黄油体", ps: "ZCOOLQingKeHuangYou-Regular", scale: 1.06),
+        Face(id: "lubri", name: "滑油字", ps: "WDXLLubrifontSC-Regular", scale: 1.06),
+        Face(id: "marker", name: "霞鹜漫黑", ps: "LXGWMarkerGothic-Regular", scale: 1)
+    ]
+
+    static let materials: [Material] = [
+        Material(id: "plain", name: "素墨", base: 0x17120F, light: 0x17120F, mine: 0xBD2F1C, ai: 0x0A6A74, paper: 0xFFFFFF, paper2: 0xEEF1F2),
+        Material(id: "ink", name: "水墨", base: 0x1B1D20, light: 0x6C7278, mine: 0xA83224, ai: 0x1F5C6B, paper: 0xF6F4EE, paper2: 0xD9DAD6, bleed: 1, liquid: 1.5, grain: 1),
+        Material(id: "gold", name: "鎏金", base: 0xC8942E, light: 0xFFF3C4, mine: 0xD9704A, ai: 0x7FD6C2, paper: 0x17110C, paper2: 0x3A2A16, metal: 1, sparkle: 0.35, glow: 0.25, liquid: 0.7),
+        Material(id: "diamond", name: "钻石", base: 0xBFD9EE, light: 0xFFFFFF, mine: 0xF3A6C4, ai: 0x8FF0D8, paper: 0x0B1020, paper2: 0x27375C, metal: 0.35, facet: 1, sparkle: 1, glow: 0.3, rainbow: 0.8, liquid: 0.5),
+        Material(id: "jade", name: "琉璃", base: 0x1E8C6E, light: 0xD8FFF0, mine: 0xC2502E, ai: 0x2C6BC4, paper: 0xF1F8F4, paper2: 0xBFE3D5, metal: 0.55, rainbow: 0.25, liquid: 1.2),
+        Material(id: "lava", name: "熔岩", base: 0xFF6A1F, light: 0xFFE9A0, mine: 0xFFC23D, ai: 0x7BE0FF, paper: 0x160806, paper2: 0x5A1608, metal: 0.4, bleed: 0.35, glow: 1, liquid: 1.7, grain: 0.5),
+        Material(id: "night", name: "星夜", base: 0xDCE6FF, light: 0xFFFFFF, mine: 0xFFB58A, ai: 0x8DF2E0, paper: 0x070B1F, paper2: 0x23306B, sparkle: 0.3, glow: 0.7, liquid: 1.1, stars: 1)
+    ]
+
+    /// 深色模式下的素墨
+    static let plainDark = Material(id: "plain", name: "素墨", base: 0xEDE8E0, light: 0xEDE8E0, mine: 0xFF8A6B, ai: 0x74D6D9, paper: 0x101214, paper2: 0x22282B)
+
+    static func face(_ id: String) -> Face { faces.first { $0.id == id } ?? faces[0] }
+    static func materialIndex(_ id: String) -> Int { materials.firstIndex { $0.id == id } ?? 0 }
+
+    static func random(not u: Universe) -> Universe {
+        var n = u
+        while n.face == u.face || n.material == u.material {
+            n = Universe(face: faces.randomElement()!.id, material: materials.randomElement()!.id)
+        }
+        return n
+    }
+
+    static func registerFonts() {
+        let urls = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? []
+        for u in urls { CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil) }
+    }
+}
