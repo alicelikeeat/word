@@ -1,5 +1,6 @@
 import MetalKit
 import UIKit
+import CoreMotion
 
 /// 纸本身：镜头、手势、液面和每个字的动画。不懂“写作”和“AI”，那些在 Desk 里。
 final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
@@ -12,7 +13,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var t0: Float, dur: Float
         var a0: Float, a1: Float
         var uv: SIMD2<Float>, page: Float
-        var ink: Float, mat: Float
+        var ink: Float, mat: Float, adv: Float
         func pos(_ now: Float) -> SIMD2<Float> {
             guard dur > 0 else { return to }
             let t = min(1, max(0, (now - t0) / dur)), e = 1 - (1 - t) * (1 - t) * (1 - t)
@@ -21,7 +22,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
     private struct Inst {
         var from: SIMD2<Float>, to: SIMD2<Float>, uv: SIMD2<Float>
-        var page: Float, ink: Float, t0: Float, dur: Float, a0: Float, a1: Float, mat: Float, pad: Float
+        var page: Float, ink: Float, t0: Float, dur: Float, a0: Float, a1: Float, mat: Float, adv: Float
     }
     private struct Ripple { var x: Float, y: Float, t: Float, power: Float }
 
@@ -54,10 +55,21 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var queue: MTLCommandQueue!
     private var paperPipe: MTLRenderPipelineState!
     private var glyphPipe: MTLRenderPipelineState!
+    private var deepPipe: MTLRenderPipelineState!
+    private var dropPipe: MTLRenderPipelineState!
+    private var deepTex: MTLTexture?      // 水底的光，三分之一大小就够，玻璃从这里取色去折
+    private var dropTex: MTLTexture?      // 每个字脚下的水连成的高度图
     private var atlas: Atlas!
     private var materials: MTLBuffer?
     private var epoch = CACurrentMediaTime()
     private var last: Float = 0
+    private var phase: Float = 0          // 水流到哪了；只有在动的时候才往前走
+    private var light = SIMD2<Float>(-0.55, -0.83)
+    private var lightGoal = SIMD2<Float>(-0.55, -0.83)
+    private let motion = CMMotionManager()
+    private var level: SIMD2<Float>?      // 手机平常拿着的角度
+    private let blob = GlassDrop()
+    private var panning = false
     /// 画过多少帧。静下来之后这个数不该再涨。
     private(set) var frames = 0
 
@@ -92,6 +104,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         caret.layer.cornerRadius = 1.25
         caret.isHidden = true
         addSubview(caret)
+        addSubview(blob)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: PaperView, _) in v.packMaterials(); v.wake() }
     }
     required init(coder: NSCoder) { fatalError() }
@@ -99,21 +112,23 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func setUpMetal() {
         guard let device, let lib = device.makeDefaultLibrary() else { return }
         queue = device.makeCommandQueue()
-        func pipe(_ v: String, _ f: String, blend: Bool) -> MTLRenderPipelineState? {
+        func pipe(_ v: String, _ f: String, blend: Bool, add: Bool = false) -> MTLRenderPipelineState? {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = lib.makeFunction(name: v)
             d.fragmentFunction = lib.makeFunction(name: f)
             let c = d.colorAttachments[0]!
-            c.pixelFormat = colorPixelFormat
+            c.pixelFormat = add ? .rgba16Float : colorPixelFormat
             if blend {
                 c.isBlendingEnabled = true
                 c.sourceRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .one
-                c.destinationRGBBlendFactor = .oneMinusSourceAlpha; c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+                c.destinationRGBBlendFactor = add ? .one : .oneMinusSourceAlpha; c.destinationAlphaBlendFactor = add ? .one : .oneMinusSourceAlpha
             }
             return try? device.makeRenderPipelineState(descriptor: d)
         }
         paperPipe = pipe("paperV", "paperF", blend: false)
         glyphPipe = pipe("glyphV", "glyphF", blend: true)
+        deepPipe = pipe("paperV", "deepF", blend: false)
+        dropPipe = pipe("dropV", "dropF", blend: true, add: true)
         atlas = Atlas(device: device, scale: UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3)
         packMaterials()
     }
@@ -159,11 +174,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                         }
                     } else {
                         n = Live(from: to, to: to, t0: t + min(0.7, Float(born) * 0.012), dur: animated ? 0.38 : 0, a0: 0, a1: 1,
-                                 uv: .zero, page: 0, ink: ink, mat: mat)
+                                 uv: .zero, page: 0, ink: ink, mat: mat, adv: 20)
                         born += 1
                     }
                     n.uv = SIMD2(slot.u, slot.v); n.page = slot.page
-                    n.ink = ink; n.mat = mat
+                    n.ink = ink; n.mat = mat; n.adv = Float(pg.adv)
                     latest = max(latest, n.t0 + n.dur)
                     next[key] = n
                 }
@@ -195,7 +210,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var a: [Inst] = []
         a.reserveCapacity(live.count + ghosts.count)
         func put(_ l: Live) {
-            a.append(Inst(from: l.from, to: l.to, uv: l.uv, page: l.page, ink: l.ink, t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, mat: l.mat, pad: 0))
+            a.append(Inst(from: l.from, to: l.to, uv: l.uv, page: l.page, ink: l.ink, t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, mat: l.mat, adv: l.adv))
         }
         ghosts.forEach(put)
         live.values.forEach(put)
@@ -335,9 +350,37 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { isPaused = false } else { isPaused = true }
+        watchTilt(window != nil)
     }
 
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { wake() }
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        func make(_ f: MTLPixelFormat, _ div: CGFloat, mips: Bool) -> MTLTexture? {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: max(8, Int(size.width / div)), height: max(8, Int(size.height / div)), mipmapped: mips)
+            d.usage = [.renderTarget, .shaderRead]; d.storageMode = .private
+            return device?.makeTexture(descriptor: d)
+        }
+        deepTex = make(colorPixelFormat, 3, mips: true)
+        dropTex = make(.rgba16Float, 2, mips: false)
+        wake()
+    }
+
+    // MARK: 光
+
+    /// 手机歪一下，高光跟着走一下就停；拿稳了什么都不画
+    private func watchTilt(_ on: Bool) {
+        guard on, motion.isDeviceMotionAvailable, !UIAccessibility.isReduceMotionEnabled else { motion.stopDeviceMotionUpdates(); return }
+        motion.deviceMotionUpdateInterval = 1 / 20
+        motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
+            guard let self, let g = m?.gravity else { return }
+            let now = SIMD2(Float(g.x), Float(-g.y))
+            let base = self.level ?? now
+            self.level = base + (now - base) * 0.01           // 慢慢认出平常的拿法
+            guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
+                  ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return }
+            let goal = simd_normalize(SIMD2<Float>(-0.55, -0.83) + (now - base) * 1.8)
+            if simd_distance(goal, self.lightGoal) > (self.isPaused ? 0.14 : 0.01) { self.lightGoal = goal; self.wake() }
+        }
+    }
 
     func draw(in view: MTKView) {
         guard paperPipe != nil, glyphPipe != nil, atlas != nil, bounds.width > 0 else { isPaused = true; return }
@@ -369,6 +412,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         press += (want - press) * Float(1 - exp(-Double(dt) * (touching ? 16 : 7)))
         if abs(want - press) < 0.004 { press = want } else { busy = true }
         fingerVel *= Float(exp(-Double(dt) * 9))
+        light += (lightGoal - light) * Float(1 - exp(-Double(dt) * 7))
+        if simd_distance(light, lightGoal) < 0.004 { light = lightGoal } else { busy = true }
+        phase += Float(dt) * 0.05
+        if blob.step(finger: finger, on: touching && !panning, dt: dt, moving: flight != nil) { busy = true }
         ripples.removeAll { t - $0.t > 2.4 }
         busy = busy || !ripples.isEmpty || t < animEnd
 
@@ -394,10 +441,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private func render(t: Float) {
-        guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return }
+        guard let deepTex, let dropTex, let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return }
         frames += 1
         let f = { (v: CGFloat) in Float(v) }
-        var u = [SIMD4<Float>](repeating: .zero, count: 33)
+        var u = [SIMD4<Float>](repeating: .zero, count: 34)
         u[0] = SIMD4(f(bounds.width), f(bounds.height), f(cam.x), f(cam.y))
         u[1] = SIMD4(f(k), t, press, 1)
         u[2] = SIMD4(f(finger.x), f(finger.y), fingerVel.x, fingerVel.y)
@@ -422,14 +469,47 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let o = screen(r.origin)
             u[30 + i] = SIMD4(f(o.x), f(o.y), f(r.width * k), f(r.height * k))
         }
+        let clear = UIAccessibility.isReduceTransparencyEnabled ? Float(0.92) : 0.5
+        u[33] = SIMD4(light.x, light.y, phase, clear)
         atlas.updateMips(cb)
-        guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
         let bytes = u.count * MemoryLayout<SIMD4<Float>>.stride
+
+        // 一：水底的光
+        let p1 = MTLRenderPassDescriptor()
+        p1.colorAttachments[0].texture = deepTex
+        p1.colorAttachments[0].loadAction = .dontCare; p1.colorAttachments[0].storeAction = .store
+        guard let e1 = cb.makeRenderCommandEncoder(descriptor: p1) else { return }
+        e1.setRenderPipelineState(deepPipe)
+        e1.setVertexBytes(u, length: bytes, index: 1); e1.setFragmentBytes(u, length: bytes, index: 1)
+        e1.setFragmentBuffer(materials, offset: 0, index: 2)
+        e1.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e1.endEncoding()
+        if let b = cb.makeBlitCommandEncoder() { b.generateMipmaps(for: deepTex); b.endEncoding() }
+
+        // 二：每个字脚下的水，叠成一张高度图
+        let p2 = MTLRenderPassDescriptor()
+        p2.colorAttachments[0].texture = dropTex
+        p2.colorAttachments[0].loadAction = .clear; p2.colorAttachments[0].storeAction = .store
+        p2.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        guard let e2 = cb.makeRenderCommandEncoder(descriptor: p2) else { return }
+        if let instances, instanceCount > 0, k > 0.3 {
+            e2.setRenderPipelineState(dropPipe)
+            e2.setVertexBuffer(instances, offset: 0, index: 0)
+            e2.setVertexBytes(u, length: bytes, index: 1)
+            e2.setVertexBuffer(materials, offset: 0, index: 2)
+            e2.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
+        }
+        e2.endEncoding()
+
+        // 三：玻璃，然后是字
+        guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
         e.setVertexBytes(u, length: bytes, index: 1)
         e.setFragmentBytes(u, length: bytes, index: 1)
         e.setVertexBuffer(materials, offset: 0, index: 2)
         e.setFragmentBuffer(materials, offset: 0, index: 2)
         e.setRenderPipelineState(paperPipe)
+        e.setFragmentTexture(deepTex, index: 0)
+        e.setFragmentTexture(dropTex, index: 1)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         if let instances, instanceCount > 0 {
             e.setRenderPipelineState(glyphPipe)
@@ -479,11 +559,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             flight = nil; inertia = .zero
             // 顺着读的时候锁住左右，字不会歪出去
             axis = k > 0.8 && k < 1.25 && abs(v.y) > abs(v.x) * 1.8 ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 1)
+            panning = true
             desk?.startedReading()
         case .changed:
             cam.x += d.x * axis.x; cam.y += d.y * axis.y
             g.setTranslation(.zero, in: self)
-        case .ended:
+        case .ended, .cancelled, .failed:
+            panning = false
             inertia = CGPoint(x: v.x * axis.x, y: v.y * axis.y)
             if hypot(inertia.x, inertia.y) <= 8 { inertia = .zero; align() }
         default: break
@@ -494,7 +576,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     @objc private func onPinch(_ g: UIPinchGestureRecognizer) {
         guard g.state == .began || g.state == .changed, g.numberOfTouches >= 2 else { return }
         flight = nil; inertia = .zero
-        if g.state == .began { desk?.startedReading() }
+        if g.state == .began { panning = true; desk?.startedReading() }
         let c = g.location(in: self), n = min(Self.maxK, max(Self.minK, k * g.scale)), r = n / k
         cam = CGPoint(x: c.x - (c.x - cam.x) * r, y: c.y - (c.y - cam.y) * r)
         k = n
@@ -542,7 +624,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { lift(event) }
     private func lift(_ e: UIEvent?) {
         let left = e?.allTouches?.contains { $0.phase == .began || $0.phase == .moved || $0.phase == .stationary } ?? false
-        if !left { touching = false }
+        if !left { touching = false; panning = false }
         wake()
     }
 
@@ -551,6 +633,19 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     #if DEBUG
     /// 测试截图用：假装手指停在某处
     func pretendTouch(_ p: CGPoint) { finger = p; touching = true; ripple(at: world(CGPoint(x: p.x, y: p.y + 260)), power: 14) }
+
+    /// 把系统玻璃和自己画的摆在同一片水底上，截图对着看
+    func compareWithSystem() {
+        for (i, st) in [UIGlassEffect.Style.regular, .clear].enumerated() {
+            let v = UIVisualEffectView(effect: UIGlassEffect(style: st))
+            v.cornerConfiguration = .corners(radius: 24)
+            v.frame = CGRect(x: 24, y: 590 + CGFloat(i) * 78, width: 352, height: 66)
+            let l = UILabel(frame: CGRect(x: 18, y: 0, width: 320, height: 66))
+            l.text = i == 0 ? "系统玻璃，常规，和上面那片比" : "系统玻璃，透明，和上面那片比"
+            l.font = Multiverse.face("song").font(20)
+            v.contentView.addSubview(l); addSubview(v)
+        }
+    }
     #endif
 
     private var spoken: [Int: PaperElement] = [:]     // 系统不会替我们留着，得自己拿住
@@ -578,4 +673,46 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 final class PaperElement: UIAccessibilityElement {
     var open: (() -> Void)?
     override func accessibilityActivate() -> Bool { open?(); return open != nil }
+}
+
+/// 手指底下那滴玻璃：直接用系统的 Liquid Glass。跟手的一大滴，后面拖一小滴，靠近时系统自己把它们融在一起。
+final class GlassDrop: UIVisualEffectView {
+    private let head = UIVisualEffectView(), tail = UIVisualEffectView()
+    private var p = CGPoint.zero, q = CGPoint.zero, size: CGFloat = 0, speed: CGFloat = 0
+    static let full: CGFloat = 118
+
+    init() {
+        let c = UIGlassContainerEffect(); c.spacing = 36
+        super.init(effect: c)
+        isUserInteractionEnabled = false
+        isHidden = true
+        for v in [tail, head] {
+            v.effect = UIGlassEffect(style: .clear)
+            v.cornerConfiguration = .capsule()
+            contentView.addSubview(v)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// 返回还在不在动
+    func step(finger: CGPoint, on: Bool, dt: CGFloat, moving: Bool) -> Bool {
+        let goal: CGFloat = on ? Self.full : 0
+        if size == 0, goal == 0 { return false }
+        if size == 0 { p = finger; q = finger; speed = 0 }
+        // 有弹性的一滴：鼓起来会过一点头，收回去时缩成水珠再没
+        speed += ((goal - size) * (on ? 260 : 340) - speed * (on ? 20 : 34)) * dt
+        size = max(0, size + speed * dt)
+        if on {
+            p.x += (finger.x - p.x) * (1 - exp(-dt * 26)); p.y += (finger.y - p.y) * (1 - exp(-dt * 26))
+        }
+        q.x += (p.x - q.x) * (1 - exp(-dt * 9)); q.y += (p.y - q.y) * (1 - exp(-dt * 9))
+        if goal == 0, size < 6 { size = 0; speed = 0; isHidden = true; return false }
+        isHidden = false
+        frame = superview?.bounds ?? frame
+        let s = max(size, 1), lag = hypot(p.x - q.x, p.y - q.y)
+        head.bounds = CGRect(x: 0, y: 0, width: s, height: s); head.center = p
+        let t = max(1, s * 0.62 * min(1, lag / 26))
+        tail.bounds = CGRect(x: 0, y: 0, width: t, height: t); tail.center = q
+        return !(on && abs(speed) < 2 && abs(goal - size) < 0.5 && lag < 0.3)
+    }
 }

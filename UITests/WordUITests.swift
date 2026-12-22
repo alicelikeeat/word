@@ -123,5 +123,12 @@ final class WordUITests: XCTestCase {
         app.launch()
         sleep(4)
         shot("13-手指按着")
+        for (n, a) in [("浅色", ["-compare"]), ("深色", ["-compare", "-dark"]), ("鎏金", ["-compare", "-world", "mashan", "gold"]), ("楷书琉璃", ["-lens", "-world", "kai", "jade"])] {
+            app.terminate()
+            app.launchArguments = ["-fresh", "-fakeAI"] + a
+            app.launch()
+            sleep(3)
+            shot("15-对比-" + n)
+        }
     }
 }

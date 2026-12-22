@@ -48,6 +48,13 @@ final class Desk: NSObject, UITextViewDelegate {
             if let x = p.lastX, let y = p.lastY { start = CGPoint(x: x, y: y) }
         } else { Texts.fill(paper) }
         if args.contains("-fresh") { hint = true }
+        #if DEBUG
+        // 截图用：把第一栏换到指定的宇宙
+        if let i = args.firstIndex(of: "-world"), i + 2 < args.count, !paper.streams.isEmpty {
+            paper.streams[0].universe = Universe(face: args[i + 1], material: args[i + 2])
+        }
+        if args.contains("-dark") { view.overrideUserInterfaceStyle = .dark }
+        #endif
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         nc.addObserver(self, selector: #selector(leave), name: UIApplication.willResignActiveNotification, object: nil)
@@ -66,6 +73,7 @@ final class Desk: NSObject, UITextViewDelegate {
         syncUniverse()
         Task { AI.warmUp() }
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-compare") { view.compareWithSystem() }
         if ProcessInfo.processInfo.arguments.contains("-lens") {
             Task { @MainActor in
                 while true { view.pretendTouch(CGPoint(x: 200, y: 300)); try? await Task.sleep(for: .seconds(0.7)) }

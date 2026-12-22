@@ -10,6 +10,8 @@ struct PlacedGlyph {
     let x: CGFloat
     let y: CGFloat
     let char: Int
+    /// 占多宽：脚下那滴水按它定大小
+    let adv: CGFloat
 }
 
 struct SegLayout {
@@ -24,7 +26,7 @@ enum Layout {
     static let lineHeight: CGFloat = 36
     static let size: CGFloat = 20
     static let baseline: CGFloat = 25
-    static let gap: CGFloat = 10
+    static let gap: CGFloat = 18
 
     static func seg(_ chars: [Character], face: Face) -> SegLayout {
         var out = SegLayout()
@@ -57,6 +59,8 @@ enum Layout {
                 CTRunGetGlyphs(run, CFRange(), &gs)
                 CTRunGetPositions(run, CFRange(), &ps)
                 CTRunGetStringIndices(run, CFRange(), &ix)
+                var ad = [CGSize](repeating: .zero, count: count)
+                CTRunGetAdvances(run, CFRange(), &ad)
                 let attrs = CTRunGetAttributes(run) as NSDictionary
                 guard let f = attrs[kCTFontAttributeName as String] else { continue }
                 let font = f as! CTFont
@@ -66,7 +70,7 @@ enum Layout {
                     let ch = map[min(ix[k], total)]
                     if ch < chars.count, chars[ch].isWhitespace { continue }
                     out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k]), font: font,
-                                                  x: ps[k].x, y: top + baseline, char: ch))
+                                                  x: ps[k].x, y: top + baseline, char: ch, adv: ad[k].width))
                 }
             }
             let last = at + n

@@ -15,11 +15,13 @@
 | --- | --- |
 | `Model.swift` | 纸上有什么：一栏栏字、每个字的编号、行间落笔与合拢、AI 改动的逐处比对 |
 | `Layout.swift` `Board.swift` | 排版（CoreText，中文避头尾）、光标、点到了哪个字 |
-| `Atlas.swift` `Liquid.metal` | 每个字只画一次存进显存；液面、推开、涟漪、材质全在一次绘制里完成 |
+| `Atlas.swift` `Liquid.metal` | 每个字只画一次存进显存；水底的光、每个字脚下的水、玻璃、字，分层画 |
 | `PaperView.swift` | 镜头、手势、动画 |
 | `Desk.swift` | 读、写、圈、升级、换宇宙 |
 | `AI.swift` | 苹果的本机模型（Foundation Models）。文字不离开手机 |
 | `Universe.swift` | 字体和材质的清单 |
+
+**玻璃是怎么来的**：先低分辨率画水底的光；再给每个字画一滴水，叠成高度图，靠得近的自己融成一片；然后按高度图的坡度弯折底下的光，加上迎光背光两道亮边、暗边、影子和一丝色散；最后把字放在上面。手指底下那滴、底部按钮和菜单用的是系统的 Liquid Glass。苹果建议系统玻璃只用在控件上，不铺在内容里，所以字下面的水是自己画的。调试版加 `-compare` 启动，可以把两种玻璃并排看。
 
 **省电**：全静下来就停止绘制，一帧都不画。单个字的动画不经过 CPU。手机发热或开着低电量时降到 60 帧，太热就不再起涟漪。
 
@@ -37,6 +39,6 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 
 ## 字体许可
 
-十种随 App 附带的字体都用 SIL Open Font License 1.1，来自 [google/fonts](https://github.com/google/fonts)：马善政楷书、志莽行书、流江毛草、龙藏体、站酷小薇体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑，都是原样附带；宋体用思源宋体（Noto Serif SC），取中等字重，只留常用的一万多个字。许可全文在 `Sources/Licenses`。苹方和圆体用系统自带的。
+十一种随 App 附带的字体都用 SIL Open Font License 1.1，来自 [google/fonts](https://github.com/google/fonts) 和 [lxgw/LxgwWenKaiGB](https://github.com/lxgw/LxgwWenKaiGB)：楷书（霞鹜文楷 GB）、马善政毛笔、志莽行书、流江毛草、龙藏体、站酷小薇体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑，都是原样附带；宋体用思源宋体（Noto Serif SC），取中等字重，只留常用的一万多个字。许可全文在 `Sources/Licenses`。苹方和圆体用系统自带的。
 
 自带的几篇古文都已进入公有领域。

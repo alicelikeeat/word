@@ -96,6 +96,12 @@ final class WordTests: XCTestCase {
         } } }
     }
 
+    func testMissingHandwritingFallsBackToKai() {
+        let l = Layout.seg(["拏"], face: Multiverse.face("mashan"))
+        XCTAssertEqual(l.glyphs.first?.key.font, Face.kai)
+        XCTAssertEqual(Multiverse.face("kai").name, "楷书")
+    }
+
     func testTrailingNewlineMovesTheCaretDown() {
         let l = Layout.seg(Array("字\n"), face: Multiverse.faces[0])
         XCTAssertEqual(l.carets.last, CGPoint(x: 0, y: Layout.lineHeight))
