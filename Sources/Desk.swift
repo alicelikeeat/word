@@ -12,7 +12,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var writing = false
     private(set) var choice: Choice?          // 圈起来的字
     private(set) var pending: Pending?        // AI 改完等你定夺
-    private(set) var working: Upgrade?
+    private(set) var working: Upgrade? { didSet { view.working = working != nil } }
     private(set) var far = false
     private(set) var lost = false
     private(set) var back: [CGPoint] = []
@@ -72,14 +72,6 @@ final class Desk: NSObject, UITextViewDelegate {
         view.fly(to: c, k: 1, animated: false)
         syncUniverse()
         Task { AI.warmUp() }
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-compare") { view.compareWithSystem() }
-        if ProcessInfo.processInfo.arguments.contains("-lens") {
-            Task { @MainActor in
-                while true { view.pretendTouch(CGPoint(x: 200, y: 300)); try? await Task.sleep(for: .seconds(0.7)) }
-            }
-        }
-        #endif
     }
 
     func text(of seg: Int) -> String? { paper.find(seg).map { paper.streams[$0.s].segs[$0.g].text } }
@@ -214,7 +206,7 @@ final class Desk: NSObject, UITextViewDelegate {
         universe = paper.streams[s].universe
         if pen.markedTextRange != nil { pen.unmarkText() }
         pen.text = sg.text
-        pen.font = Multiverse.face(universe.face).font(Layout.size)
+        pen.font = Multiverse.face(for: sg.ink, in: paper.streams[s]).font(Layout.size)
         placePen()
         let at = min(index, sg.chars.count)
         pen.selectedRange = NSRange(location: String(sg.chars[..<at]).utf16.count, length: 0)
@@ -243,11 +235,9 @@ final class Desk: NSObject, UITextViewDelegate {
 
     func textViewDidChange(_ t: UITextView) {
         guard let seg = penSeg else { return }
-        let before = paper.find(seg).map { paper.streams[$0.s].segs[$0.g].chars.count } ?? 0
         paper.setText(seg, Array(t.text))
         refresh()
         moveCaret()
-        if t.text.count > before, let c = caretPoint() { view.ripple(at: CGPoint(x: c.x - 10, y: c.y + 18), power: 3.5) }
         save()
     }
 
@@ -271,8 +261,8 @@ final class Desk: NSObject, UITextViewDelegate {
 
     private func moveCaret() {
         guard let c = caretPoint(), let seg = penSeg, let (s, _) = paper.find(seg) else { return }
-        let m = paper.streams[s].universe.material
-        view.showCaret(c, color: UIColor(Material.color(Multiverse.materials[Multiverse.materialIndex(m)].mine)))
+        let m = view.look(paper.streams[s].universe)
+        view.showCaret(c, color: UIColor(Material.color(paper.find(seg).map { paper.streams[$0.s].segs[$0.g].ink } == .ai ? m.ai : m.mine)))
         view.revealCaret()
     }
 
@@ -294,16 +284,6 @@ final class Desk: NSObject, UITextViewDelegate {
         working = u
         buzz()
         job = Task { @MainActor [weak self] in
-            // 等的时候，这段字底下的水一直在动
-            let stir = Task { @MainActor [weak self] in
-                while !Task.isCancelled {
-                    if let r = self?.view.selection.randomElement() {
-                        self?.view.ripple(at: CGPoint(x: .random(in: r.minX...r.maxX), y: r.midY), power: 5)
-                    }
-                    try? await Task.sleep(for: .seconds(0.9))
-                }
-            }
-            defer { stir.cancel() }
             do {
                 let out = try await AI.run(u, text: piece, context: context)
                 guard !Task.isCancelled, let self else { return }
@@ -368,9 +348,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private func dress() {
         let id: Int? = penSeg.flatMap { paper.find($0) }.map { paper.streams[$0.s].id } ?? view.nearestColumn()?.id
         if let id, let s = paper.streams.firstIndex(where: { $0.id == id }) { paper.streams[s].universe = universe }
-        let c = view.world(CGPoint(x: view.bounds.midX, y: view.bounds.height * 0.4))
         refresh()
-        for i in 0..<3 { view.ripple(at: CGPoint(x: c.x + CGFloat(i - 1) * 90, y: c.y + CGFloat(i % 2) * 70), power: 13) }
         if penSeg != nil { moveCaret() }
         buzz(); save()
     }

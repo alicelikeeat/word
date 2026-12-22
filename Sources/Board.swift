@@ -10,7 +10,18 @@ struct Board {
         let count: Int
         var rect: CGRect { CGRect(x: x, y: y, width: Layout.width, height: layout.height) }
     }
-    struct Column { let id: Int; let title: String; let rect: CGRect; let universe: Universe }
+    struct Column {
+        let id: Int, title: String, rect: CGRect, universe: Universe
+        /// 题目多高；没有题目就是 0。远看时题目放大 grow 倍
+        let head: CGFloat, grow: CGFloat
+        /// 这一栏的那块材料有多大。far：0 是近看，1 是远看，题目大了，材料也跟着长一点
+        func piece(far: CGFloat) -> CGRect {
+            let r = rect.insetBy(dx: -Board.margin, dy: -44)
+            return CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height + (grow > 0 ? (grow - 1) * head * far : 0))
+        }
+    }
+    /// 字到材料边上：和手机屏幕两边留的一样宽，走近了边就看不见了
+    static let margin: CGFloat = 31
 
     private(set) var boxes: [Box] = []
     private(set) var columns: [Column] = []
@@ -20,33 +31,46 @@ struct Board {
         boxes = []; columns = []
         var heights: [Int: CGFloat] = [:]
         for st in paper.streams {
-            let face = Multiverse.face(st.universe.face)
-            for g in st.segs { heights[st.id, default: -Layout.gap] += layout(of: g, face: face).height + Layout.gap }
+            for g in st.segs { heights[st.id, default: -Layout.gap] += layout(of: g, in: st).height + Layout.gap }
         }
         let tops = Self.shelve(paper, heights)
         var kept: [Int: (ids: [UInt32], face: String, layout: SegLayout)] = [:]
         for st in paper.streams {
             let top = tops[st.id] ?? CGFloat(st.y)
             var y = top
-            let face = Multiverse.face(st.universe.face)
+            var head: CGFloat = 0, grow: CGFloat = 0
             for g in st.segs {
-                let l = layout(of: g, face: face)
-                kept[g.id] = (g.ids, face.id, l)
+                let l = layout(of: g, in: st)
+                kept[g.id] = (g.ids, Self.style(g, st), l)
+                if g.ink == .title, head == 0, l.width > 0 { head = l.height; grow = min(2.1, max(1, Layout.width / l.width)) }
                 boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: CGFloat(st.x), y: y, layout: l, count: g.chars.count))
                 y += l.height + Layout.gap
             }
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix(10)) } ?? ""
             columns.append(Column(id: st.id, title: st.title.isEmpty ? first : st.title,
                                   rect: CGRect(x: st.x, y: top, width: Layout.width, height: max(Layout.lineHeight, y - top - Layout.gap)),
-                                  universe: st.universe))
+                                  universe: st.universe, head: head, grow: grow))
         }
         cache = kept
     }
 
-    private mutating func layout(of g: Seg, face: Face) -> SegLayout {
-        if let c = cache[g.id], c.face == face.id, c.ids == g.ids { return c.layout }
-        let l = Layout.seg(g.chars, face: face)
-        cache[g.id] = (g.ids, face.id, l)
+    private static func style(_ g: Seg, _ st: Stream) -> String {
+        Multiverse.face(for: g.ink, in: st).id + (g.ink == .title ? "\(Self.titleSize(st))\(Multiverse.face(for: .print, in: st).id)" : "")
+    }
+
+    /// 凿的、镶的题目要大一点，刻面才看得见
+    private static func titleSize(_ st: Stream) -> CGFloat {
+        let kind = Multiverse.materials[Multiverse.materialIndex(st.universe.material)].kind
+        return kind == 7 ? 42 : kind == 3 ? 40 : 34
+    }
+
+    private mutating func layout(of g: Seg, in st: Stream) -> SegLayout {
+        let key = Self.style(g, st)
+        if let c = cache[g.id], c.face == key, c.ids == g.ids { return c.layout }
+        let face = Multiverse.face(for: g.ink, in: st)
+        let l = g.ink == .title ? Layout.title(g.chars, face: face, small: Multiverse.face(for: .print, in: st), size: Self.titleSize(st))
+                                : Layout.seg(g.chars, face: face)
+        cache[g.id] = (g.ids, key, l)
         return l
     }
 
@@ -56,7 +80,7 @@ struct Board {
         for st in paper.streams.sorted(by: { $0.y < $1.y }) {
             var y = CGFloat(st.y)
             for p in placed where abs(p.st.x - st.x) < Double(Layout.width) + 20 {
-                y = max(y, p.bottom + (p.st.universe.material == st.universe.material ? 40 : 170))
+                y = max(y, p.bottom + (Multiverse.materialIndex(p.st.universe.material) == Multiverse.materialIndex(st.universe.material) ? 40 : 230))
             }
             tops[st.id] = y
             placed.append((st, y + (heights[st.id] ?? 0)))

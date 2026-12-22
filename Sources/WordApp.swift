@@ -82,7 +82,7 @@ struct Banner: View {
     }
 }
 
-/// 下方的几滴玻璃。随手上在做的事变形。
+/// 下方唯一的一条玻璃。随手上在做的事变形。
 struct Dock: View {
     let desk: Desk
     @Namespace private var ns
@@ -111,20 +111,19 @@ struct Dock: View {
     }
 
     private var idle: some View {
-        HStack(spacing: 10) {
-            if !desk.back.isEmpty { round("arrow.uturn.backward", "回到刚才") { desk.goBack() } }
-            round("square.stack.3d.up", "看全部") { desk.overview() }
+        HStack(spacing: 0) {
+            if !desk.back.isEmpty { icon("arrow.uturn.backward", "回到刚才") { desk.goBack() } }
+            icon("square.grid.2x2", "看全部") { desk.overview() }
+            icon("square.on.square", "宇宙") { desk.picking = true }
             Button { desk.chooseHere() } label: {
-                Label("升级", systemImage: "drop.fill").font(.body.weight(.semibold))
-                    .padding(.horizontal, 20).frame(height: 50).contentShape(.capsule)
+                Text("升级").font(.body.weight(.semibold)).padding(.horizontal, 18).frame(height: 52).contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .glassEffectID("main", in: ns)
-            .accessibilityIdentifier("升级")
-            round("sparkles", "宇宙") { desk.picking = true }
-            round("square.and.arrow.up", "成稿") { desk.share() }
+            .buttonStyle(.plain).accessibilityIdentifier("升级")
+            icon("square.and.arrow.up", "成稿") { desk.share() }
         }
+        .padding(.horizontal, 8)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffectID("main", in: ns)
     }
 
     private var choice: some View {
@@ -189,15 +188,14 @@ struct Dock: View {
         .accessibilityIdentifier(t)
     }
 
-    private func round(_ symbol: String, _ name: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 50, height: 50).contentShape(.circle) }
+    private func icon(_ symbol: String, _ name: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 52, height: 52).contentShape(.rect) }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(name).accessibilityIdentifier(name)
     }
 }
 
-/// 选宇宙：材质一排，字体一排，或者随机穿越
+/// 选宇宙：材料一排，字体一排，或者随机穿越
 struct UniversePanel: View {
     let desk: Desk
 
@@ -244,14 +242,16 @@ struct UniversePanel: View {
     }
 
     private func swatch(_ m: Material) -> some View {
-        let on = desk.universe.material == m.id
-        return VStack(spacing: 5) {
-            Text("字").font(Font(Multiverse.face(desk.universe.face).font(28)))
-                .foregroundStyle(LinearGradient(colors: [Material.color(m.light), Material.color(m.base)], startPoint: .topLeading, endPoint: .center))
-                .frame(width: 56, height: 56)
-                .background(LinearGradient(colors: [Material.color(m.paper), Material.color(m.paper2)], startPoint: .top, endPoint: .bottom), in: .circle)
-                .overlay(Circle().strokeBorder(.primary.opacity(on ? 0.9 : 0.12), lineWidth: on ? 2.5 : 1))
-            Text(m.name).font(.caption.weight(on ? .semibold : .regular))
-        }.contentShape(.rect)
+        let on = desk.universe.material == m.id || Multiverse.moved[desk.universe.material] == m.id
+        return VStack(spacing: 6) {
+            Image(uiImage: UIImage(named: "swatch-\(m.id).jpg") ?? UIImage()).resizable().scaledToFill()
+                .frame(width: 64, height: 76).clipShape(.rect(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 12).inset(by: -4).stroke(.primary.opacity(on ? 0.85 : 0), lineWidth: 2))
+                .shadow(color: .black.opacity(0.25), radius: 3, x: 1, y: 2)
+            VStack(spacing: 1) {
+                Text(m.name).font(.caption.weight(on ? .semibold : .medium))
+                Text(m.craft).font(.caption2).foregroundStyle(.secondary)
+            }
+        }.padding(.top, 5).contentShape(.rect)
     }
 }
