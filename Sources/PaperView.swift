@@ -58,6 +58,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var deepPipe: MTLRenderPipelineState!
     private var dropPipe: MTLRenderPipelineState!
     private var deepTex: MTLTexture?      // 水底的光，三分之一大小就够，玻璃从这里取色去折
+    private var lensPipe: MTLRenderPipelineState!
+    private var sceneTex: MTLTexture?     // 手指按着时，先把整屏画到这里，再透过那滴玻璃看
     private var dropTex: MTLTexture?      // 每个字脚下的水连成的高度图
     private var atlas: Atlas!
     private var materials: MTLBuffer?
@@ -68,7 +70,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var lightGoal = SIMD2<Float>(-0.55, -0.83)
     private let motion = CMMotionManager()
     private var level: SIMD2<Float>?      // 手机平常拿着的角度
-    private let blob = GlassDrop()
+    private var blob = GlassDrop()
     private var panning = false
     /// 画过多少帧。静下来之后这个数不该再涨。
     private(set) var frames = 0
@@ -104,7 +106,6 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         caret.layer.cornerRadius = 1.25
         caret.isHidden = true
         addSubview(caret)
-        addSubview(blob)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: PaperView, _) in v.packMaterials(); v.wake() }
     }
     required init(coder: NSCoder) { fatalError() }
@@ -128,6 +129,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         paperPipe = pipe("paperV", "paperF", blend: false)
         glyphPipe = pipe("glyphV", "glyphF", blend: true)
         deepPipe = pipe("paperV", "deepF", blend: false)
+        lensPipe = pipe("paperV", "lensF", blend: false)
         dropPipe = pipe("dropV", "dropF", blend: true, add: true)
         atlas = Atlas(device: device, scale: UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3)
         packMaterials()
@@ -361,6 +363,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         deepTex = make(colorPixelFormat, 3, mips: true)
         dropTex = make(.rgba16Float, 2, mips: false)
+        sceneTex = make(colorPixelFormat, 1, mips: false)
         wake()
     }
 
@@ -415,7 +418,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         light += (lightGoal - light) * Float(1 - exp(-Double(dt) * 7))
         if simd_distance(light, lightGoal) < 0.004 { light = lightGoal } else { busy = true }
         phase += Float(dt) * 0.05
-        if blob.step(finger: finger, on: touching && !panning, dt: dt, moving: flight != nil) { busy = true }
+        if blob.step(finger: finger, on: touching && !panning, dt: dt) { busy = true }
         ripples.removeAll { t - $0.t > 2.4 }
         busy = busy || !ripples.isEmpty || t < animEnd
 
@@ -444,7 +447,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard let deepTex, let dropTex, let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return }
         frames += 1
         let f = { (v: CGFloat) in Float(v) }
-        var u = [SIMD4<Float>](repeating: .zero, count: 34)
+        var u = [SIMD4<Float>](repeating: .zero, count: 36)
         u[0] = SIMD4(f(bounds.width), f(bounds.height), f(cam.x), f(cam.y))
         u[1] = SIMD4(f(k), t, press, 1)
         u[2] = SIMD4(f(finger.x), f(finger.y), fingerVel.x, fingerVel.y)
@@ -471,6 +474,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         let clear = UIAccessibility.isReduceTransparencyEnabled ? Float(0.92) : 0.5
         u[33] = SIMD4(light.x, light.y, phase, clear)
+        u[34] = SIMD4(f(blob.p.x), f(blob.p.y), f(blob.size / 2), 0)
+        u[35] = SIMD4(f(blob.q.x), f(blob.q.y), f(blob.tail / 2), 0)
         atlas.updateMips(cb)
         let bytes = u.count * MemoryLayout<SIMD4<Float>>.stride
 
@@ -501,7 +506,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         e2.endEncoding()
 
-        // 三：玻璃，然后是字
+        // 三：玻璃，然后是字。手指按着时先画到一边
+        let final = pass.colorAttachments[0].texture
+        let lens = blob.size > 1 && sceneTex != nil
+        if lens { pass.colorAttachments[0].texture = sceneTex; pass.colorAttachments[0].storeAction = .store }
         guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
         e.setVertexBytes(u, length: bytes, index: 1)
         e.setFragmentBytes(u, length: bytes, index: 1)
@@ -518,6 +526,17 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
         }
         e.endEncoding()
+
+        // 四：透过手指底下那滴玻璃看
+        if lens {
+            pass.colorAttachments[0].texture = final
+            guard let e4 = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
+            e4.setRenderPipelineState(lensPipe)
+            e4.setVertexBytes(u, length: bytes, index: 1); e4.setFragmentBytes(u, length: bytes, index: 1)
+            e4.setFragmentTexture(sceneTex, index: 0)
+            e4.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            e4.endEncoding()
+        }
         cb.present(drawable)
         cb.commit()
     }
@@ -675,44 +694,26 @@ final class PaperElement: UIAccessibilityElement {
     override func accessibilityActivate() -> Bool { open?(); return open != nil }
 }
 
-/// 手指底下那滴玻璃：直接用系统的 Liquid Glass。跟手的一大滴，后面拖一小滴，靠近时系统自己把它们融在一起。
-final class GlassDrop: UIVisualEffectView {
-    private let head = UIVisualEffectView(), tail = UIVisualEffectView()
-    private var p = CGPoint.zero, q = CGPoint.zero, size: CGFloat = 0, speed: CGFloat = 0
+/// 手指底下那滴玻璃：跟手的一大滴，后面拖一小滴，靠近时融在一起。
+/// 系统的透明玻璃会把底下的字磨糊，这里要的是放大和折弯，所以自己画。
+struct GlassDrop {
+    private(set) var p = CGPoint.zero, q = CGPoint.zero, size: CGFloat = 0, tail: CGFloat = 0
+    private var speed: CGFloat = 0
     static let full: CGFloat = 118
 
-    init() {
-        let c = UIGlassContainerEffect(); c.spacing = 36
-        super.init(effect: c)
-        isUserInteractionEnabled = false
-        isHidden = true
-        for v in [tail, head] {
-            v.effect = UIGlassEffect(style: .clear)
-            v.cornerConfiguration = .capsule()
-            contentView.addSubview(v)
-        }
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
     /// 返回还在不在动
-    func step(finger: CGPoint, on: Bool, dt: CGFloat, moving: Bool) -> Bool {
+    mutating func step(finger: CGPoint, on: Bool, dt: CGFloat) -> Bool {
         let goal: CGFloat = on ? Self.full : 0
         if size == 0, goal == 0 { return false }
         if size == 0 { p = finger; q = finger; speed = 0 }
-        // 有弹性的一滴：鼓起来会过一点头，收回去时缩成水珠再没
-        speed += ((goal - size) * (on ? 260 : 340) - speed * (on ? 20 : 34)) * dt
-        size = max(0, size + speed * dt)
-        if on {
-            p.x += (finger.x - p.x) * (1 - exp(-dt * 26)); p.y += (finger.y - p.y) * (1 - exp(-dt * 26))
-        }
+        // 有弹性：鼓起来会过一点头，收回去时缩成水珠再没
+        speed += ((goal - size) * (on ? 260 : 340) - speed * (on ? 20 : 34)) * min(dt, 1 / 60)
+        size = max(0.01, size + speed * min(dt, 1 / 60))
+        if on { p.x += (finger.x - p.x) * (1 - exp(-dt * 26)); p.y += (finger.y - p.y) * (1 - exp(-dt * 26)) }
         q.x += (p.x - q.x) * (1 - exp(-dt * 9)); q.y += (p.y - q.y) * (1 - exp(-dt * 9))
-        if goal == 0, size < 6 { size = 0; speed = 0; isHidden = true; return false }
-        isHidden = false
-        frame = superview?.bounds ?? frame
-        let s = max(size, 1), lag = hypot(p.x - q.x, p.y - q.y)
-        head.bounds = CGRect(x: 0, y: 0, width: s, height: s); head.center = p
-        let t = max(1, s * 0.62 * min(1, lag / 26))
-        tail.bounds = CGRect(x: 0, y: 0, width: t, height: t); tail.center = q
+        if goal == 0, size < 5 { size = 0; tail = 0; speed = 0; return false }
+        let lag = hypot(p.x - q.x, p.y - q.y)
+        tail = max(1, size * 0.62 * min(1, lag / 26))
         return !(on && abs(speed) < 2 && abs(goal - size) < 0.5 && lag < 0.3)
     }
 }

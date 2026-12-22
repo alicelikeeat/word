@@ -26,7 +26,7 @@ enum Layout {
     static let lineHeight: CGFloat = 36
     static let size: CGFloat = 20
     static let baseline: CGFloat = 25
-    static let gap: CGFloat = 18
+    static let gap: CGFloat = 24
 
     static func seg(_ chars: [Character], face: Face) -> SegLayout {
         var out = SegLayout()

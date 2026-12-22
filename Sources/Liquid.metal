@@ -14,8 +14,8 @@ struct Inst {
 // u[3] 字格尺寸、字格 uv、笔尖偏移；u[4] 涟漪数、色池数、像素比、光
 // u[29] 圈选块数；u[30..32] 圈选的矩形，屏幕坐标
 // u[5..12] 涟漪 (x, y, 开始时间, 力度)，纸面坐标；u[13...] 色池：两格一个
-// u[33] 光的方向、水流的相位、玻璃多透
-constant int RIP = 5, POOL = 13, SEL = 29, OPT = 33, ST = 10;
+// u[33] 光的方向、水流的相位、玻璃多透；u[34..35] 手指底下那滴：头和尾 (x, y, 半径)
+constant int RIP = 5, POOL = 13, SEL = 29, OPT = 33, TOUCH = 34, ST = 10;
 
 struct V { float4 pos [[position]]; float2 uv; float2 wp; float page; float ink; float alpha; float lift; int mat [[flat]]; };
 
@@ -94,7 +94,7 @@ vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]],
 
 // ---- 每个字脚下的一滴水：都画进一张高度图，靠得近的自己融成一片 ----
 struct D { float4 pos [[position]]; float2 q; float w; float tint; };
-constant float2 DROP = float2(45, 36);
+constant float2 DROP = float2(46, 42);
 vertex D dropV(uint vid [[vertex_id]], uint iid [[instance_id]],
                const device Inst *inst [[buffer(0)]], constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]]) {
     Inst g = inst[iid];
@@ -231,7 +231,7 @@ fragment float4 deepF(B i [[stage_in]], constant float4 *u [[buffer(1)]], consta
     float2 cv = v * 3.6 + warp * 1.6;
     float l1 = 1 - abs(2 * noise(cv + ph * 2) - 1), l2 = 1 - abs(2 * noise(cv * 1.23 + 13 - ph * 2) - 1);
     float net = pow(l1 * l2, 3.);
-    col += net * mix(float3(.16), ca * .42 + .05, dark);
+    col += net * mix(float3(.13), ca * .42 + .05, dark);
     col -= (1 - dark) * .05 * smoothstep(.35, .8, noise(cv * .6 + 5));
     if (grain > .01) col = mix(col, c1, grain * .4 * smoothstep(.45, .9, fbm(v * float2(5, 12))));
     if (stars > .01) {
@@ -333,4 +333,33 @@ fragment float4 paperF(B i [[stage_in]], constant float4 *u [[buffer(1)]], const
     col += (light * mix(.85, .62, dark) + slope + sheen);
     col *= 1 - min(.5, shade * mix(.20, .42, dark));
     return float4(saturate(col), 1);
+}
+
+// ---- 手指底下鼓起的一滴：压在字上面，把字和水一起放大、折弯 ----
+static float blob(float2 p, constant float4 *u) {
+    return smin(length(p - u[TOUCH].xy) - u[TOUCH].z, length(p - u[TOUCH + 1].xy) - u[TOUCH + 1].z, 34);
+}
+fragment float4 lensF(B i [[stage_in]], constant float4 *u [[buffer(1)]], texture2d<float> scene [[texture(0)]]) {
+    constexpr sampler s(filter::linear, address::clamp_to_edge);
+    float2 size = u[0].xy, L = u[OPT].xy; float R = max(u[TOUCH].z, 1.), d = blob(i.p, u);
+    float3 col = scene.sample(s, i.p / size).rgb;
+    if (d > 34) return float4(col, 1);
+    float lum = dot(col, float3(.3, .6, .1));
+    if (d > .6) {                                                      // 外面只有影子，和透过来聚成的一小片光
+        float ds = blob(i.p - float2(0, 7), u);
+        col *= 1 - .20 * exp(-max(ds, 0.) / 9.);
+        col += .10 * exp(-max(d, 0.) / 7.) * pow(max(dot(normalize(i.p - u[TOUCH].xy), -L), 0.), 3.);
+        return float4(saturate(col), 1);
+    }
+    float2 g = float2(blob(i.p + float2(1, 0), u), blob(i.p + float2(0, 1), u)) - d; g /= max(length(g), .001);
+    float w = min(26., R * .55);
+    Rim r = rim(d, g, w, w * 1.7, L);
+    float2 off = r.bend - (i.p - u[TOUCH].xy) * .17 * smoothstep(0., .7, -d / R);
+    float2 ca = r.bend * .11;
+    float3 in = float3(scene.sample(s, (i.p + off + ca) / size).r, scene.sample(s, (i.p + off) / size).g, scene.sample(s, (i.p + off - ca) / size).b);
+    in = mix(in, float3(1), .05);
+    in += r.light * mix(.75, 1., lum);
+    in += .10 * exp(d / (w * .7)) * smoothstep(-.2, 1., dot(g, L));    // 迎光那半边亮一些
+    in *= 1 - min(.4, r.shade * .30 + .07 * exp(d / (w * .9)));
+    return float4(saturate(mix(col, in, 1 - smoothstep(-.6, .6, d))), 1);
 }
