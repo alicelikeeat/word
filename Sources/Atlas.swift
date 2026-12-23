@@ -18,6 +18,7 @@ final class Atlas {
     private var slots: [Key: Slot] = [:]
     private var next = 0, nextBig = 0
     /// 等着送进显存的字。不能让 CPU 直接写正在用的贴图，所以排在下一帧前面由 GPU 自己拷
+    private var wiped = false
     private var waiting: [(bytes: [UInt8], at: MTLOrigin, page: Int, big: Bool)] = []
     /// 满了就清空重来；世代变了，调用方要重排
     private(set) var generation = 0
@@ -79,6 +80,14 @@ final class Atlas {
         guard !waiting.isEmpty else { return }
         let all = waiting.flatMap(\.bytes)
         guard let buf = texture.device.makeBuffer(bytes: all, length: all.count), let b = cb.makeBlitCommandEncoder() else { return }
+        if !wiped, let zero = texture.device.makeBuffer(length: Self.side * Self.side * 4) {
+            // 新贴图里原来是什么没有保证，先擦干净，缩小时旁边的格子才不会带进杂点
+            wiped = true
+            for (t, n, px) in [(texture, Self.pages, 1), (bigTexture, Self.bigPages, 4)] { for i in 0..<n {
+                b.copy(from: zero, sourceOffset: 0, sourceBytesPerRow: Self.side * px, sourceBytesPerImage: Self.side * Self.side * px,
+                       sourceSize: MTLSize(width: Self.side, height: Self.side, depth: 1), to: t, destinationSlice: i, destinationLevel: 0, destinationOrigin: MTLOrigin())
+            } }
+        }
         var at = 0
         for w in waiting {
             let n = w.big ? cell * 2 : cell, row = w.big ? n * 4 : n
