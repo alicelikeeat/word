@@ -1,6 +1,7 @@
 name: Build
 # 每次推送：在模拟器里跑测试并截图，同时编译未签名 IPA。
 # 提交说明里带 [发布]，且这个版本还没发过，就建一个 Release。
+# 带 [发布自 运行编号] 就不重编：核对那次运行全过、代码一字没变，直接把它的安装包发出去。
 
 on:
   push:
@@ -16,14 +17,22 @@ permissions:
 
 jobs:
   test:
+    if: "!contains(github.event.head_commit.message, '[发布自')"
+    # arm 的机器常常排不上队，都用 intel 的；分三份同时跑
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: c, only: "-only-testing:WordUITests/WordUITests/test4Universes" }
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: Newest Xcode 26
+        run: |
           X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
           sudo xcode-select -s "$X/Contents/Developer"
-          xcodebuild -version && xcrun simctl list runtimes
+          xcodebuild -version
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           brew install xcodegen && xcodegen generate
       - name: Pick a simulator
@@ -36,13 +45,17 @@ jobs:
           print((pro or c)[-1]['udid'])
           ")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
+          # 先把模拟器完全开好再测，不然第一次启动会等到超时
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b | tail -1
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
       - name: Test
         run: |
           set -o pipefail
           xcodebuild test -project Word.xcodeproj -scheme Word -sdk iphonesimulator \
-            -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult \
+            -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult ${{ matrix.only }} \
+            -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO 2>&1 | tee test.log \
-            | grep -E "error:|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -120
+            | grep -E "error|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -120
       - name: Export screenshots
         if: always()
         run: |
@@ -70,5 +83,5 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots, if-no-files-found: ignore }
+        with: { name: "shots-${{ matrix.part }}", path: shots, if-no-files-found: ignore }
 

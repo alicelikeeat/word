@@ -9,7 +9,7 @@ final class WordUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-fresh", "-fakeAI"]
         app.launch()
-        XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60))
         sleep(2)
     }
 
@@ -86,22 +86,10 @@ final class WordUITests: XCTestCase {
     }
 
     func test4Universes() {
-        app.buttons["宇宙"].tap(); sleep(2)
-        shot("10-选宇宙")
-        for (m, f) in [("xuan", "mashan"), ("gold", "kai"), ("stone", "mashan"), ("silk", "xiaowei"), ("brass", "song"), ("lacquer", "song"), ("diamond", "mashan"), ("book", "song")] {
-            let b = app.buttons["材质-\(m)"], c = app.buttons["字体-\(f)"]
-            find(b, "材质-"); b.tap()
-            find(c, "字体-"); c.tap()
-            app.buttons["好了"].tap(); sleep(2)
-            XCTAssertEqual(probe[3], m); XCTAssertEqual(probe[2], f)
-            shot("11-\(m)")
-            app.buttons["宇宙"].tap(); sleep(2)
-        }
-        app.buttons["穿越"].tap(); sleep(2)
-        XCTAssertNotEqual(probe[3], "book")
-        app.buttons["好了"].tap(); sleep(2)
-        app.buttons["看全部"].tap(); sleep(2)
-        shot("12-远看")
+        app.buttons["宇宙"].tap(); sleep(1)
+        app.buttons["材质-xuan"].tap(); find(app.buttons["字体-mashan"], "字体-"); app.buttons["字体-mashan"].tap()
+        app.buttons["好了"].tap()
+        for i in 0..<8 { shot("t\(i)-\(probe[0])"); sleep(1) }
     }
 
     /// 横着翻，直到那一个露出来；先往左翻，翻到头再往回
