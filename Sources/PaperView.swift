@@ -425,13 +425,15 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             cam = CGPoint(x: (cam.x * s).rounded() / s, y: (cam.y * s).rounded() / s)
         }
         placeCaret(); placeLabels()
-        render(t: busy ? t : 0)
-        if !busy { isPaused = true }
+        // 最后这一张没画上去就不能停，不然屏幕会停在半路上
+        let drawn = render(t: busy ? t : 0)
+        if !busy, drawn { isPaused = true }
         desk?.cameraMoved(k: k, empty: !board.columns.contains { $0.rect.intersects(visibleWorld) }, still: !busy)
     }
 
-    private func render(t: Float) {
-        guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return }
+    /// 画一张；屏幕还没腾出地方时返回 false，下一次再画
+    private func render(t: Float) -> Bool {
+        guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return false }
         frames += 1
         let f = { (v: CGFloat) in Float(v) }
         var u = [SIMD4<Float>](repeating: .zero, count: 8)
@@ -461,10 +463,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             u[5 + i] = SIMD4(f(o.x), f(o.y), f(r.width * k), f(r.height * k))
         }
         u[4] = SIMD4(Float((u.count - 8) / 2), Float(sel.count), f(glyphScale), 0)
-        guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride) else { return }
+        guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
 
         atlas.upload(cb)
-        guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
+        guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
         e.setVertexBuffer(ub, offset: 0, index: 1); e.setFragmentBuffer(ub, offset: 0, index: 1)
         e.setVertexBuffer(materials, offset: 0, index: 2); e.setFragmentBuffer(materials, offset: 0, index: 2)
         e.setFragmentTexture(matter, index: 2)
@@ -479,6 +481,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         e.endEncoding()
         cb.present(drawable)
         cb.commit()
+        return true
     }
 
     /// 停下来时，如果差一点就对正一栏，轻轻靠过去
