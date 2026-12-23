@@ -17,7 +17,8 @@ final class Atlas {
     private let scale: CGFloat
     private var slots: [Key: Slot] = [:]
     private var next = 0, nextBig = 0
-    private(set) var dirty = false
+    /// 等着送进显存的字。不能让 CPU 直接写正在用的贴图，所以排在下一帧前面由 GPU 自己拷
+    private var waiting: [(bytes: [UInt8], at: MTLOrigin, page: Int, big: Bool)] = []
     /// 满了就清空重来；世代变了，调用方要重排
     private(set) var generation = 0
 
@@ -29,7 +30,7 @@ final class Atlas {
         d.arrayLength = Self.pages
         d.mipmapLevelCount = 5
         d.usage = .shaderRead
-        d.storageMode = .shared
+        d.storageMode = .private
         guard let t = device.makeTexture(descriptor: d) else { return nil }
         d.pixelFormat = .rgba8Unorm
         d.arrayLength = Self.bigPages
@@ -52,14 +53,8 @@ final class Atlas {
         let at = big ? nextBig : next
         if big { nextBig += 1 } else { next += 1 }
         let page = at / (row * row), r = at % (row * row), px = (r % row) * n, py = (r / row) * n
-        let region = MTLRegionMake2D(px, py, n, n)
-        if big {
-            let data = Chisel.carve(raster(g, n * 2, scale * 2, 2), side: n, gem: key.gem ? UInt64(g.key.glyph) + 11 : nil)
-            bigTexture.replace(region: region, mipmapLevel: 0, slice: page, withBytes: data, bytesPerRow: n * 4, bytesPerImage: n * n * 4)
-        } else {
-            texture.replace(region: region, mipmapLevel: 0, slice: page, withBytes: raster(g, n, scale, 1), bytesPerRow: n, bytesPerImage: n * n)
-        }
-        dirty = true
+        let bytes = big ? Chisel.carve(raster(g, n * 2, scale * 2, 2), side: n, gem: key.gem ? UInt64(g.key.glyph) + 11 : nil) : raster(g, n, scale, 1)
+        waiting.append((bytes, MTLOrigin(x: px, y: py, z: 0), page, big))
         let s = Slot(u: Float(px) / Float(Self.side), v: Float(py) / Float(Self.side), page: Float(page), big: big ? 2 : 1)
         slots[key] = s
         return s
@@ -79,12 +74,22 @@ final class Atlas {
         return data
     }
 
-    func updateMips(_ cb: MTLCommandBuffer) {
-        guard dirty, let b = cb.makeBlitCommandEncoder() else { return }
-        b.generateMipmaps(for: texture)
-        b.generateMipmaps(for: bigTexture)
+    /// 新字送进显存，再算好各级缩小的样子。在画这一帧之前做
+    func upload(_ cb: MTLCommandBuffer) {
+        guard !waiting.isEmpty else { return }
+        let all = waiting.flatMap(\.bytes)
+        guard let buf = texture.device.makeBuffer(bytes: all, length: all.count), let b = cb.makeBlitCommandEncoder() else { return }
+        var at = 0
+        for w in waiting {
+            let n = w.big ? cell * 2 : cell, row = w.big ? n * 4 : n
+            b.copy(from: buf, sourceOffset: at, sourceBytesPerRow: row, sourceBytesPerImage: row * n, sourceSize: MTLSize(width: n, height: n, depth: 1),
+                   to: w.big ? bigTexture : texture, destinationSlice: w.page, destinationLevel: 0, destinationOrigin: w.at)
+            at += w.bytes.count
+        }
+        if waiting.contains(where: { !$0.big }) { b.generateMipmaps(for: texture) }
+        if waiting.contains(where: \.big) { b.generateMipmaps(for: bigTexture) }
         b.endEncoding()
-        dirty = false
+        waiting = []
     }
 }
 

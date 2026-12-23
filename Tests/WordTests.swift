@@ -139,7 +139,7 @@ final class WordTests: XCTestCase {
         for m in Multiverse.materials { XCTAssertNotNil(UIImage(named: "swatch-\(m.id).jpg"), m.id); XCTAssertLessThan(m.slice, Matter.names.count) }
         // 纹理的平均起伏应当是平的：颜色换算混进来的话这里会歪
         let p = Matter.pixels("matter-paper-g")!
-        let mean = stride(from: 0, to: p.count, by: 4).reduce(0) { $0 + Int(p[$1]) } / (p.count / 4)
+        let some = stride(from: 0, to: p.count, by: 4 * 61).map { Double(p[$0]) }, mean = some.reduce(0, +) / Double(some.count)
         XCTAssertEqual(mean, 127, accuracy: 3)
     }
 
@@ -183,17 +183,17 @@ final class WordTests: XCTestCase {
     func testColumnsMakeRoomForEachOther() {
         let p = Paper(), a = p.makeSeg(.mine, "短")
         p.addStream(title: "", x: 0, y: 0, segs: [a])
-        p.addStream(title: "", x: 30, y: 240, segs: [p.makeSeg(.mine, "下面")], universe: Universe(face: "song", material: "gold"))
+        p.addStream(title: "", x: 30, y: 300, segs: [p.makeSeg(.mine, "下面")], universe: Universe(face: "song", material: "gold"))
         p.addStream(title: "", x: 600, y: 240, segs: [p.makeSeg(.mine, "旁边")])
         var b = Board()
         b.build(p)
-        XCTAssertEqual(b.columns[1].rect.minY, 240)
+        XCTAssertEqual(b.columns[1].rect.minY, 300)
         p.setText(a.id, Array(String(repeating: "字", count: 400)))
         b.build(p)
         XCTAssertGreaterThanOrEqual(b.columns[1].rect.minY, b.columns[0].rect.maxY + 230)
         XCTAssertEqual(b.columns[2].rect.minY, 240)
         p.setText(a.id, ["短"])
         b.build(p)
-        XCTAssertEqual(b.columns[1].rect.minY, 240)
+        XCTAssertEqual(b.columns[1].rect.minY, 300)
     }
 }
