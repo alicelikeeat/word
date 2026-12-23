@@ -348,7 +348,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private func dress() {
         let id: Int? = penSeg.flatMap { paper.find($0) }.map { paper.streams[$0.s].id } ?? view.nearestColumn()?.id
         if let id, let s = paper.streams.firstIndex(where: { $0.id == id }) { paper.streams[s].universe = universe }
-        refresh()
+        refresh(animated: false)      // 换了字体整页重排，字直接就位，不满屏乱飞
         if penSeg != nil { moveCaret() }
         buzz(); save()
     }
@@ -400,7 +400,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     // MARK: 杂
 
-    private func refresh() {
+    private func refresh(animated: Bool = true) {
         var tint: [UInt32: Float] = [:]
         if case .rewrite(let seg, let rev) = pending {
             // AI 那段字本来就是青色，改动就换成朱色，免得看不出来
@@ -411,7 +411,7 @@ final class Desk: NSObject, UITextViewDelegate {
             let ids = paper.streams[s].segs[g].ids
             for i in charIndex(r.location)..<max(charIndex(r.location), min(ids.count, charIndex(r.location + r.length))) { tint[ids[i]] = 5 }
         }
-        view.refresh(paper, tint: tint)
+        view.refresh(paper, tint: tint, animated: animated)
         placePen()
     }
 
