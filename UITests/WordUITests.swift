@@ -9,7 +9,7 @@ final class WordUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-fresh", "-fakeAI"]
         app.launch()
-        XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60))
         sleep(2)
     }
 

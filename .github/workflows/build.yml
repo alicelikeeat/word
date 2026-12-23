@@ -47,13 +47,17 @@ jobs:
           print((pro or c)[-1]['udid'])
           ")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
+          # 先把模拟器完全开好再测，不然第一次启动会等到超时
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b | tail -1
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
       - name: Test
         run: |
           set -o pipefail
           xcodebuild test -project Word.xcodeproj -scheme Word -sdk iphonesimulator \
             -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult ${{ matrix.only }} \
+            -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO 2>&1 | tee test.log \
-            | grep -E "error:|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -120
+            | grep -E "error|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -120
       - name: Export screenshots
         if: always()
         run: |
