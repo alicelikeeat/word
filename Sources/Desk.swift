@@ -176,9 +176,10 @@ final class Desk: NSObject, UITextViewDelegate {
             guard let b = view.board.boxes.filter({ $0.ink != .title && $0.count > 0 }).min(by: { d($0.rect) < d($1.rect) }) else { return }
             seg = b.seg; at = view.board.index(in: b, at: c)
         }
+        // 先收键盘：没落定的拼音这时才变成字，之后再量这一段有多长
+        pen.resignFirstResponder()
         guard let (s, g) = paper.find(seg) else { return }
         let sg = paper.streams[s].segs[g]
-        pen.resignFirstResponder()
         choice = Choice(seg: seg, range: Board.paragraph(sg.chars, at: at), whole: true, own: sg.ink != .print, done: true)
         showChoice(); buzz()
     }
@@ -276,9 +277,11 @@ final class Desk: NSObject, UITextViewDelegate {
     // MARK: 升级
 
     func upgrade(_ u: Upgrade) {
-        guard let c = choice, working == nil, let (s, g) = paper.find(c.seg) else { return }
+        guard var c = choice, working == nil, let (s, g) = paper.find(c.seg) else { return }
         if let t = AI.trouble { say(t); return }
         let chars = paper.streams[s].segs[g].chars
+        // 整段升级就以此刻的整段为准，刚打完的几个字也算在内
+        if c.whole { c = Choice(seg: c.seg, range: Board.paragraph(chars, at: c.range.lowerBound), whole: true, own: c.own, done: c.done); choice = c; showChoice() }
         guard c.range.upperBound <= chars.count, !c.range.isEmpty else { return }
         let piece = String(chars[c.range]), context = String(chars[..<c.range.lowerBound])
         working = u
