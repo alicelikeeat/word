@@ -48,7 +48,12 @@ jobs:
           ")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           # 先把模拟器完全开好再测，不然第一次启动会等到超时
-          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b | tail -1
+          # 偶尔会卡住不动：六分钟没开好就关掉重开
+          for n in 1 2 3; do
+            perl -e 'alarm 360; exec @ARGV' xcrun simctl bootstatus "$UDID" -b > boot.log && break
+            echo "第 $n 次没开好"; xcrun simctl shutdown "$UDID" || true; sleep 5
+          done
+          tail -1 boot.log
           xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
       - name: Test
         run: |
@@ -57,7 +62,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult ${{ matrix.only }} \
             -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO 2>&1 | tee test.log \
-            | grep -E "error|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -120
+            | grep -E "error|材料读入|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -120
       - name: Export screenshots
         if: always()
         run: |

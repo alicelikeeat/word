@@ -1,3 +1,4 @@
+import Metal
 import XCTest
 @testable import Word
 
@@ -141,6 +142,28 @@ final class WordTests: XCTestCase {
         let p = Matter.pixels("matter-paper-g")!
         let some = stride(from: 0, to: p.count, by: 4 * 61).map { Double(p[$0]) }, mean = some.reduce(0, +) / Double(some.count)
         XCTAssertEqual(mean, 127, accuracy: 3)
+    }
+
+    /// 显存里的九张材料必须和文件里的一模一样，差一段纸上就有白块
+    func testMaterialsReachTheGPUWhole() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), queue = try XCTUnwrap(device.makeCommandQueue())
+        let start = Date(), t = try XCTUnwrap(Matter.load(device, queue))
+        print("材料读入用了 \(Date().timeIntervalSince(start)) 秒")
+        let side = Matter.side, one = side * side * 4
+        let back = try XCTUnwrap(device.makeBuffer(length: one * Matter.names.count, options: .storageModeShared))
+        let cb = try XCTUnwrap(queue.makeCommandBuffer()), b = try XCTUnwrap(cb.makeBlitCommandEncoder())
+        for i in Matter.names.indices {
+            b.copy(from: t, sourceSlice: i, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                   sourceSize: MTLSize(width: side, height: side, depth: 1),
+                   to: back, destinationOffset: i * one, destinationBytesPerRow: side * 4, destinationBytesPerImage: one)
+        }
+        b.endEncoding(); cb.commit(); cb.waitUntilCompleted()
+        let want = UnsafeMutableRawBufferPointer.allocate(byteCount: one, alignment: 16)
+        defer { want.deallocate() }
+        for i in Matter.names.indices {
+            Matter.fill(i, want)
+            XCTAssertEqual(memcmp(want.baseAddress!, back.contents() + i * one, one), 0, Matter.names[i])
+        }
     }
 
     func testCarvingKnowsHowDeepTheStrokeIs() {

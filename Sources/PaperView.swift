@@ -603,22 +603,39 @@ enum Matter {
     static let names = ["paper", "xuan", "indigo", "stone", "silk", "brass", "lacquer", "black", "leaf"]
     static let side = 1024
 
+    /// 九张都在内存里备齐，再由 GPU 按顺序拷进纹理、做缩小版。
+    /// 从几个线程直接写同一张纹理，偶尔会有一段没写到，纸上就露出一格格的白块。
     static func load(_ device: MTLDevice, _ queue: MTLCommandQueue) -> MTLTexture? {
         let d = MTLTextureDescriptor()
         d.textureType = .type2DArray; d.pixelFormat = .rgba8Unorm
         d.width = side; d.height = side; d.arrayLength = names.count; d.mipmapLevelCount = 11
-        d.usage = .shaderRead; d.storageMode = .shared
-        guard let t = device.makeTexture(descriptor: d) else { return nil }
+        d.usage = .shaderRead; d.storageMode = .private
+        let one = side * side * 4
+        guard let t = device.makeTexture(descriptor: d),
+              let buf = device.makeBuffer(length: one * names.count, options: .storageModeShared) else { return nil }
+        let base = UnsafeMutableRawBufferPointer(start: buf.contents(), count: buf.length)
         DispatchQueue.concurrentPerform(iterations: names.count) { i in
-            guard var g = pixels("matter-\(names[i])-g"), let tone = pixels("matter-\(names[i])-t") else { return }
-            g.withUnsafeMutableBufferPointer { a in tone.withUnsafeBufferPointer { b in
-                var p = 3
-                while p < a.count { a[p] = b[p - 3]; p += 4 }
-            } }
-            t.replace(region: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0, slice: i, withBytes: g, bytesPerRow: side * 4, bytesPerImage: side * side * 4)
+            fill(i, UnsafeMutableRawBufferPointer(rebasing: base[i * one..<(i + 1) * one]))
         }
-        if let cb = queue.makeCommandBuffer(), let b = cb.makeBlitCommandEncoder() { b.generateMipmaps(for: t); b.endEncoding(); cb.commit() }
+        guard let cb = queue.makeCommandBuffer(), let b = cb.makeBlitCommandEncoder() else { return nil }
+        for i in names.indices {
+            b.copy(from: buf, sourceOffset: i * one, sourceBytesPerRow: side * 4, sourceBytesPerImage: one,
+                   sourceSize: MTLSize(width: side, height: side, depth: 1),
+                   to: t, destinationSlice: i, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        }
+        b.generateMipmaps(for: t)
+        b.endEncoding(); cb.commit()
         return t
+    }
+
+    /// 第 i 种材料的像素：前三个数是起伏和光泽，第四个是颜色的深浅
+    static func fill(_ i: Int, _ out: UnsafeMutableRawBufferPointer) {
+        guard let g = pixels("matter-\(names[i])-g"), let tone = pixels("matter-\(names[i])-t") else { return }
+        g.withUnsafeBytes { a in tone.withUnsafeBytes { b in
+            out.copyMemory(from: a)
+            var p = 3
+            while p < out.count { out[p] = b[p - 3]; p += 4 }
+        } }
     }
 
     /// 原样取出像素：不做颜色换算，里面存的是起伏不是颜色
