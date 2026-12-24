@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: swift --version && swift test 2>&1 | grep -v "unhandled\|found .* file(s)\|^    /" | tail -60; exit ${PIPESTATUS[0]}
+      - run: swift --version && swift test 2>&1 | grep -v "unhandled\|found .* file(s)\|^    /" | tail -300; exit ${PIPESTATUS[0]}
       - run: python3 Tests/library.py
       - run: python3 Tests/brush.py
 

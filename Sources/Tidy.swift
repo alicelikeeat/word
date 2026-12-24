@@ -126,7 +126,7 @@ enum Tidy {
 
     private static func marks(_ s: String, _ n: inout Count) -> String {
         let c = Array(s), letters = c.filter { $0.isLetter || $0.isNumber }.count, hans = c.filter { han($0) }.count
-        guard hans * 3 >= letters, hans > 0 else { return s }                // 整段洋文不动
+        guard hans * 6 >= letters, hans > 0 else { return s }                // 整段洋文不动
         let pair = c.filter { $0 == "\"" }.count % 2 == 0
         var out: [Character] = [], opened = false, i = 0
         out.reserveCapacity(c.count)

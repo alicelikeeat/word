@@ -278,7 +278,7 @@ enum Reader {
             all += bs
             for m in marks where m.file == it.href {
                 let at = m.anchor.flatMap { a in bs.firstIndex { $0.mark == a } } ?? 0
-                if heads[from + at] == nil { heads[from + at] = m }
+                if heads[from + at] == nil || heads[from + at]!.part == nil && m.part != nil { heads[from + at] = m }      // 卷名和头一章在同一处，听那一章的
             }
         }
         guard !all.isEmpty else { throw Unreadable("这本 EPUB 里全是图片，没有字") }
