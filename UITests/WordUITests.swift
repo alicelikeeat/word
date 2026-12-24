@@ -1,13 +1,14 @@
 import XCTest
 
-/// 真的用手指走一遍：读、写、再读、换卷、升级、换字换纸，并确认静下来就不再绘制
+/// 真的用手指走一遍：读、写、再读、换卷、升级、换字换纸，并确认静下来就不再绘制。
+/// 测手势和键盘的几项只画字不画纸（-plain），纸长什么样由 testLook 单独看
 final class WordUITests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-fresh", "-fakeAI"]
+        app.launchArguments = ["-fresh", "-fakeAI", "-plain"]
         app.launch()
         XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60))
         sleep(2)
@@ -57,6 +58,23 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(e.exists, "字没到纸上"); XCTAssertTrue(k.exists, "键盘没起来")
         XCTAssertLessThanOrEqual(e.frame.maxY, k.frame.minY + 2)
         XCTAssertGreaterThan(e.frame.midX, 0); XCTAssertLessThan(e.frame.midX, app.frame.width)
+    }
+
+    /// 四种样子连纸一起画，读和写各拍一张。这里只看长相，字进没进去由别的几项管
+    func testLook() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"]; app.launch()
+        XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(3)
+        for (i, n, first, words) in [(0, "scroll", "元丰六年", "月色入户"), (1, "sutra", "以无所得", "今天只想安静地坐一会儿"), (2, "page", "崇祯五年", "痴人都在下雪天出门。"), (3, "bound", "王子猷", "乘兴而行，何必见戴")] {
+            go(i); XCTAssertEqual(probe[8], n)
+            shot("50-\(n)-读")
+            if i == 1 { swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(1); swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(2); tap(24, 300) }
+            else { let f = book(first).frame; if i == 2 { tap(f.midX, f.minY + 30) } else { tap(f.maxX - 18, f.minY + 50) } }
+            if app.keyboards.firstMatch.waitForExistence(timeout: 20) { sleep(2); app.typeText(words); sleep(4) }
+            shot("51-\(n)-写")
+            swipe(at(0.5, 0.3), i == 2 ? at(0.5, 0.24) : at(0.4, 0.3)); sleep(2)
+        }
+        app.buttons["看全部"].tap(); sleep(3)
+        shot("52-放在一起")
     }
 
     func test1ReadWriteRead() {
@@ -176,7 +194,7 @@ final class WordUITests: XCTestCase {
     func test5WetThenDry() {
         for (n, a) in [("泥金", ["-world", "mashan", "indigo-gold"]), ("夜里", ["-world", "mashan", "paper-old", "-dark"])] {
             app.terminate()
-            app.launchArguments = ["-fresh", "-fakeAI"] + a
+            app.launchArguments = ["-fresh", "-fakeAI", "-plain"] + a
             app.launch(); sleep(3)
             let p = book("元丰六年").frame
             tap(p.maxX - 18, p.minY + 40); sleep(2)
@@ -247,7 +265,7 @@ final class WordUITests: XCTestCase {
     /// 自己加一种材质：圈一块、挑写法、起名、换上
     func test7OwnMaterial() {
         app.terminate()
-        app.launchArguments = ["-fresh", "-fakeAI", "-fakePhoto"]
+        app.launchArguments = ["-fresh", "-fakeAI", "-fakePhoto", "-plain"]
         app.launch()
         XCTAssertTrue(app.buttons["宇宙"].waitForExistence(timeout: 60)); sleep(2)
         app.buttons["宇宙"].tap(); sleep(2)

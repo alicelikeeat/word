@@ -225,6 +225,9 @@ final class Desk: NSObject, UITextViewDelegate {
         universe = paper.streams[s].universe
         if pen.markedTextRange != nil { pen.unmarkText() }
         pen.text = sg.text
+        // 深色的纸配深色的键盘，不然底下亮一大块
+        let look: UIKeyboardAppearance = Multiverse.material(universe.material).dark ? .dark : .default
+        if pen.keyboardAppearance != look { pen.keyboardAppearance = look; if pen.isFirstResponder { pen.reloadInputViews() } }
         pen.font = Multiverse.face(for: sg.ink, in: paper.streams[s]).font(20)
         placePen()
         let at = min(index, sg.chars.count)

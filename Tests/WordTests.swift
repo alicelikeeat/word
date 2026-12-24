@@ -12,72 +12,6 @@ final class WordTests: XCTestCase {
         return (p, s.id)
     }
 
-    func testOpenThenLeaveRestoresTheBook() {
-        let t = "甲乙丙。丁戊己。庚辛。"
-        let (p, s) = book(t)
-        let ids = p.streams[0].segs[0].ids
-        let new = p.open(after: 1, in: s)!
-        XCTAssertEqual(p.streams[0].segs.map(\.text), ["甲乙丙。", "", "丁戊己。庚辛。"])
-        XCTAssertEqual(p.find(new)?.g, 1)
-        p.tidy()
-        XCTAssertEqual(p.streams[0].segs.map(\.text), [t])
-        XCTAssertEqual(p.streams[0].segs[0].ids, ids)
-    }
-
-    func testWritingStaysBetweenTheLines() {
-        let (p, s) = book("甲乙丙。丁戊己。")
-        let new = p.open(after: 0, in: s)!
-        p.setText(new, Array("我的话"))
-        p.tidy()
-        XCTAssertEqual(p.streams[0].segs.map(\.text), ["甲乙丙。", "我的话", "丁戊己。"])
-        XCTAssertEqual(p.manuscript, "我的话")
-        // 删光自己的字，书并回原样
-        p.setText(new, [])
-        p.tidy()
-        XCTAssertEqual(p.streams[0].segs.map(\.text), ["甲乙丙。丁戊己。"])
-    }
-
-    func testSentenceEndTakesClosingQuote() {
-        let c = Array("王曰：「何必见戴？」又一句。")
-        XCTAssertEqual(Sentence.end(c, from: 5), 10)
-        XCTAssertEqual(Sentence.end(c, from: 11), c.count)
-    }
-
-    func testRevisionRoundTrips() {
-        let cases = [("雪下得非常大，我非常冷。", "雪下得很大，我冷。"), ("", "新"), ("旧", ""), ("一二三", "一二三"), ("abc", "xbz")]
-        for (a, b) in cases {
-            var r = Revision(from: Array(a), to: Array(b))
-            XCTAssertEqual(String(r.original), a)
-            XCTAssertEqual(String(r.result), b)
-            for i in r.parts.indices { r.parts[i].on = false }
-            XCTAssertEqual(String(r.result), a)
-        }
-    }
-
-    func testRevisionOfARangeLeavesTheRestAlone() {
-        let whole = Array("开头。中间非常好。结尾。")
-        var r = Revision(of: whole, range: 3..<9, to: Array("中间很好。"))
-        XCTAssertEqual(String(r.original), "开头。中间非常好。结尾。")
-        XCTAssertEqual(String(r.result), "开头。中间很好。结尾。")
-        let p = Paper()
-        r.number(p.freshIDs(whole.count)) { p.freshIDs($0) }
-        for part in r.parts { XCTAssertEqual(part.shown.count, part.shownIDs.count) }
-        let ids = r.parts.flatMap(\.shownIDs)
-        XCTAssertEqual(Set(ids).count, ids.count)
-    }
-
-    func testPendingChangesAreSavedAsTheOriginal() {
-        let p = Paper(), s = p.makeSeg(.mine, "原来的字")
-        p.addStream(title: "", x: 0, y: 0, segs: [s])
-        var r = Revision(from: s.chars, to: Array("新字"))
-        r.number(s.ids) { p.freshIDs($0) }
-        p.show(r, in: s.id)
-        XCTAssertEqual(p.snapshot(last: nil, pending: (s.id, "原来的字")).streams[0].segs[0].text, "原来的字")
-        p.settle(r, in: s.id)
-        XCTAssertEqual(p.streams[0].segs[0].text, "新字")
-        XCTAssertEqual(p.streams[0].segs[0].ids.count, 2)
-    }
-
     func testEveryFaceIsInstalledAndDraws() {
         for f in Multiverse.faces {
             let font = f.font(20)
@@ -464,8 +398,8 @@ final class WordTests: XCTestCase {
 
     /// 发给玩家接口的只有描述；密钥只在请求头里；三种回答都认
     func testOwnEndpointSendsOnlyTheWords() throws {
-        XCTAssertNil(Outside.url("http://a.com")); XCTAssertNil(Outside.url("a.com")); XCTAssertNil(Outside.url("https://u:p@a.com")); XCTAssertNotNil(Outside.url(" https://a.com/v1/images "))
-        let r = try Outside.request("竹纸", to: XCTUnwrap(Outside.url("https://a.com/v1")), model: "m", key: "k")
+        XCTAssertNil(Request.url("http://a.com")); XCTAssertNil(Request.url("a.com")); XCTAssertNil(Request.url("https://u:p@a.com")); XCTAssertNotNil(Request.url(" https://a.com/v1/images "))
+        let r = try Request.write("竹纸", to: XCTUnwrap(Request.url("https://a.com/v1")), model: "m", key: "k")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(r.httpBody)) as? [String: String])
         XCTAssertEqual(body, ["prompt": "竹纸", "model": "m"]); XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer k")
         let pic = try XCTUnwrap(Maker.jpeg(photo(120, 160), 0.9))

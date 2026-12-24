@@ -26,30 +26,12 @@ enum Outside {
         get { UserDefaults.standard.string(forKey: "outsideModel") ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: "outsideModel") }
     }
-    static var site: String? { url(address)?.host() }
-
-    static func url(_ s: String) -> URL? {
-        guard let u = URL(string: s.trimmingCharacters(in: .whitespacesAndNewlines)), u.scheme?.lowercased() == "https", u.host()?.isEmpty == false, u.user() == nil else { return nil }
-        return u
-    }
-
-    /// 发出去的东西就这几样
-    static func request(_ words: String, to u: URL, model: String, key: String) throws -> URLRequest {
-        var r = URLRequest(url: u, timeoutInterval: 180)
-        r.httpMethod = "POST"
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.setValue("image/*, application/json", forHTTPHeaderField: "Accept")
-        if !key.isEmpty { r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
-        var body: [String: Any] = ["prompt": words]
-        if !model.isEmpty { body["model"] = model }
-        r.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return r
-    }
+    static var site: String? { Request.url(address)?.host() }
 
     static func fetch(_ words: String) async throws -> Got {
         guard !address.isEmpty else { throw Trouble.none }
-        guard let u = url(address) else { throw Trouble.address }
-        let d = try await load(request(words, to: u, model: model, key: Vault.key))
+        guard let u = Request.url(address) else { throw Trouble.address }
+        let d = try await load(Request.write(words, to: u, model: model, key: Vault.key))
         switch try read(d) {
         case .here(let g): return g
         case .there(let next): return try await .picture(load(URLRequest(url: next, timeoutInterval: 120)))      // 图在另一个网址上：去拿，不带密钥
@@ -70,7 +52,7 @@ enum Outside {
             if s.hasPrefix("data:"), let i = s.firstIndex(of: ",") { s = String(s[s.index(after: i)...]) }
             if let b = Data(base64Encoded: s, options: .ignoreUnknownCharacters), (try? Maker.read(b)) != nil { return .here(.picture(b)) }
         }
-        if let u = (one["url"] as? String).flatMap(url) { return .there(u) }
+        if let u = (one["url"] as? String).flatMap(Request.url) { return .there(u) }
         throw Trouble.answer
     }
 

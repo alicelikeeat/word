@@ -502,6 +502,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         desk?.cameraMoved(still: !busy)
     }
 
+    #if DEBUG
+    /// 测手势和键盘时只画字不画纸：测试机没有真显卡，画纸会把键盘拖住
+    private static let plain = ProcessInfo.processInfo.arguments.contains("-plain")
+    #else
+    private static let plain = false
+    #endif
+
     /// 画一张；屏幕还没腾出地方时返回 false，下一次再画
     private func render(t: Float) -> Bool {
         guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return false }
@@ -536,8 +543,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         enc.setFragmentBuffer(materials, offset: 0, index: 2)
         enc.setFragmentTexture(atlas.texture, index: 0)
         enc.setFragmentTexture(photos, index: 2); enc.setFragmentTexture(land, index: 3); enc.setFragmentTexture(hills, index: 4)
-        enc.setRenderPipelineState(paperPipe)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        if !Self.plain {
+            enc.setRenderPipelineState(paperPipe)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
         if let instances, instanceCount > 0 {
             enc.setRenderPipelineState(glyphPipe)
             enc.setVertexBuffer(instances, offset: 0, index: 0)
