@@ -1,9 +1,8 @@
 import MetalKit
 import UIKit
 import CoreMotion
-import ImageIO
 
-/// 纸本身：镜头、手势、材料和每个字的动画。不懂“写作”和“AI”，那些在 Desk 里。
+/// 一摞手卷：镜头、手势、材料和每个字的动画。不懂“写作”和“AI”，那些在 Desk 里。
 final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     weak var desk: Desk?
 
@@ -13,9 +12,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var from: SIMD2<Float>, to: SIMD2<Float>
         var t0: Float, dur: Float
         var a0: Float, a1: Float
-        var uv: SIMD2<Float>, page: Float
-        var ink: Float, mat: Float, big: Float
-        var born: Float, seed: Float, anchor: SIMD2<Float>, grow: Float
+        var slot: Atlas.Slot
+        var ink: Float, row: Float
+        var born: Float, seed: Float
         func pos(_ now: Float) -> SIMD2<Float> {
             guard dur > 0 else { return to }
             let t = min(1, max(0, (now - t0) / dur)), e = 1 - (1 - t) * (1 - t) * (1 - t)
@@ -24,8 +23,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
     private struct Inst {
         var from: SIMD2<Float>, to: SIMD2<Float>, uv: SIMD2<Float>
-        var page: Float, ink: Float, t0: Float, dur: Float, a0: Float, a1: Float, mat: Float, big: Float
-        var born: Float, seed: Float, ax: Float, ay: Float, grow: Float, pad: Float = 0
+        var page: Float, cell: Float, span: Float, ink: Float
+        var t0: Float, dur: Float, a0: Float, a1: Float
+        var row: Float, born: Float, seed: Float, pad: Float = 0
     }
 
     private(set) var board = Board()
@@ -37,14 +37,21 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var wetEnd: Float = 0         // 最后落下的那个字什么时候干
     static let dry: Float = 5             // 和着色器里的 DRY 一致
 
-    // MARK: 镜头。屏幕 = 纸面 × k + cam
+    // MARK: 镜头
+    // 卷子一条条往下摞。camY 是第一卷的上边在屏幕哪里；每一卷各记着自己展开到哪里（off，离卷首多远）。
+    // 拉远时每一卷都收回卷首，拉近又展开到原来的地方。
 
     private(set) var k: CGFloat = 1
-    private(set) var cam = CGPoint.zero
+    private(set) var camY: CGFloat = 0
+    private(set) var off: [Int: CGFloat] = [:]
+    private(set) var current = 0          // 眼前是哪一卷（编号）
     private var inertia = CGPoint.zero
-    private struct Flight { let k0, k1: CGFloat; let c0, c1: CGPoint; let t0, dur: Float }
+    private struct Flight { let k0, k1, y0, y1: CGFloat; let id: Int; let o0, o1: CGFloat; let t0, dur: Float }
     private var flight: Flight?
-    static let minK: CGFloat = 0.14, maxK: CGFloat = 1.8
+    var baseK: CGFloat { max(0.1, bounds.height / Layout.height) }
+    var farK: CGFloat { baseK * 0.18 }
+    var isFar: Bool { k < baseK * 0.5 }
+    private var headroom: CGFloat { max(54, safeAreaInsets.top + 14) }
 
     // MARK: Metal
 
@@ -53,26 +60,24 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var glyphPipe: MTLRenderPipelineState!
     private var atlas: Atlas!
     private var materials: MTLBuffer?
-    private var matter: MTLTexture?       // 九张材料的纹理
+    private var photos: MTLTexture?, land: MTLTexture?, hills: MTLTexture?
+    private var glyphScale: CGFloat = 3
     private var epoch = CACurrentMediaTime()
     private var last: Float = 0
-    private var light = SIMD2<Float>(-0.55, -0.83)
-    private var lightGoal = SIMD2<Float>(-0.55, -0.83)
+    private static let sun = SIMD2<Float>(-0.55, -0.83)
+    private var light = PaperView.sun, lightGoal = PaperView.sun
     private let motion = CMMotionManager()
     private var level: SIMD2<Float>?      // 手机平常拿着的角度
     /// 画过多少帧。静下来之后这个数不该再涨。
     private(set) var frames = 0
 
-    /// 每块材料漫开了多少：走近的那一块铺满屏幕，其他的还是一块块摆着
-    private var flood: [Int: Float] = [:]
-
-    /// 要被点亮的一块（圈选），纸面坐标
-    var selection: [CGRect] = [] { didSet { wake() } }
+    /// 圈起来的字：在哪一卷，哪几块
+    var selection: (id: Int, rects: [CGRect]) = (0, []) { didSet { wake() } }
     /// AI 在想：一道光慢慢扫过圈起来的字
     var working = false { didSet { if working != oldValue { wake() } } }
-    private var labels: [Int: UILabel] = [:]
+    private var slips: [Int: SlipView] = [:]
     let caret = UIView()
-    private var caretAt: CGPoint?
+    private var caretAt: (id: Int, point: CGPoint, width: CGFloat)?
     var keyboard: CGFloat = 0
     private var dragging = false
 
@@ -88,15 +93,15 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         isPaused = true
         enableSetNeedsDisplay = false
         isMultipleTouchEnabled = true
-        clearColor = MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1)
+        clearColor = MTLClearColor(red: 0.87, green: 0.85, blue: 0.82, alpha: 1)
         accessibilityIdentifier = "paper"
         setUpMetal()
         setUpGestures()
         caret.isUserInteractionEnabled = false
-        caret.layer.cornerRadius = 1.25
+        caret.layer.cornerRadius = 1
         caret.isHidden = true
         addSubview(caret)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: PaperView, _) in v.packMaterials(); v.wake() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: PaperView, _) in v.wake() }
     }
     required init(coder: NSCoder) { fatalError() }
 
@@ -118,57 +123,44 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         paperPipe = pipe("paperV", "paperF", blend: false)
         glyphPipe = pipe("glyphV", "glyphF", blend: true)
-        matter = Matter.load(device, queue)
+        photos = Photos.materials(device, queue)
+        land = Photos.painting("landscape.jpg", device, queue)
+        hills = Photos.painting("hills.jpg", device, queue)
         glyphScale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
         atlas = Atlas(device: device, scale: glyphScale)
-        packMaterials()
+        let v = Multiverse.materials.flatMap(\.packed)
+        materials = v.isEmpty ? nil : device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SIMD4<Float>>.stride)
     }
 
-    private var glyphScale: CGFloat = 3
     private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
-
-    /// 这块材料此刻的样子：夜里的书纸是黑的
-    func look(_ u: Universe) -> Material {
-        let i = Multiverse.materialIndex(u.material)
-        return i == 0 && dark ? Multiverse.bookDark : Multiverse.materials[i]
-    }
-
-    private func packMaterials() {
-        var all = Multiverse.materials
-        if dark { all[0] = Multiverse.bookDark }
-        let v = all.flatMap(\.packed)
-        materials = device?.makeBuffer(bytes: v, length: v.count * MemoryLayout<SIMD4<Float>>.stride)
-    }
 
     // MARK: 排字
 
     /// 纸上的字变了：没变的字挪到新位置，新写的字是湿的，去掉的字淡下去
     func refresh(_ paper: Paper, tint: [UInt32: Float] = [:], animated: Bool = true) {
         guard atlas != nil else { return }
+        let was = here?.index
         board.build(paper)
         let t = now
         let gen = atlas.generation
         var next: [UInt64: Live] = [:]
         next.reserveCapacity(live.count + 64)
         var born = 0, latest = t
-        for st in paper.streams {
-            let m = Multiverse.materialIndex(st.universe.material), mat = Float(m), gem = Multiverse.materials[m].kind == 7
-            let col = board.column(st.id), head = Float(col?.head ?? 0), grow = Float(col?.grow ?? 0)
+        for (row, st) in paper.streams.enumerated() {
             var order: Float = 0
             for g in st.segs {
                 guard let box = board.box(g.id) else { continue }
-                let anchor = g.ink == .title ? SIMD2(Float(box.x), Float(box.y)) : SIMD2(head, 0)
                 var lastChar = -1, sub: UInt64 = 0
                 for pg in box.layout.glyphs {
                     sub = pg.char == lastChar ? sub + 1 : 0
                     lastChar = pg.char
                     let id = g.ids[pg.char], key = UInt64(id) << 4 | min(sub, 15)
-                    let slot = atlas.slot(pg, gem: gem && g.ink == .title)
+                    let slot = atlas.slot(pg)
                     order += 1
                     let to = SIMD2(Float(box.x + pg.x), Float(box.y + pg.y))
                     let ink = tint[id] ?? Float(g.ink.rawValue)
                     var n: Live
-                    if let old = live[key] {
+                    if let old = live[key], old.row == Float(row) {
                         n = old
                         if simd_distance_squared(old.to, to) > 0.01 {
                             n.from = old.pos(t); n.to = to
@@ -176,13 +168,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                         }
                     } else {
                         n = Live(from: to, to: to, t0: t + min(0.7, Float(born) * 0.012), dur: animated ? 0.38 : 0, a0: 0, a1: 1,
-                                 uv: .zero, page: 0, ink: ink, mat: mat, big: 1, born: -1, seed: 0, anchor: .zero, grow: 0)
+                                 slot: slot, ink: ink, row: Float(row), born: -1, seed: 0)
                         if animated, g.ink == .mine || g.ink == .ai || ink == 3 { n.born = n.t0; wetEnd = max(wetEnd, n.t0 + Self.dry) }
                         born += 1
                     }
-                    n.uv = SIMD2(slot.u, slot.v); n.page = slot.page
-                    n.ink = ink; n.mat = mat; n.big = slot.big
-                    n.seed = order.truncatingRemainder(dividingBy: 1024); n.anchor = anchor; n.grow = grow
+                    n.slot = slot; n.ink = ink
+                    n.seed = order.truncatingRemainder(dividingBy: 1024)
                     latest = max(latest, n.t0 + n.dur)
                     next[key] = n
                 }
@@ -205,7 +196,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         live = next
         animEnd = max(animEnd, latest)
         fillInstances()
-        refreshLabels()
+        if here == nil, !board.scrolls.isEmpty {
+            // 眼前这一卷没写字，被收走了：退回上一卷
+            current = board.scrolls[min(max(0, (was ?? 0) - 1), board.scrolls.count - 1)].id
+            if was != nil, !isFar { read(current) }
+        }
+        refreshSlips()
         wake()
     }
     private var regenerating = false
@@ -214,10 +210,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var a: [Inst] = []
         a.reserveCapacity(live.count + ghosts.count)
         func put(_ l: Live) {
-            a.append(Inst(from: l.from, to: l.to, uv: l.uv, page: l.page, ink: l.ink, t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, mat: l.mat, big: l.big,
-                          born: l.born, seed: l.seed, ax: l.anchor.x, ay: l.anchor.y, grow: l.grow))
+            a.append(Inst(from: l.from, to: l.to, uv: SIMD2(l.slot.u, l.slot.v), page: l.slot.page, cell: l.slot.cell, span: l.slot.span, ink: l.ink,
+                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed))
         }
-        ghosts.forEach(put)
+        let rows = Float(board.scrolls.count)
+        ghosts.forEach { if $0.row < rows { put($0) } }
         live.values.forEach(put)
         instanceCount = a.count
         instances = a.isEmpty ? nil : device?.makeBuffer(bytes: a, length: a.count * MemoryLayout<Inst>.stride)
@@ -234,112 +231,137 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         fillInstances()
     }
 
-    // MARK: 镜头
+    // MARK: 屏幕和卷子之间
 
-    func world(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - cam.x) / k, y: (p.y - cam.y) / k) }
-    func screen(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * k + cam.x, y: p.y * k + cam.y) }
+    /// 展开了几分：看全部时是 0，读的时候是 1
+    private func opened(_ k: CGFloat) -> CGFloat {
+        let t = min(1, max(0, (k - farK) / (baseK - farK)))
+        return t * t * (3 - 2 * t)
+    }
 
-    /// 让纸面上的 p 出现在屏幕的 at 处
-    func fly(to p: CGPoint, k nk: CGFloat, at: CGPoint? = nil, animated: Bool = true) {
-        let c = at ?? CGPoint(x: bounds.midX, y: bounds.midY)
-        let target = CGPoint(x: c.x - p.x * nk, y: c.y - p.y * nk)
+    /// 这一卷的卷首（右上角）在屏幕哪里
+    func origin(_ s: Board.Scroll) -> CGPoint {
+        CGPoint(x: bounds.width + (off[s.id] ?? 0) * k * opened(k), y: camY + CGFloat(s.index) * Board.step * k)
+    }
+    func screen(_ p: CGPoint, in s: Board.Scroll) -> CGPoint { let o = origin(s); return CGPoint(x: o.x + p.x * k, y: o.y + p.y * k) }
+    func screen(_ r: CGRect, in s: Board.Scroll) -> CGRect {
+        CGRect(origin: screen(r.origin, in: s), size: CGSize(width: r.width * k, height: r.height * k))
+    }
+    /// 屏幕上这一点落在哪一卷的哪里；落在两卷之间就算近的那一卷
+    func place(_ p: CGPoint) -> (scroll: Board.Scroll, point: CGPoint)? {
+        guard let s = board.scrolls.min(by: { abs(origin($0).y + Layout.height * k / 2 - p.y) < abs(origin($1).y + Layout.height * k / 2 - p.y) }) else { return nil }
+        let o = origin(s)
+        return (s, CGPoint(x: (p.x - o.x) / k, y: (p.y - o.y) / k))
+    }
+
+    var here: Board.Scroll? { board.scroll(current) }
+    private func most(_ s: Board.Scroll, _ k: CGFloat) -> CGFloat { max(0, s.length + 30 - bounds.width / k) }
+    private func top(_ s: Board.Scroll, _ k: CGFloat) -> CGFloat { -CGFloat(s.index) * Board.step * k }
+
+    private func fly(k nk: CGFloat, y: CGFloat, id: Int, off o: CGFloat, dur: Float = 0.5, animated: Bool = true) {
         inertia = .zero
         if animated {
-            flight = Flight(k0: k, k1: nk, c0: cam, c1: target, t0: now, dur: 0.55)
-        } else {
-            k = nk; cam = target; flight = nil
-            if nk > 0.75, let c = nearestColumn(to: p) { flood = [c.id: 1] }
-        }
+            flight = Flight(k0: k, k1: nk, y0: camY, y1: y, id: id, o0: off[id] ?? 0, o1: o, t0: now, dur: dur)
+        } else { k = nk; camY = y; off[id] = o; flight = nil }
         wake()
     }
 
-    func shift(dy: CGFloat) {
-        let base = flight.map { ($0.k1, $0.c1) } ?? (k, cam)
-        inertia = .zero
-        flight = Flight(k0: k, k1: base.0, c0: cam, c1: CGPoint(x: base.1.x, y: base.1.y + dy), t0: now, dur: 0.32)
-        wake()
+    /// 走到一卷跟前，展开到离卷首 at 的地方；不说就是上次停下的地方
+    func read(_ id: Int, at o: CGFloat? = nil, animated: Bool = true) {
+        guard let s = board.scroll(id) else { return }
+        current = id
+        fly(k: baseK, y: top(s, baseK), id: id, off: min(most(s, baseK), max(0, o ?? off[id] ?? 0)), dur: isFar ? 0.62 : 0.46, animated: animated)
     }
 
-    /// 看全部：把整张纸放进屏幕
+    func restore(_ saved: [Int: CGFloat]) { off = saved }
+
+    /// 看全部：一卷卷摞着
     func showAll() {
-        guard var r = board.columns.first?.rect else { return }
-        for c in board.columns { r = r.union(c.piece(far: 1)) }
-        r = r.insetBy(dx: -40, dy: -90)
-        fly(to: CGPoint(x: r.midX, y: r.midY), k: min(0.5, max(Self.minK, min(bounds.width / r.width, bounds.height / r.height))))
+        guard let s = here else { return }
+        fly(k: farK, y: shelf(bounds.midY - (CGFloat(s.index) * Board.step + Layout.height / 2) * farK, farK), id: s.id, off: off[s.id] ?? 0, dur: 0.62)
     }
-
-    /// 屏幕中央最近的一栏
-    func nearestColumn(to p: CGPoint? = nil) -> Board.Column? {
-        let c = p ?? world(CGPoint(x: bounds.midX, y: bounds.midY))
-        func d(_ r: CGRect) -> CGFloat { hypot(max(r.minX - c.x, 0, c.x - r.maxX), max(r.minY - c.y, 0, c.y - r.maxY)) }
-        return board.columns.min { d($0.rect) < d($1.rect) }
-    }
-
-    private var visibleWorld: CGRect {
-        let a = world(.zero), b = world(CGPoint(x: bounds.width, y: bounds.height))
-        return CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)
+    private func shelf(_ y: CGFloat, _ k: CGFloat) -> CGFloat {
+        let all = CGFloat(board.scrolls.count) * Board.step * k
+        return min(headroom, max(min(headroom, bounds.height - 110 - all), y))
     }
 
     // MARK: 光标
 
-    func showCaret(_ p: CGPoint?, color: UIColor = .systemRed) {
-        caretAt = p
-        caret.isHidden = p == nil
+    func showCaret(_ id: Int, _ p: CGPoint, width: CGFloat, color: UIColor) {
+        caretAt = (id, p, width)
+        caret.isHidden = false
         caret.backgroundColor = color
         caret.layer.removeAllAnimations()
-        if p != nil {
-            let b = CABasicAnimation(keyPath: "opacity")
-            b.fromValue = 1; b.toValue = 0.1; b.duration = 0.55; b.autoreverses = true; b.repeatCount = .infinity
-            b.beginTime = CACurrentMediaTime() + 0.5
-            caret.layer.add(b, forKey: "blink")
-        }
+        let b = CABasicAnimation(keyPath: "opacity")
+        b.fromValue = 1; b.toValue = 0.1; b.duration = 0.55; b.autoreverses = true; b.repeatCount = .infinity
+        b.beginTime = CACurrentMediaTime() + 0.5
+        caret.layer.add(b, forKey: "blink")
         placeCaret()
     }
+    func hideCaret() { caretAt = nil; caret.isHidden = true }
 
     private func placeCaret() {
-        guard let c = caretAt else { return }
-        let s = screen(c)
-        caret.frame = CGRect(x: s.x - 1.25, y: s.y + 5 * k, width: 2.5, height: 25 * k)
+        guard let c = caretAt, let s = board.scroll(c.id) else { return }
+        let p = screen(c.point, in: s)
+        caret.frame = CGRect(x: p.x - c.width * k / 2, y: p.y - 0.5, width: c.width * k, height: 2)
     }
 
-    /// 光标被键盘挡住时才动镜头
+    /// 光标快走出屏幕，或者被键盘挡住时，才动镜头
     func revealCaret() {
-        guard let c = caretAt else { return }
-        let base = flight?.c1 ?? cam, kk = flight?.k1 ?? k
-        let y = c.y * kk + base.y, low = bounds.height - keyboard - 110, high = safeAreaInsets.top + 40
-        if y > low { shift(dy: low - y) } else if y < high { shift(dy: high - y) }
+        guard let c = caretAt, let s = board.scroll(c.id) else { return }
+        let nk = baseK, o = flight?.id == c.id ? flight!.o1 : off[c.id] ?? 0
+        let x = bounds.width + (o + c.point.x) * nk, y = (c.point.y + c.width) * nk
+        var want = o
+        if x < 58 { want += (118 - x) / nk } else if x > bounds.width - 30 { want -= (x - bounds.width + 30) / nk }
+        let lift = keyboard > 0 ? max(0, y - (bounds.height - keyboard - 6)) : 0
+        let ty = top(s, nk) - lift
+        want = max(0, want)
+        guard abs(want - o) > 0.5 || abs((flight?.y1 ?? camY) - ty) > 0.5 || abs((flight?.k1 ?? k) - nk) > 0.001 else { return }
+        current = c.id
+        fly(k: nk, y: ty, id: c.id, off: want, dur: 0.36)
     }
 
-    // MARK: 远看时的题目
+    /// 让这几块字出现在眼前；本来就看得见就不动
+    func show(_ rects: [CGRect], in id: Int) {
+        guard let s = board.scroll(id), let first = rects.first else { return }
+        let r = rects.dropFirst().reduce(first) { $0.union($1) }, o = flight?.id == id ? flight!.o1 : off[id] ?? 0
+        let right = bounds.width + (o + r.maxX) * baseK, left = right - min(r.width * baseK, bounds.width * 0.5)
+        guard left < 40 || right > bounds.width - 4 || isFar else { return }
+        current = id
+        fly(k: baseK, y: top(s, baseK), id: id, off: max(0, -r.maxX - 24), dur: 0.42)
+    }
 
-    private func refreshLabels() {
-        let ids = Set(board.columns.map(\.id))
-        for (id, l) in labels where !ids.contains(id) { l.removeFromSuperview(); labels[id] = nil }
-        for c in board.columns {
-            // 有题目的，题目自己会变大；没题目的，用第一句顶上
-            guard c.head == 0 else { labels[c.id]?.removeFromSuperview(); labels[c.id] = nil; continue }
-            let l = labels[c.id] ?? {
-                let l = UILabel(); l.numberOfLines = 2; l.textAlignment = .center
-                l.alpha = 0; addSubview(l); labels[c.id] = l; return l
+    /// 键盘收走了，卷子落回原处
+    func lower() {
+        guard !dragging, let s = here else { return }
+        let nk = flight?.k1 ?? k
+        guard nk > baseK * 0.5, nk < baseK * 1.02, abs((flight?.y1 ?? camY) - top(s, nk)) > 0.5 else { return }
+        fly(k: nk, y: top(s, nk), id: s.id, off: flight?.id == s.id ? flight!.o1 : off[s.id] ?? 0, dur: 0.3)
+    }
+
+    // MARK: 题签
+
+    private func refreshSlips() {
+        let ids = Set(board.scrolls.map(\.id))
+        for (id, l) in slips where !ids.contains(id) { l.removeFromSuperview(); slips[id] = nil }
+        for s in board.scrolls {
+            let l = slips[s.id] ?? {
+                let l = SlipView(); l.alpha = 0; addSubview(l); slips[s.id] = l; return l
             }()
-            let m = look(c.universe)
-            l.text = c.title
-            l.font = Multiverse.face(c.universe.face).font(15)
-            l.textColor = UIColor(Material.color(m.mine))
+            let name = s.title.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            l.set(name.isEmpty ? "未题" : String(name.prefix(9)), Multiverse.face("kai"))
         }
-        placeLabels()
+        placeSlips()
     }
 
-    private func placeLabels() {
-        let a = max(0, min(1, (0.55 - k) / 0.12))
-        for c in board.columns {
-            guard let l = labels[c.id] else { continue }
+    private func placeSlips() {
+        let a = min(1, max(0, 1 - (k / farK - 1.25) / 0.9))
+        for s in board.scrolls {
+            guard let l = slips[s.id] else { continue }
             l.alpha = a
             guard a > 0 else { continue }
-            let p = screen(CGPoint(x: c.rect.midX, y: c.rect.midY))
-            let w = c.rect.width * k
-            l.bounds = CGRect(x: 0, y: 0, width: w, height: 60)
-            l.center = p
+            let h = Layout.height * k, o = origin(s), size = l.fit(h - 20)
+            l.frame = CGRect(x: bounds.width - size.width - 22, y: o.y + 10, width: size.width, height: size.height)
         }
     }
 
@@ -354,30 +376,26 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         watchTilt(window != nil)
     }
 
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-        wake()
-    }
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { wake() }
 
-    // MARK: 光
-
-    /// 手机歪一下，高光跟着走一下就停；拿稳了什么都不画
+    /// 金和贝壳会跟着手机的角度亮一下；纸和墨不会，就什么都不画
     private func watchTilt(_ on: Bool) {
         guard on, motion.isDeviceMotionAvailable, !UIAccessibility.isReduceMotionEnabled else { motion.stopDeviceMotionUpdates(); return }
         motion.deviceMotionUpdateInterval = 1 / 20
         motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
-            guard let self, let g = m?.gravity else { return }
+            guard let self, let g = m?.gravity, let s = self.here else { return }
             let now = SIMD2(Float(g.x), Float(-g.y))
             let base = self.level ?? now
             self.level = base + (now - base) * 0.01           // 慢慢认出平常的拿法
-            guard !ProcessInfo.processInfo.isLowPowerModeEnabled,
+            guard [.gold, .shell].contains(Multiverse.material(s.universe.material).craft), !ProcessInfo.processInfo.isLowPowerModeEnabled,
                   ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return }
-            let goal = simd_normalize(SIMD2<Float>(-0.55, -0.83) + (now - base) * 1.8)
-            if simd_distance(goal, self.lightGoal) > (self.isPaused ? 0.14 : 0.01) { self.lightGoal = goal; self.wake() }
+            let goal = simd_normalize(Self.sun + (now - base) * 1.8)
+            if simd_distance(goal, self.lightGoal) > (self.isPaused ? 0.12 : 0.01) { self.lightGoal = goal; self.wake() }
         }
     }
 
     func draw(in view: MTKView) {
-        guard paperPipe != nil, glyphPipe != nil, atlas != nil, bounds.width > 0 else { isPaused = true; return }
+        guard paperPipe != nil, glyphPipe != nil, atlas != nil, materials != nil, bounds.width > 0 else { isPaused = true; return }
         let t = now, dt = CGFloat(min(0.05, max(0, t - last)))
         last = t
         let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
@@ -386,32 +404,21 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let p = min(1, CGFloat((t - f.t0) / f.dur)), e = 1 - pow(1 - p, 3)
             k = f.k0 * pow(f.k1 / f.k0, e)
             // 以不动点插值，缩放时画面不会乱飘
-            if abs(f.k1 - f.k0) > 0.001 {
-                let u = (k - f.k0) / (f.k1 - f.k0)
-                cam = CGPoint(x: f.c0.x + (f.c1.x - f.c0.x) * u, y: f.c0.y + (f.c1.y - f.c0.y) * u)
-            } else { cam = CGPoint(x: f.c0.x + (f.c1.x - f.c0.x) * e, y: f.c0.y + (f.c1.y - f.c0.y) * e) }
-            if p >= 1 { k = f.k1; cam = f.c1; flight = nil }
+            let u = abs(f.k1 - f.k0) > 0.001 ? (k - f.k0) / (f.k1 - f.k0) : e
+            camY = f.y0 + (f.y1 - f.y0) * u
+            off[f.id] = f.o0 + (f.o1 - f.o0) * e
+            if p >= 1 { k = f.k1; camY = f.y1; off[f.id] = f.o1; flight = nil }
             busy = true
         } else if hypot(inertia.x, inertia.y) > 8 {
-            cam.x += inertia.x * dt; cam.y += inertia.y * dt
+            off[current, default: 0] += inertia.x * dt / k; camY += inertia.y * dt
             let d = CGFloat(exp(-Double(dt) * 2.1))
             inertia.x *= d; inertia.y *= d
             busy = true
-            if hypot(inertia.x, inertia.y) <= 8 { inertia = .zero; align() }
+            if hypot(inertia.x, inertia.y) <= 8 || outside() { inertia = .zero; tidyUp() }
         }
         light += (lightGoal - light) * Float(1 - exp(-Double(dt) * 7))
         if simd_distance(light, lightGoal) < 0.004 { light = lightGoal } else { busy = true }
-        busy = busy || t < animEnd
-
-        // 眼前这一块材料漫开，铺满屏幕
-        let here = k > 0.75 ? nearestColumn().flatMap { $0.rect.insetBy(dx: -20, dy: -60).intersects(visibleWorld) ? $0.id : nil } : nil
-        for c in board.columns {
-            let to: Float = c.id == here ? 1 : 0, from = flood[c.id] ?? 0
-            guard from != to else { continue }
-            let step = Float(dt) / 0.7
-            flood[c.id] = from < to ? min(to, from + step) : max(to, from - step)
-            busy = true
-        }
+        busy = busy || t < animEnd || flight != nil
 
         // 只是在等墨干，或者 AI 在想，一秒画三十张就够；手上在动才用足
         let slow = !busy && (t < wetEnd || working)
@@ -422,13 +429,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         if !busy {
             settle()
             let s = window?.screen.scale ?? 3     // 停在整像素上，字最清楚
-            cam = CGPoint(x: (cam.x * s).rounded() / s, y: (cam.y * s).rounded() / s)
+            camY = (camY * s).rounded() / s
+            if let o = off[current] { off[current] = (o * k * s).rounded() / s / k }
         }
-        placeCaret(); placeLabels()
+        placeCaret(); placeSlips()
         // 最后这一张没画上去就不能停，不然屏幕会停在半路上
         let drawn = render(t: busy ? t : 0)
         if !busy, drawn { isPaused = true }
-        desk?.cameraMoved(k: k, empty: !board.columns.contains { $0.rect.intersects(visibleWorld) }, still: !busy)
+        desk?.cameraMoved(still: !busy)
     }
 
     /// 画一张；屏幕还没腾出地方时返回 false，下一次再画
@@ -436,64 +444,47 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return false }
         frames += 1
         let f = { (v: CGFloat) in Float(v) }
-        var u = [SIMD4<Float>](repeating: .zero, count: 8)
-        u[0] = SIMD4(f(bounds.width), f(bounds.height), f(cam.x), f(cam.y))
-        u[1] = SIMD4(f(k), t, working ? (t / 1.9).truncatingRemainder(dividingBy: 1) : -1, f(contentScaleFactor))
-        u[2] = SIMD4(light.x, light.y, dark ? 1 : 0, 0)
-        u[3] = SIMD4(f(Atlas.cellPt), Float(atlas.cell) / Float(Atlas.side), f(Atlas.padX), f(Atlas.base))
-
-        // 材料：先铺漫开的那张，再放一块块的。看不见的不交
-        func put(_ r: CGRect, _ m: Int, flood: Bool) {
-            let o = screen(r.origin)
-            u.append(SIMD4(f(o.x), f(o.y), f(r.width * k), f(r.height * k)))
-            u.append(SIMD4(Float(m), flood ? 1 : 0, Multiverse.materials[m].thick, 0))
+        let e = opened(k)
+        var u = [SIMD4<Float>](repeating: .zero, count: 7)
+        u[0] = SIMD4(f(bounds.width), f(bounds.height), f(k), f(contentScaleFactor))
+        u[1] = SIMD4(t, working ? (t / 1.9).truncatingRemainder(dividingBy: 1) : -1, f(1 - e), Float(board.scrolls.count))
+        var sel = 0
+        if let s = board.scroll(selection.id) {
+            for r in selection.rects.prefix(3) {
+                let q = screen(r, in: s)
+                u[4 + sel] = SIMD4(f(q.minX), f(q.minY), f(q.width), f(q.height)); sel += 1
+            }
         }
-        let view = visibleWorld.insetBy(dx: -60 / k, dy: -60 / k), reach = hypot(bounds.width, bounds.height) / k + 100
-        let q = max(0, min(1, (k - 0.34) / 0.26)), far = 1 - q * q * (3 - 2 * q)      // 和着色器里同一条曲线
-        let shown = board.columns.filter { $0.piece(far: far).intersects(view) || (flood[$0.id] ?? 0) > 0 }.suffix(80)
-        for c in shown.sorted(by: { flood[$0.id] ?? 0 < flood[$1.id] ?? 0 }) {
-            guard let a = flood[c.id], a > 0 else { continue }
-            let e = CGFloat(a * a * (3 - 2 * a)) * reach
-            put(c.piece(far: far).insetBy(dx: -e, dy: -e), Multiverse.materialIndex(c.universe.material), flood: true)
+        u[2] = SIMD4(light.x, light.y, dark ? 1 : 0, Float(sel))
+        u[3] = SIMD4(f(glyphScale), f(Layout.height), f(Board.gap), 0)
+        for s in board.scrolls {
+            let o = origin(s), long = max(s.length + 30, bounds.width / k + (off[s.id] ?? 0) * e + 40)     // 左边总是伸到屏幕外
+            u.append(SIMD4(f(o.x), f(o.y), f(long), f(s.paint)))
+            u.append(SIMD4(Float(Multiverse.materialIndex(s.universe.material)), f(s.hills), 0, 0))
         }
-        for c in shown { put(c.piece(far: far), Multiverse.materialIndex(c.universe.material), flood: false) }
-        let sel = selection.prefix(3)
-        for (i, r) in sel.enumerated() {
-            let o = screen(r.origin)
-            u[5 + i] = SIMD4(f(o.x), f(o.y), f(r.width * k), f(r.height * k))
-        }
-        u[4] = SIMD4(Float((u.count - 8) / 2), Float(sel.count), f(glyphScale), 0)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
 
         atlas.upload(cb)
-        guard let e = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
-        e.setVertexBuffer(ub, offset: 0, index: 1); e.setFragmentBuffer(ub, offset: 0, index: 1)
-        e.setVertexBuffer(materials, offset: 0, index: 2); e.setFragmentBuffer(materials, offset: 0, index: 2)
-        e.setFragmentTexture(matter, index: 2)
-        e.setRenderPipelineState(paperPipe)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        enc.setVertexBuffer(ub, offset: 0, index: 1); enc.setFragmentBuffer(ub, offset: 0, index: 1)
+        enc.setFragmentBuffer(materials, offset: 0, index: 2)
+        enc.setFragmentTexture(atlas.texture, index: 0)
+        enc.setFragmentTexture(photos, index: 2); enc.setFragmentTexture(land, index: 3); enc.setFragmentTexture(hills, index: 4)
+        enc.setRenderPipelineState(paperPipe)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         if let instances, instanceCount > 0 {
-            e.setRenderPipelineState(glyphPipe)
-            e.setVertexBuffer(instances, offset: 0, index: 0)
-            e.setFragmentTexture(atlas.texture, index: 0); e.setFragmentTexture(atlas.bigTexture, index: 1)
-            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
+            enc.setRenderPipelineState(glyphPipe)
+            enc.setVertexBuffer(instances, offset: 0, index: 0)
+            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
         }
-        e.endEncoding()
+        enc.endEncoding()
         cb.present(drawable)
         cb.commit()
         return true
     }
 
-    /// 停下来时，如果差一点就对正一栏，轻轻靠过去
-    private func align() {
-        guard k > 0.8, k < 1.25, let c = nearestColumn() else { return }
-        let off = bounds.midX - (c.rect.midX * k + cam.x)
-        if abs(off) > 0.5, abs(off) < 70 {
-            flight = Flight(k0: k, k1: k, c0: cam, c1: CGPoint(x: cam.x + off, y: cam.y), t0: now, dur: 0.4)
-        }
-    }
-
     // MARK: 手势
+    // 左右滑是读这一卷，上下滑换一卷，捏拢看全部
 
     private func setUpGestures() {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(onPan))
@@ -512,58 +503,106 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         (g is UIPanGestureRecognizer && o is UIPinchGestureRecognizer) || (g is UIPinchGestureRecognizer && o is UIPanGestureRecognizer)
     }
 
-    private var axis: CGPoint = CGPoint(x: 1, y: 1)
+    private enum Axis { case along, across, free }
+    private var axis = Axis.along
+    private var pulled: CGFloat = 0, pinching = false
+
+    /// 现在能走的范围
+    private func bound() -> (off: CGFloat, y: CGFloat)? {
+        guard let s = here else { return nil }
+        if isFar { return (off[s.id] ?? 0, shelf(camY, k)) }
+        let y = top(s, k)
+        return (min(most(s, k), max(0, off[s.id] ?? 0)), min(y, max(y - max(0, Layout.height * k - bounds.height), camY)))
+    }
+    private func outside() -> Bool {
+        guard let b = bound() else { return false }
+        return abs(b.off - (off[current] ?? 0)) * k > 46 || (isFar || k > baseK * 1.02) && abs(b.y - camY) > 46
+    }
+    /// 拉过头了，自己弹回来
+    private func tidyUp() {
+        guard let b = bound(), abs(b.off - (off[current] ?? 0)) > 0.5 || abs(b.y - camY) > 0.5 else { return }
+        fly(k: k, y: b.y, id: current, off: b.off, dur: 0.42)
+    }
 
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
         let d = g.translation(in: self), v = g.velocity(in: self)
         switch g.state {
         case .began:
             flight = nil; inertia = .zero
-            // 顺着读的时候锁住左右，字不会歪出去
-            dragging = true
-            axis = k > 0.8 && k < 1.25 && abs(v.y) > abs(v.x) * 1.8 ? CGPoint(x: 0, y: 1) : CGPoint(x: 1, y: 1)
+            dragging = true; pulled = 0
+            // 一开始往哪边划，就锁住哪边，不会歪出去
+            axis = isFar ? .across : k > baseK * 1.02 ? .free : abs(v.x) >= abs(v.y) ? .along : .across
             desk?.startedReading()
         case .changed:
-            cam.x += d.x * axis.x; cam.y += d.y * axis.y
             g.setTranslation(.zero, in: self)
+            guard flight == nil, let b = bound() else { return }
+            if axis != .across {
+                let over = abs(b.off - (off[current] ?? 0)) * k
+                off[current, default: 0] += d.x / k * (over > 0 ? max(0.12, 0.5 - over / 400) : 1)
+            }
+            if axis == .across, !isFar {
+                // 头一卷往上、末一卷往下，拉不动
+                let end = here.map { $0.index == 0 && pulled + d.y > 0 || $0.index == board.scrolls.count - 1 && pulled + d.y < 0 } ?? true
+                pulled += d.y; camY += d.y * (end ? 0.3 : 1)
+            } else if axis != .along {
+                camY += d.y * (abs(b.y - camY) > 0 ? 0.4 : 1)
+            }
         case .ended, .cancelled, .failed:
             dragging = false
-            inertia = CGPoint(x: v.x * axis.x, y: v.y * axis.y)
-            if hypot(inertia.x, inertia.y) <= 8 { inertia = .zero; align() }
+            guard !pinching, flight == nil else { break }
+            if axis == .across, !isFar {
+                guard let s = here else { break }
+                let turn = pulled < -bounds.height * 0.16 || v.y < -420 && pulled < 0 ? 1 : pulled > bounds.height * 0.16 || v.y > 420 && pulled > 0 ? -1 : 0
+                let i = min(board.scrolls.count - 1, max(0, s.index + turn))
+                read(board.scrolls[i].id)
+            } else {
+                inertia = CGPoint(x: axis == .across ? 0 : v.x, y: axis == .along ? 0 : v.y)
+                if hypot(inertia.x, inertia.y) <= 8 || outside() { inertia = .zero; tidyUp() }
+            }
         default: break
         }
         wake()
     }
 
     @objc private func onPinch(_ g: UIPinchGestureRecognizer) {
-        guard g.state == .began || g.state == .changed, g.numberOfTouches >= 2 else { return }
-        flight = nil; inertia = .zero
-        if g.state == .began { desk?.startedReading() }
-        let c = g.location(in: self), n = min(Self.maxK, max(Self.minK, k * g.scale)), r = n / k
-        cam = CGPoint(x: c.x - (c.x - cam.x) * r, y: c.y - (c.y - cam.y) * r)
-        k = n
-        g.scale = 1
+        switch g.state {
+        case .began, .changed:
+            guard g.numberOfTouches >= 2 else { return }
+            flight = nil; inertia = .zero; pinching = true
+            let c = g.location(in: self)
+            if g.state == .began {
+                desk?.startedReading()
+                if isFar, let s = place(c)?.scroll { current = s.id }
+            }
+            let n = min(baseK * 2.2, max(farK * 0.92, k * g.scale)), r = n / k
+            camY = c.y - (c.y - camY) * r
+            if n > baseK, k > baseK * 0.98 { off[current, default: 0] += (c.x - bounds.width) * (1 / n - 1 / k) }
+            k = n
+            g.scale = 1
+        case .ended, .cancelled, .failed:
+            pinching = false
+            if k < baseK * 0.6 { showAll() } else if k < baseK * 1.12 { read(current) } else { tidyUp() }
+        default: break
+        }
         wake()
     }
 
     @objc private func onTap(_ g: UITapGestureRecognizer) {
-        let p = g.location(in: self), w = world(p)
-        if k < 0.55 {
-            // 远看时点一下是飞过去
-            if let c = nearestColumn(to: w), c.rect.insetBy(dx: -80, dy: -140).contains(w) {
-                fly(to: CGPoint(x: c.rect.midX, y: min(max(w.y, c.rect.minY + 200), max(c.rect.minY + 200, c.rect.maxY - 100))), k: 1)
-            } else { fly(to: w, k: 1) }
+        let p = g.location(in: self)
+        guard let at = place(p) else { return }
+        if isFar {
+            // 远看时点一下是打开这一卷；末一卷下面的空处，开一卷新的
+            if at.scroll.index == board.scrolls.count - 1, at.point.y > Layout.height + 60 { desk?.newScroll() } else { desk?.open(at.scroll.id) }
             return
         }
-        desk?.tapped(w)
+        desk?.tapped(at.point, in: at.scroll.id)
     }
 
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
-        guard k >= 0.55 else { return }
-        let w = world(g.location(in: self))
+        guard !isFar, let at = place(g.location(in: self)) else { return }
         switch g.state {
-        case .began: desk?.held(w)
-        case .changed: desk?.circled(to: w)
+        case .began: desk?.held(at.point, in: at.scroll.id)
+        case .changed: desk?.circled(to: at.point)
         case .ended, .cancelled: desk?.released()
         default: break
         }
@@ -577,16 +616,16 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         get {
             let ids = Set(board.boxes.map(\.seg))
             spoken = spoken.filter { ids.contains($0.key) }
-            return board.boxes.map { b in
+            return board.boxes.compactMap { b -> Any? in
+                guard let s = board.scroll(b.stream) else { return nil }
                 let e = spoken[b.seg] ?? PaperElement(accessibilityContainer: self)
                 spoken[b.seg] = e
-                let r = CGRect(origin: screen(b.rect.origin), size: CGSize(width: b.rect.width * k, height: b.rect.height * k))
-                e.accessibilityFrameInContainerSpace = r
+                e.accessibilityFrameInContainerSpace = screen(b.rect, in: s)
                 e.accessibilityLabel = desk?.text(of: b.seg)
                 e.accessibilityTraits = b.ink == .title ? .header : .staticText
                 e.accessibilityIdentifier = ["print", "mine", "title", "ai"][b.ink.rawValue]
-                e.open = { [weak self] in self?.desk?.tapped(CGPoint(x: b.rect.minX + 4, y: b.rect.maxY - 6)) }
-                return e as Any
+                e.open = { [weak self] in self?.desk?.tapped(CGPoint(x: b.rect.minX + 4, y: b.rect.maxY - 6), in: b.stream) }
+                return e
             } + (desk?.penElement.map { [$0 as Any] } ?? [])
         }
         set {}
@@ -598,58 +637,48 @@ final class PaperElement: UIAccessibilityElement {
     override func accessibilityActivate() -> Bool { open?(); return open != nil }
 }
 
-/// 材料的纹理：每种两张图，合成一张四通道的，放进同一叠里
-enum Matter {
-    static let names = ["paper", "xuan", "indigo", "stone", "silk", "brass", "lacquer", "black", "leaf"]
-    static let side = 1024
+/// 题签：贴在卷子外面的一条白纸，双线框，竖着写题目
+final class SlipView: UIView {
+    private var text = "", face = Multiverse.face("kai")
+    private var made: (text: String, height: CGFloat, size: CGSize, font: CGFloat)?
+    static let paper: UIImage? = Photos.image(Library.folder.appending(path: "paper-new/base.jpg"))?
+        .cropping(to: CGRect(x: 200, y: 300, width: 300, height: 700)).map { UIImage(cgImage: $0, scale: 3, orientation: .up) }
 
-    /// 九张都在内存里备齐，再由 GPU 按顺序拷进纹理、做缩小版。
-    /// 从几个线程直接写同一张纹理，偶尔会有一段没写到，纸上就露出一格格的白块。
-    static func load(_ device: MTLDevice, _ queue: MTLCommandQueue) -> MTLTexture? {
-        let d = MTLTextureDescriptor()
-        d.textureType = .type2DArray; d.pixelFormat = .rgba8Unorm
-        d.width = side; d.height = side; d.arrayLength = names.count; d.mipmapLevelCount = 11
-        d.usage = .shaderRead; d.storageMode = .private
-        let one = side * side * 4
-        guard let t = device.makeTexture(descriptor: d),
-              let buf = device.makeBuffer(length: one * names.count, options: .storageModeShared) else { return nil }
-        let base = UnsafeMutableRawBufferPointer(start: buf.contents(), count: buf.length)
-        DispatchQueue.concurrentPerform(iterations: names.count) { i in
-            fill(i, UnsafeMutableRawBufferPointer(rebasing: base[i * one..<(i + 1) * one]))
-        }
-        guard let cb = queue.makeCommandBuffer(), let b = cb.makeBlitCommandEncoder() else { return nil }
-        for i in names.indices {
-            b.copy(from: buf, sourceOffset: i * one, sourceBytesPerRow: side * 4, sourceBytesPerImage: one,
-                   sourceSize: MTLSize(width: side, height: side, depth: 1),
-                   to: t, destinationSlice: i, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
-        }
-        b.generateMipmaps(for: t)
-        b.endEncoding(); cb.commit()
-        return t
+    init() {
+        super.init(frame: .zero)
+        isOpaque = false; isUserInteractionEnabled = false; contentMode = .redraw
+        isAccessibilityElement = false
+        layer.shadowColor = UIColor.black.cgColor; layer.shadowOpacity = 0.22; layer.shadowRadius = 1.5; layer.shadowOffset = CGSize(width: 0, height: 1)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func set(_ t: String, _ f: Face) { if t != text { text = t; face = f; made = nil; setNeedsDisplay() } }
+
+    /// 题目长，字就小一点，总要放得进卷子的高度
+    func fit(_ height: CGFloat) -> CGSize {
+        if let m = made, m.text == text, abs(m.height - height) < 1 { return m.size }
+        let n = CGFloat(max(1, text.count)), f = min(21, max(8, (height - 18) / n / 1.08)), size = CGSize(width: (f * 1.7).rounded(), height: (n * f * 1.08 + 18).rounded())
+        made = (text, height, size, f)
+        setNeedsDisplay()
+        return size
     }
 
-    /// 第 i 种材料的像素：前三个数是起伏和光泽，第四个是颜色的深浅
-    static func fill(_ i: Int, _ out: UnsafeMutableRawBufferPointer) {
-        guard let g = pixels("matter-\(names[i])-g"), let tone = pixels("matter-\(names[i])-t") else { return }
-        g.withUnsafeBytes { a in tone.withUnsafeBytes { b in
-            out.copyMemory(from: a)
-            var p = 3
-            while p < out.count { out[p] = b[p - 3]; p += 4 }
-        } }
-    }
-
-    /// 原样取出像素：不做颜色换算，里面存的是起伏不是颜色
-    static func pixels(_ name: String) -> [UInt8]? {
-        guard let u = Bundle.main.url(forResource: name, withExtension: "jpg"), let s = CGImageSourceCreateWithURL(u as CFURL, nil),
-              let i = CGImageSourceCreateImageAtIndex(s, 0, nil), i.width == side, i.height == side else { return nil }
-        var p = [UInt8](repeating: 0, count: side * side * 4)
-        let ok = p.withUnsafeMutableBytes { raw -> Bool in
-            guard let c = CGContext(data: raw.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                                    space: i.colorSpace ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
-            c.interpolationQuality = .none
-            c.draw(i, in: CGRect(x: 0, y: 0, width: side, height: side))
-            return true
+    override func draw(_ rect: CGRect) {
+        guard let c = UIGraphicsGetCurrentContext(), let f = made?.font else { return }
+        if let p = Self.paper { p.drawAsPattern(in: bounds) } else { UIColor.white.setFill(); c.fill(bounds) }
+        c.setStrokeColor(UIColor(white: 0.25, alpha: 0.8).cgColor)
+        c.setLineWidth(0.9); c.stroke(bounds.insetBy(dx: 2.4, dy: 2.4))
+        c.setLineWidth(0.4); c.stroke(bounds.insetBy(dx: 4, dy: 4))
+        let l = Layout.seg(Array(text), face: face, style: Layout.Style(size: f, pitch: f * 1.7, track: 1.08, top: 0, bottom: 9999))
+        c.textMatrix = .identity
+        c.setFillColor(UIColor(white: 0.15, alpha: 1).cgColor)
+        for g in l.glyphs {
+            c.saveGState()
+            c.translateBy(x: bounds.width + g.x, y: 9 + g.y); c.scaleBy(x: 1, y: -1)
+            if g.key.turned { c.rotate(by: -.pi / 2) }
+            var glyph = g.key.glyph, p = CGPoint(x: -g.mid.x, y: -g.mid.y)
+            CTFontDrawGlyphs(g.font, &glyph, &p, 1, c)
+            c.restoreGState()
         }
-        return ok ? p : nil
     }
 }

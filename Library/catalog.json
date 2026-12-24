@@ -1,0 +1,36 @@
+{
+  "format": "word-material-catalog",
+  "version": 1,
+  "materials": [
+    {
+      "id": "paper-old",
+      "name": "旧纸",
+      "path": "paper-old/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "indigo-gold",
+      "name": "磁青泥金",
+      "path": "indigo-gold/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "silk",
+      "name": "绢",
+      "path": "silk/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "lacquer-shell",
+      "name": "黑漆螺钿",
+      "path": "lacquer-shell/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "paper-new",
+      "name": "新纸",
+      "path": "paper-new/material.json",
+      "license": "CC0-1.0"
+    }
+  ]
+}

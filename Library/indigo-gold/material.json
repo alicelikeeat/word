@@ -1,0 +1,126 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "indigo-gold",
+  "name": "磁青泥金",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        34,
+        34,
+        38
+      ],
+      "evidence": "measured"
+    },
+    "write_style": "gold",
+    "gold_steps": {
+      "value": [
+        [
+          138,
+          123,
+          90
+        ],
+        [
+          176,
+          158,
+          119
+        ],
+        [
+          206,
+          186,
+          146
+        ]
+      ],
+      "evidence": "measured",
+      "note": "按照片分位数取，高低两档略外推"
+    },
+    "rule_line": {
+      "value": [
+        58,
+        58,
+        61
+      ],
+      "evidence": "measured"
+    },
+    "gold_reflectance_linear_rgb": {
+      "value": [
+        0.942,
+        0.704,
+        0.404
+      ],
+      "evidence": "computed",
+      "note": "按 Johnson 和 Christy 1972 的黄金光学常数，在 630、532、465 纳米处算"
+    },
+    "thickness": {
+      "value": "随笔势三档",
+      "evidence": "estimated"
+    },
+    "roughness": {
+      "value": 0.55,
+      "evidence": "estimated"
+    },
+    "text": {
+      "value": [
+        193,
+        173,
+        131
+      ],
+      "evidence": "measured",
+      "note": "取自样本"
+    },
+    "mine": {
+      "value": [
+        158,
+        159,
+        158
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        205,
+        104,
+        84
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 1.0,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        150,
+        134,
+        100
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色；浅色材料上就是墨"
+    },
+    "painting_strength": {
+      "value": 1.45,
+      "evidence": "estimated"
+    }
+  },
+  "source": {
+    "name": "克利夫兰艺术博物馆",
+    "license": "CC0-1.0",
+    "work": "《妙法莲华经》序品，南宋 1100 年代末",
+    "number": "1970.64",
+    "url": "https://www.clevelandart.org/art/145409"
+  }
+}

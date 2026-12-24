@@ -34,224 +34,249 @@ struct RootView: View {
                 Spacer(minLength: 0)
                 Dock(desk: desk)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }
         .statusBarHidden()
         #if DEBUG
         .overlay(alignment: .topLeading) {
-            // 给测试看的：画过多少帧、现在是什么状态
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)")
+            // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int(desk.view.off[desk.view.current] ?? 0))|\(desk.far ? "far" : "near")")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif
     }
 }
 
-/// 上方的一句话：第一次的提示、AI 说的话、走远了的路标
+// MARK: 纸做的界面。没有玻璃：印章是按钮，纸条是话
+
+enum Kit {
+    static func font(_ size: CGFloat) -> Font { .custom(Face.kai, size: size) }
+    static let ink = Color(red: 0.17, green: 0.16, blue: 0.15), red = Color(red: 0.66, green: 0.20, blue: 0.14)
+    static let paper: UIImage = Photos.image(Library.folder.appending(path: "paper-new/base.jpg")).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
+}
+
+/// 一张裁好的新纸，放在卷子上面
+struct Sheet: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(Kit.ink)
+            .background {
+                Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper)))
+                    .overlay(Color.black.opacity(scheme == .dark ? 0.22 : 0))
+                    .overlay(Rectangle().strokeBorder(Kit.ink.opacity(0.10), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.22), radius: 1.5, y: 1)
+                    .shadow(color: .black.opacity(0.20), radius: 12, y: 6)
+            }
+    }
+}
+extension View { func sheet() -> some View { modifier(Sheet()) } }
+
+/// 盖在纸上的一方印
+struct Stamp: View {
+    let image: String, name: String, size: CGFloat, caption: Bool
+    var id: String?
+    let act: () -> Void
+    var body: some View {
+        Button(action: act) {
+            Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: size, height: size)
+                .frame(width: max(46, size + 4), height: 48).contentShape(.rect)
+        }
+        .buttonStyle(Press())
+        .overlay(alignment: .top) {
+            if caption { Text(name).font(Kit.font(12)).foregroundStyle(Kit.red).fixedSize().offset(y: -13).transition(.opacity).accessibilityHidden(true) }
+        }
+        .accessibilityLabel(name).accessibilityIdentifier(id ?? name)
+    }
+}
+
+/// 按下去像盖印：先沉一下
+struct Press: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.scaleEffect(c.isPressed ? 0.92 : 1).opacity(c.isPressed ? 0.75 : 1).animation(.easeOut(duration: 0.12), value: c.isPressed)
+    }
+}
+
+/// 上方的一句话：第一次的提示、AI 说的话
 struct Banner: View {
     let desk: Desk
     private var text: String? {
         if let n = desk.note { return n }
-        if desk.hint { return "划一划是读，点一下就写" }
+        if desk.hint, !desk.picking { return "左右滑是读，点一下就写，上下滑换一卷" }
         return nil
     }
     var body: some View {
-        VStack(spacing: 8) {
+        ZStack {
             if let text {
-                Text(text).font(.subheadline.weight(.medium))
+                Text(text).font(Kit.font(16))
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 18).padding(.vertical, 11)
-                    .glassEffect(.regular, in: .capsule)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .sheet()
                     .accessibilityIdentifier("note")
-                    .transition(.blurReplace)
-            }
-            if desk.lost, !desk.far {
-                Button { desk.goNearest() } label: {
-                    Label("回到最近的字", systemImage: "location.north.line").font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 18).padding(.vertical, 11).contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .transition(.blurReplace)
+                    .transition(.opacity.combined(with: .offset(y: -8)))
             }
         }
-        .animation(.smooth(duration: 0.3), value: text)
-        .animation(.smooth(duration: 0.3), value: desk.lost)
-        .padding(.top, 6)
+        .animation(.easeOut(duration: 0.28), value: text)
+        .padding(.top, 4)
     }
 }
 
-/// 下方唯一的一条玻璃。随手上在做的事变形。
+/// 下方：平时是几方印；手上在做事的时候，换成一张纸条
 struct Dock: View {
     let desk: Desk
-    @Namespace private var ns
 
-    private enum Phase: Equatable { case idle, choice, working, pending, picking }
+    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking }
     private var phase: Phase {
         if desk.working != nil { return .working }
         if desk.picking { return .picking }
         if desk.choice?.done == true { return .choice }
         if desk.pending != nil { return .pending }
-        return .idle
+        if desk.writing { return .writing }
+        return desk.far ? .far : .idle
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 16) {
+        ZStack(alignment: .bottom) {
             switch phase {
-            case .idle: idle
-            case .choice: choice
-            case .working: working
-            case .pending: pending
-            case .picking: UniversePanel(desk: desk).glassEffectID("main", in: ns)
+            case .idle, .writing, .far: seals.transition(.opacity)
+            case .choice: choice.transition(slide)
+            case .working: working.transition(slide)
+            case .pending: pending.transition(slide)
+            case .picking: UniversePanel(desk: desk).transition(slide)
             }
         }
-        .animation(.bouncy(duration: 0.42, extraBounce: 0.08), value: phase)
-        .animation(.bouncy(duration: 0.42), value: desk.back.count)
+        .animation(.easeOut(duration: 0.24), value: phase)
+        .animation(.easeOut(duration: 0.4), value: desk.hint)
     }
+    private var slide: AnyTransition { .opacity.combined(with: .offset(y: 14)) }
 
-    private var idle: some View {
-        HStack(spacing: 0) {
-            if !desk.back.isEmpty { icon("arrow.uturn.backward", "回到刚才") { desk.goBack() } }
-            icon("square.grid.2x2", "看全部") { desk.overview() }
-            icon("square.on.square", "宇宙") { desk.picking = true }
-            Button { desk.chooseHere() } label: {
-                Text("升级").font(.body.weight(.semibold)).padding(.horizontal, 18).frame(height: 52).contentShape(.rect)
+    private var seals: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            if phase != .far { Stamp(image: "seal-up", name: "升级", size: 40, caption: desk.hint) { desk.chooseHere() } }
+            Spacer(minLength: 0)
+            if phase == .far {
+                Stamp(image: "seal-back", name: "回到刚才", size: 32, caption: false) { desk.goBack() }
+                Stamp(image: "seal-new", name: "新的一卷", size: 32, caption: true) { desk.newScroll() }
             }
-            .buttonStyle(.plain).accessibilityIdentifier("升级")
-            icon("square.and.arrow.up", "成稿") { desk.share() }
+            if phase == .idle {
+                Stamp(image: "seal-draft", name: "成稿", size: 32, caption: desk.hint) { desk.share() }
+                Stamp(image: "seal-face", name: "换字换纸", size: 32, caption: desk.hint, id: "宇宙") { desk.picking = true }
+                Stamp(image: "seal-all", name: "看全部", size: 32, caption: desk.hint) { desk.overview() }
+            }
         }
-        .padding(.horizontal, 8)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .glassEffectID("main", in: ns)
     }
 
     private var choice: some View {
         let own = desk.choice?.own ?? true
-        return HStack(spacing: 2) {
+        return HStack(spacing: 0) {
             ForEach(own ? Upgrade.own : Upgrade.book) { u in
-                Button { desk.upgrade(u) } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: u.symbol).font(.system(size: 17, weight: .medium)).frame(height: 20)
-                        Text(u.name).font(.caption.weight(.medium))
-                    }
-                    .frame(minWidth: 62, minHeight: 54).contentShape(.rect)
-                }
-                .buttonStyle(.plain).accessibilityIdentifier(u.name)
+                word(u.name, Kit.red) { desk.upgrade(u) }
+                line
             }
-            Button { desk.copyChoice() } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "doc.on.doc").font(.system(size: 16)).frame(height: 20)
-                    Text("拷贝").font(.caption.weight(.medium))
-                }
-                .frame(minWidth: 62, minHeight: 54).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
+            word("拷贝", Kit.ink) { desk.copyChoice() }
         }
-        .padding(.horizontal, 10)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .glassEffectID("main", in: ns)
+        .fixedSize(horizontal: false, vertical: true)
+        .sheet()
+    }
+
+    private var line: some View { Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5).padding(.vertical, 12) }
+
+    private func word(_ t: String, _ c: Color, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Text(t).font(Kit.font(20)).foregroundStyle(c).padding(.horizontal, 20).frame(height: 54).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityIdentifier(t)
     }
 
     private var working: some View {
-        HStack(spacing: 12) {
-            Image(systemName: desk.working?.symbol ?? "drop").symbolEffect(.pulse)
-            Text("正在\(desk.working?.name ?? "升级")").font(.body.weight(.medium))
-            Button { desk.clearChoice() } label: { Image(systemName: "xmark").frame(width: 34, height: 34).contentShape(.circle) }
-                .buttonStyle(.plain).accessibilityLabel("停下")
+        HStack(spacing: 6) {
+            Text("正在\(desk.working?.name ?? "升级")").font(Kit.font(18)).padding(.leading, 20)
+            Button { desk.clearChoice() } label: { Text("停下").font(Kit.font(18)).foregroundStyle(Kit.red).padding(.horizontal, 16).frame(height: 50).contentShape(.rect) }
+                .buttonStyle(Press())
         }
-        .padding(.leading, 20).padding(.trailing, 8).frame(height: 50)
-        .glassEffect(.regular, in: .capsule)
-        .glassEffectID("main", in: ns)
+        .sheet()
     }
 
     private var pending: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             if let p = desk.pending, !p.isInsert {
-                Text(p.changes > 0 ? "改了 \(p.changes) 处，点变了色的字能单独退回" : "都退回去了").font(.footnote.weight(.medium))
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .glassEffect(.regular, in: .capsule)
+                Text(p.changes > 0 ? "改了 \(p.changes) 处，点红字能单独退回" : "都退回去了").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.75))
+                    .padding(.top, 12)
             }
-            HStack(spacing: 10) {
-                text(desk.pending?.isInsert == true ? "不要了" : "回到原文") { desk.undo() }
-                text("留下", strong: true) { desk.keep() }.glassEffectID("main", in: ns)
+            HStack(spacing: 0) {
+                word(desk.pending?.isInsert == true ? "不要了" : "回到原文", Kit.ink) { desk.undo() }
+                line
+                word("留下", Kit.red) { desk.keep() }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func text(_ t: String, strong: Bool = false, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            Text(t).font(.body.weight(strong ? .semibold : .regular)).padding(.horizontal, 24).frame(height: 50).contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(strong ? .regular.tint(.teal.opacity(0.35)).interactive() : .regular.interactive(), in: .capsule)
-        .accessibilityIdentifier(t)
-    }
-
-    private func icon(_ symbol: String, _ name: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 52, height: 52).contentShape(.rect) }
-            .buttonStyle(.plain)
-            .accessibilityLabel(name).accessibilityIdentifier(name)
+        .padding(.horizontal, 10)
+        .fixedSize()
+        .sheet()
     }
 }
 
-/// 选宇宙：材料一排，字体一排，或者随机穿越
+/// 换字换纸：上面一排是材质库里的实物，下面一排是字体
 struct UniversePanel: View {
     let desk: Desk
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let now = Multiverse.material(desk.universe.material)
+        VStack(alignment: .leading, spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(Multiverse.materials) { m in
-                        Button { desk.wear(material: m.id) } label: { swatch(m) }
-                            .buttonStyle(.plain).accessibilityIdentifier("材质-\(m.id)")
+                        Button { desk.wear(material: m.id) } label: { swatch(m, on: m.id == now.id) }
+                            .buttonStyle(Press()).accessibilityLabel(m.name).accessibilityIdentifier("材质-\(m.id)")
                     }
-                }.padding(.horizontal, 18)
+                }.padding(.horizontal, 16)
             }
+            Text("照片：\(now.work)，\(now.holder)，公版").font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
             ScrollViewReader { r in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 4) {
                         ForEach(Multiverse.faces) { f in
+                            let on = desk.universe.face == f.id
                             Button { desk.wear(face: f.id) } label: {
-                                Text(f.name).font(Font(f.font(18)))
-                                    .padding(.horizontal, 14).frame(height: 42)
-                                    .background(desk.universe.face == f.id ? AnyShapeStyle(.primary.opacity(0.14)) : AnyShapeStyle(.clear), in: .capsule)
-                                    .contentShape(.capsule)
+                                Text(f.name).font(Font(f.font(19))).foregroundStyle(on ? Kit.red : Kit.ink)
+                                    .padding(.horizontal, 12).frame(height: 42)
+                                    .overlay(alignment: .bottom) { Rectangle().fill(Kit.red.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 12) }
+                                    .contentShape(.rect)
                             }
-                            .buttonStyle(.plain).id(f.id).accessibilityIdentifier("字体-\(f.id)")
+                            .buttonStyle(Press()).id(f.id).accessibilityIdentifier("字体-\(f.id)")
                         }
-                    }.padding(.horizontal, 14)
+                    }.padding(.horizontal, 8)
                 }
                 .onAppear { r.scrollTo(desk.universe.face, anchor: .center) }
             }
             HStack {
-                Button { desk.jump() } label: {
-                    Label("随便穿越", systemImage: "dice").font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity).frame(height: 46).contentShape(.capsule)
-                        .background(.primary.opacity(0.10), in: .capsule)
-                }.buttonStyle(.plain).accessibilityIdentifier("穿越")
-                Button { desk.picking = false } label: {
-                    Image(systemName: "checkmark").font(.body.weight(.semibold)).frame(width: 46, height: 46)
-                        .background(.primary.opacity(0.10), in: .circle).contentShape(.circle)
-                }.buttonStyle(.plain).accessibilityLabel("好了").accessibilityIdentifier("好了")
-            }.padding(.horizontal, 16)
+                Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
+                    .buttonStyle(Press()).accessibilityIdentifier("穿越")
+                Spacer()
+                Button { desk.picking = false } label: { Text("就这样").font(Kit.font(18)).foregroundStyle(Kit.red).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
+                    .buttonStyle(Press()).accessibilityLabel("好了").accessibilityIdentifier("好了")
+            }
         }
-        .padding(.vertical, 16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 30))
+        .padding(.top, 16).padding(.bottom, 4)
+        .sheet()
     }
 
-    private func swatch(_ m: Material) -> some View {
-        let on = desk.universe.material == m.id || Multiverse.moved[desk.universe.material] == m.id
-        return VStack(spacing: 6) {
-            Image(uiImage: UIImage(named: "swatch-\(m.id).jpg") ?? UIImage()).resizable().scaledToFill()
-                .frame(width: 64, height: 76).clipShape(.rect(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 12).inset(by: -4).stroke(.primary.opacity(on ? 0.85 : 0), lineWidth: 2))
-                .shadow(color: .black.opacity(0.25), radius: 3, x: 1, y: 2)
-            VStack(spacing: 1) {
-                Text(m.name).font(.caption.weight(on ? .semibold : .medium))
-                Text(m.craft).font(.caption2).foregroundStyle(.secondary)
-            }
-        }.padding(.top, 5).contentShape(.rect)
+    /// 实物照片裁下来的一块，上面用这种材料的字色写一个「永」
+    private func swatch(_ m: Material, on: Bool) -> some View {
+        VStack(spacing: 6) {
+            Rectangle().fill(ImagePaint(image: Image(uiImage: Self.photo(m.id))))
+                .frame(width: 60, height: 84)
+                .overlay(Text("永").font(Kit.font(38)).foregroundStyle(Material.color(m.text)))
+                .overlay(Rectangle().strokeBorder(on ? Kit.red : Kit.ink.opacity(0.18), lineWidth: on ? 2 : 0.5))
+            Text(m.name).font(Kit.font(14)).foregroundStyle(on ? Kit.red : Kit.ink)
+        }.contentShape(.rect)
+    }
+
+    private static var made: [String: UIImage] = [:]
+    private static func photo(_ id: String) -> UIImage {
+        if let i = made[id] { return i }
+        let i = Photos.image(Library.folder.appending(path: "\(id)/base.jpg"))?.cropping(to: CGRect(x: 500, y: 700, width: 190, height: 260)).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
+        made[id] = i
+        return i
     }
 }

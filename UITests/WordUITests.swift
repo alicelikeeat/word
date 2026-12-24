@@ -1,6 +1,6 @@
 import XCTest
 
-/// 真的用手指走一遍：读、写、再读、升级、换宇宙，并确认静下来就不再绘制
+/// 真的用手指走一遍：读、写、再读、换卷、升级、换字换纸，并确认静下来就不再绘制
 final class WordUITests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -18,90 +18,128 @@ final class WordUITests: XCTestCase {
         a.name = name; a.lifetime = .keepAlways
         add(a)
     }
+    /// 帧数、写还是读、字体、材质、改了几处、第几卷、展开多远、远近
     private var probe: [String] { app.staticTexts["probe"].label.components(separatedBy: "|") }
     private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
     private func book(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
+    private func tap(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap() }
+    private func swipe(_ a: XCUICoordinate, _ b: XCUICoordinate) { a.press(forDuration: 0.02, thenDragTo: b) }
+    /// 刚写的字没有一个被键盘挡住
+    private func seenAboveKeyboard(_ s: String) {
+        let e = book(s), k = app.keyboards.firstMatch
+        XCTAssertTrue(e.exists); XCTAssertTrue(k.exists)
+        XCTAssertLessThanOrEqual(e.frame.maxY, k.frame.minY + 2)
+        XCTAssertGreaterThan(e.frame.midX, 0); XCTAssertLessThan(e.frame.midX, app.frame.width)
+    }
 
     func test1ReadWriteRead() {
         shot("01-打开")
-        let p = book("崇祯五年")
+        let p = book("元丰六年")
         XCTAssertTrue(p.exists)
-        let top = p.frame.minY
-        // 点书里第一句：在原地落笔，上面的字不动
-        p.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 16)).tap()
+        let right = p.frame.maxX
+        // 点书里第一句：在原地落笔，右边的字不动
+        tap(right - 18, p.frame.minY + 40)
         sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("I went out in the snow too.")
+        app.typeText("I could not sleep either.")
         sleep(2)
         shot("02-在书里写")
-        XCTAssertEqual(book("崇祯五年").frame.minY, top, accuracy: 2)
-        XCTAssertTrue(book("I went out").exists)
+        seenAboveKeyboard("I could not")
+        XCTAssertEqual(book("元丰六年").frame.maxX, right, accuracy: 2)
         // 一划就是读
-        at(0.5, 0.42).press(forDuration: 0.02, thenDragTo: at(0.5, 0.25))
+        swipe(at(0.3, 0.4), at(0.75, 0.42))
         sleep(2)
         XCTAssertEqual(probe[1], "r")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertGreaterThan(Int(probe[6]) ?? 0, 60)
         shot("03-一划继续读")
         // 静下来以后不再绘制
         let a = probe[0]; sleep(3)
         XCTAssertEqual(probe[0], a)
-        // 远看
+        // 上下滑换一卷，再换回来，还停在原来的地方
+        let off = probe[6]
+        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
+        XCTAssertEqual(probe[5], "1"); XCTAssertEqual(probe[3], "indigo-gold")
+        shot("04-往上滑到下一卷")
+        swipe(at(0.5, 0.35), at(0.5, 0.7)); sleep(2)
+        XCTAssertEqual(probe[5], "0"); XCTAssertEqual(probe[6], off)
+        // 看全部
         app.buttons["看全部"].tap(); sleep(2)
-        shot("04-看全部")
+        XCTAssertEqual(probe[7], "far")
+        shot("05-看全部")
         app.buttons["回到刚才"].tap(); sleep(2)
-        XCTAssertFalse(app.buttons["回到刚才"].exists)
+        XCTAssertEqual(probe[7], "near"); XCTAssertEqual(probe[6], off)
     }
 
     func test2UpgradeBookAndMine() {
+        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
+        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
+        XCTAssertEqual(probe[5], "2")
         app.buttons["升级"].tap(); sleep(2)
-        shot("05-圈住一段")
+        shot("06-圈住一段")
         app.buttons["白话"].tap(); sleep(3)
-        shot("06-白话长在下面")
+        shot("07-白话长在旁边")
         XCTAssertTrue(book("（测试）天冷").exists)
         app.buttons["留下"].tap(); sleep(2)
         XCTAssertTrue(book("（测试）天冷").exists)
         XCTAssertTrue(book("崇祯五年").exists)
         // 自己的字：改写，单独退回，再整体退回
         let end = book("（测试）天冷").frame
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: end.maxX - 10, dy: end.maxY - 14)).tap()
+        tap(end.minX + 12, end.maxY + 30)
         sleep(2)
         app.typeText("非常冷，非常静。"); sleep(2)
         app.buttons["升级"].tap(); sleep(2)
         app.buttons["理顺"].tap(); sleep(3)
-        shot("07-改了几处")
+        shot("08-改了几处")
         XCTAssertEqual(probe[4], "2")
         app.buttons["回到原文"].tap(); sleep(2)
         XCTAssertTrue(book("非常冷，非常静。").exists)
     }
 
-    func test3BlankPaperAndCircle() {
-        // 往左上走到空白处，点一下就写
-        at(0.3, 0.3).press(forDuration: 0.02, thenDragTo: at(0.9, 0.75)); sleep(3)
-        shot("08-空白处")
-        at(0.2, 0.2).tap(); sleep(2)
+    func test3WriteOnThePainting() {
+        // 往右拨，把画展开，点空水面就写
+        swipe(at(0.15, 0.6), at(0.95, 0.6)); sleep(3)
+        shot("09-展开到画")
+        tap(24, 300); sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("blank paper"); sleep(2)
-        XCTAssertTrue(book("blank paper").exists)
-        shot("09-空白处落字")
+        app.typeText("今晚也有月亮，\n楼下的树影\n落在车顶上，\n没有人抬头"); sleep(2)
+        shot("10-写在画里")
+        seenAboveKeyboard("今晚也有月亮")
+        sleep(5)
+        swipe(at(0.8, 0.5), at(0.78, 0.5)); sleep(2)
+        shot("11-写完收了键盘")
+        // 新的一卷
+        app.buttons["看全部"].tap(); sleep(2)
+        app.buttons["新的一卷"].tap(); sleep(2)
+        XCTAssertEqual(probe[1], "w")
+        app.typeText("雨后"); sleep(2)
+        seenAboveKeyboard("雨后")
+        shot("12-新的一卷")
+        swipe(at(0.8, 0.5), at(0.78, 0.5)); sleep(2)
+        app.buttons["看全部"].tap(); sleep(2)
+        shot("13-新的一卷在最下面")
+        // 没写字就走开，它自己收走
+        app.buttons["新的一卷"].tap(); sleep(2)
+        let n = probe[5]
+        swipe(at(0.8, 0.4), at(0.6, 0.4)); sleep(2)
+        XCTAssertEqual(probe[1], "r"); XCTAssertNotEqual(probe[5], n)
     }
 
     func test4Universes() {
         app.buttons["宇宙"].tap(); sleep(2)
-        shot("10-选宇宙")
-        for (m, f) in [("xuan", "mashan"), ("gold", "kai"), ("stone", "mashan"), ("silk", "xiaowei"), ("brass", "song"), ("lacquer", "song"), ("diamond", "mashan"), ("book", "song")] {
+        shot("14-换字换纸")
+        for (m, f) in [("indigo-gold", "mashan"), ("silk", "longcang"), ("lacquer-shell", "mashan"), ("paper-new", "song"), ("paper-old", "zhimang")] {
             let b = app.buttons["材质-\(m)"], c = app.buttons["字体-\(f)"]
             find(b, "材质-"); b.tap()
             find(c, "字体-"); c.tap()
             app.buttons["好了"].tap(); sleep(2)
             XCTAssertEqual(probe[3], m); XCTAssertEqual(probe[2], f)
-            shot("11-\(m)")
+            shot("15-\(m)")
             app.buttons["宇宙"].tap(); sleep(2)
         }
         app.buttons["穿越"].tap(); sleep(2)
-        XCTAssertNotEqual(probe[3], "book")
+        XCTAssertNotEqual(probe[3], "paper-old")
         app.buttons["好了"].tap(); sleep(2)
-        app.buttons["看全部"].tap(); sleep(2)
-        shot("12-远看")
     }
 
     /// 横着翻，直到那一个露出来；先往左翻，翻到头再往回
@@ -114,20 +152,21 @@ final class WordUITests: XCTestCase {
 
     /// 刚写下的字是湿的，干了就不再绘制
     func test5WetThenDry() {
-        for (n, a) in [("宣纸", ["-world", "mashan", "xuan"]), ("夜里", ["-dark"])] {
+        for (n, a) in [("泥金", ["-world", "mashan", "indigo-gold"]), ("夜里", ["-world", "mashan", "paper-old", "-dark"])] {
             app.terminate()
             app.launchArguments = ["-fresh", "-fakeAI"] + a
             app.launch(); sleep(3)
-            book("崇祯五年").coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 16)).tap(); sleep(2)
-            app.typeText("Snow.")
-            shot("13-湿-" + n)
+            let p = book("元丰六年").frame
+            tap(p.maxX - 18, p.minY + 40); sleep(2)
+            app.typeText("月色入户。")
+            shot("16-湿-" + n)
             sleep(9)
-            shot("14-干-" + n)
+            shot("17-干-" + n)
             let f = probe[0]; sleep(3)
             XCTAssertEqual(probe[0], f)
         }
-        at(0.5, 0.42).press(forDuration: 0.02, thenDragTo: at(0.5, 0.25)); sleep(2)
+        swipe(at(0.4, 0.42), at(0.6, 0.42)); sleep(2)
         app.buttons["看全部"].tap(); sleep(2)
-        shot("15-夜里看全部")
+        shot("18-夜里看全部")
     }
 }

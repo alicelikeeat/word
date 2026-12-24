@@ -1,0 +1,96 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "lacquer-shell",
+  "name": "黑漆螺钿",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        41,
+        39,
+        36
+      ],
+      "evidence": "measured"
+    },
+    "write_style": "shell",
+    "shell_median": {
+      "value": [
+        186,
+        182,
+        160
+      ],
+      "evidence": "measured"
+    },
+    "shell_tiles": {
+      "value": "约每 270 平方像素一片",
+      "evidence": "estimated"
+    },
+    "roughness": {
+      "value": 0.35,
+      "evidence": "estimated"
+    },
+    "text": {
+      "value": [
+        186,
+        182,
+        160
+      ],
+      "evidence": "measured",
+      "note": "取自样本"
+    },
+    "mine": {
+      "value": [
+        190,
+        168,
+        124
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        205,
+        100,
+        80
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 1.0,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        150,
+        142,
+        118
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色；浅色材料上就是墨"
+    },
+    "painting_strength": {
+      "value": 1.35,
+      "evidence": "estimated"
+    }
+  },
+  "source": {
+    "name": "克利夫兰艺术博物馆",
+    "license": "CC0-1.0",
+    "work": "螺钿漆箱，明 1400 年代",
+    "number": "1975.10",
+    "url": "https://www.clevelandart.org/art/1975.10"
+  }
+}

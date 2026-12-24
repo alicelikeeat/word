@@ -1,0 +1,80 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "paper-new",
+  "name": "新纸",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        243,
+        240,
+        233
+      ],
+      "evidence": "estimated"
+    },
+    "write_style": "press",
+    "text": {
+      "value": [
+        36,
+        34,
+        32
+      ],
+      "evidence": "estimated",
+      "note": "估计"
+    },
+    "mine": {
+      "value": [
+        34,
+        32,
+        30
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        168,
+        46,
+        34
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 0.95,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色；浅色材料上就是墨"
+    },
+    "painting_strength": {
+      "value": 1.0,
+      "evidence": "estimated"
+    }
+  },
+  "source": {
+    "name": "克利夫兰艺术博物馆",
+    "license": "CC0-1.0",
+    "work": "由旧纸去黄得到，不是实物",
+    "number": "1954.791",
+    "url": "https://www.clevelandart.org/art/1954.791"
+  }
+}

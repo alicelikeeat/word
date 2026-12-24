@@ -1,0 +1,93 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "silk",
+  "name": "绢",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        151,
+        120,
+        81
+      ],
+      "evidence": "measured"
+    },
+    "write_dark": {
+      "value": [
+        70,
+        65,
+        54
+      ],
+      "evidence": "measured"
+    },
+    "write_style": "ink",
+    "wear": {
+      "value": 0.3,
+      "evidence": "estimated",
+      "note": "墨只留在丝线高处"
+    },
+    "text": {
+      "value": [
+        24,
+        22,
+        17
+      ],
+      "evidence": "estimated",
+      "note": "按样本的墨色加深过，小字才读得清"
+    },
+    "mine": {
+      "value": [
+        20,
+        18,
+        14
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        112,
+        20,
+        12
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 0.95,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色；浅色材料上就是墨"
+    },
+    "painting_strength": {
+      "value": 1.0,
+      "evidence": "estimated"
+    }
+  },
+  "source": {
+    "name": "克利夫兰艺术博物馆",
+    "license": "CC0-1.0",
+    "work": "王冕《月下梅花图》，1300 年代，绢本水墨",
+    "number": "1974.26",
+    "url": "https://www.clevelandart.org/art/1974.26"
+  }
+}

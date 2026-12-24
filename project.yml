@@ -6,17 +6,20 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.4"
+    MARKETING_VERSION: "0.5"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGNING_ALLOWED: "NO"
   configs:
     Debug:
-      SWIFT_OPTIMIZATION_LEVEL: "-O"      # 纹理和凿字算得多，不优化的话测试慢得没法看
+      SWIFT_OPTIMIZATION_LEVEL: "-O"      # 读照片算得多，不优化的话测试慢得没法看
 targets:
   Word:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: Library           # 材质库：整个文件夹原样装进 App
+        type: folder
     info:
       path: Sources/Info.plist
       properties:

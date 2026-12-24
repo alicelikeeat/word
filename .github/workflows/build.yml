@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: a, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/test1ReadWriteRead -only-testing:WordUITests/WordUITests/test3BlankPaperAndCircle" }
+          - { part: a, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/test1ReadWriteRead -only-testing:WordUITests/WordUITests/test3WriteOnThePainting" }
           - { part: b, only: "-only-testing:WordUITests/WordUITests/test2UpgradeBookAndMine -only-testing:WordUITests/WordUITests/test5WetThenDry" }
           - { part: c, only: "-only-testing:WordUITests/WordUITests/test4Universes" }
     steps:
@@ -118,7 +118,7 @@ jobs:
       - name: Package and check
         run: |
           mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Word.app Payload/
-          test -f Payload/Word.app/Word && test -f Payload/Word.app/default.metallib
+          test -f Payload/Word.app/Word && test -f Payload/Word.app/default.metallib && test -f Payload/Word.app/Library/catalog.json
           ls Payload/Word.app/*.ttf Payload/Word.app/*OFL.txt
           plutil -p Payload/Word.app/Info.plist | grep -E "Version|MinimumOS"
           zip -qry "Word-v$VER-unsigned.ipa" Payload && ls -lh *.ipa
@@ -163,7 +163,7 @@ jobs:
           RUN=$(printf '%s' "$MSG" | grep -oE '\[发布自 [0-9]+\]' | grep -oE '[0-9]+' | head -1)
           read SHA OK < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.head_sha) \(.conclusion)"')
           echo "run $RUN sha $SHA $OK"; test "$OK" = success
-          git diff --exit-code "$SHA" HEAD -- Sources Tests UITests project.yml VERSION
+          git diff --exit-code "$SHA" HEAD -- Sources Library Tests UITests project.yml VERSION
           VER=$(tr -d '[:space:]' < VERSION)
           if git ls-remote --exit-code --tags origin "v$VER"; then echo "v$VER 已经发过"; exit 1; fi
           echo "RUN=$RUN" >> "$GITHUB_ENV"; echo "VER=$VER" >> "$GITHUB_ENV"

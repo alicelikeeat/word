@@ -3,7 +3,7 @@ import UIKit
 import CoreText
 
 // 多重宇宙 = 字体 × 材质。加一种字体：把 ttf 放进 Fonts，再在 faces 里加一行。
-// 加一种材料：把两张纹理放进 Matter，在 materials 里加一行。
+// 加一种材料：在 Library 里放一个文件夹（material.json 加两张图），再写进 catalog.json。
 
 struct Face: Identifiable, Hashable {
     let id: String
@@ -33,35 +33,67 @@ struct Face: Identifiable, Hashable {
     }
 }
 
-/// 一种真的材料，和它自己的工艺。纹理在 Matter 文件夹里，颜色在这里。
+/// 一种材料：从材质库的一份 material.json 读来。照片是实物的，每个数都标着是实测、推算还是估计
 struct Material: Identifiable {
-    let id: String, name: String, craft: String
-    /// 工艺：0 铅印、1 水墨、2 泥金、3 刻石、4 写绢、5 蚀铜、6 螺钿、7 碎钻、8 白墨
-    let kind: Int
-    /// 用第几张纹理
-    let slice: Int
-    let paper: UInt32, ink: UInt32, title: UInt32, mine: UInt32, ai: UInt32
-    let relief: Float, tone: Float
-    var dark = false
-    var thick: Float = 1
-    var torn: Float = 0
+    /// 字怎么落上去：0 墨，1 泥金，2 绢上的墨，3 螺钿，4 新纸上的墨。和着色器里的编号一致
+    enum Craft: Int { case ink = 0, gold, silk, shell, press }
+    let id: String, name: String, craft: Craft
+    let base: SIMD3<Float>, text: SIMD3<Float>, mine: SIMD3<Float>, note: SIMD3<Float>, painting: SIMD3<Float>
+    let depth: Float, strength: Float
+    /// 照片从哪里来
+    let work: String, holder: String, license: String, url: String
+    var dark: Bool { base.sum() < 240 / 255 }
 
-    /// 交给着色器的 6 个 float4，颜色先换算成光的强弱
-    var packed: [SIMD4<Float>] {
-        func c(_ h: UInt32, _ w: Float) -> SIMD4<Float> {
-            func l(_ s: UInt32) -> Float { let v = Float(h >> s & 255) / 255; return v <= 0.04045 ? v / 12.92 : powf((v + 0.055) / 1.055, 2.4) }
-            return SIMD4(l(16), l(8), l(0), w)
-        }
-        return [c(paper, Float(kind)), c(ink, relief), c(mine, tone), c(ai, dark ? 1 : 0), c(title, Float(slice)), SIMD4(torn, thick, 0, 0)]
+    var craftName: String {
+        switch craft { case .ink: "水墨"; case .gold: "泥金"; case .silk: "绢上写墨"; case .shell: "螺钿"; case .press: "新墨" }
     }
-    static func color(_ h: UInt32) -> Color {
-        Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255)
+
+    /// 交给着色器的 5 个 float4
+    var packed: [SIMD4<Float>] {
+        [SIMD4(base, Float(craft.rawValue)), SIMD4(text, depth), SIMD4(mine, 0), SIMD4(note, dark ? 1 : 0), SIMD4(painting, strength)]
+    }
+    static func color(_ c: SIMD3<Float>) -> Color { Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z)) }
+
+    /// 读一份材质文件。缺了必要的几项就不认
+    init?(folder: URL) {
+        guard let d = try? Data(contentsOf: folder.appending(path: "material.json")),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], j["format"] as? String == "word-material",
+              let id = j["id"] as? String, let name = j["name"] as? String, let look = j["look"] as? [String: Any] else { return nil }
+        // 每个值可以直接写，也可以带着依据写成 {value, evidence, note}
+        func value(_ k: String) -> Any? { (look[k] as? [String: Any])?["value"] ?? look[k] }
+        func rgb(_ k: String) -> SIMD3<Float>? {
+            guard let v = value(k) as? [NSNumber], v.count == 3 else { return nil }
+            return SIMD3(v[0].floatValue, v[1].floatValue, v[2].floatValue) / 255
+        }
+        guard let base = rgb("base") else { return nil }
+        let light = base.sum() >= 240 / 255
+        self.id = id; self.name = name; self.base = base
+        switch value("write_style") as? String { case "gold": craft = .gold; case "shell": craft = .shell; case "press": craft = .press; default: craft = value("wear") == nil ? .ink : .silk }
+        text = rgb("text") ?? (light ? SIMD3(0.14, 0.13, 0.12) : SIMD3(0.80, 0.78, 0.72))
+        mine = rgb("mine") ?? text
+        note = rgb("note") ?? (light ? SIMD3(0.60, 0.16, 0.12) : SIMD3(0.80, 0.42, 0.34))
+        painting = rgb("painting") ?? (light ? .zero : text * 0.8)
+        depth = (value("depth") as? NSNumber)?.floatValue ?? 0.95
+        strength = (value("painting_strength") as? NSNumber)?.floatValue ?? 1
+        let s = j["source"] as? [String: Any]
+        work = s?["work"] as? String ?? ""; holder = s?["name"] as? String ?? ""
+        license = s?["license"] as? String ?? ""; url = s?["url"] as? String ?? ""
+    }
+}
+
+/// 材质库：装在 App 里的一个文件夹，目录在 catalog.json
+enum Library {
+    static let folder = Bundle.main.bundleURL.appending(path: "Library")
+    static func load() -> [Material] {
+        guard let d = try? Data(contentsOf: folder.appending(path: "catalog.json")),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let list = j["materials"] as? [[String: Any]] else { return [] }
+        return list.compactMap { ($0["id"] as? String).flatMap { Material(folder: folder.appending(path: $0)) } }
     }
 }
 
 struct Universe: Codable, Hashable {
-    var face = "song"
-    var material = "book"
+    var face = "mashan"
+    var material = "paper-old"
 }
 
 enum Multiverse {
@@ -81,41 +113,31 @@ enum Multiverse {
         Face(id: "marker", name: "霞鹜漫黑", ps: "LXGWMarkerGothic-Regular", scale: 1)
     ]
 
-    static let materials: [Material] = [
-        Material(id: "book", name: "书纸", craft: "铅印", kind: 0, slice: 0, paper: 0xF4ECDB, ink: 0x1A1715, title: 0x141210, mine: 0x1D3F78, ai: 0x0A6A74, relief: 0.152, tone: 0.0088),
-        Material(id: "xuan", name: "生宣", craft: "水墨", kind: 1, slice: 1, paper: 0xF3EEDF, ink: 0x15171B, title: 0x15171B, mine: 0xA8291C, ai: 0x1F5C6B, relief: 0.238, tone: 0.011, torn: 1),
-        Material(id: "gold", name: "磁青纸", craft: "泥金", kind: 2, slice: 2, paper: 0x182541, ink: 0xE8B04A, title: 0xE8B04A, mine: 0xE4E2DA, ai: 0x8FD8C8, relief: 0.213, tone: 0.0708, dark: true),
-        Material(id: "stone", name: "青石", craft: "刻字", kind: 3, slice: 3, paper: 0x373E41, ink: 0xF0EFE8, title: 0xF0EFE8, mine: 0xF7CF74, ai: 0x9BDCD0, relief: 0.19, tone: 0.109, dark: true, thick: 1.8),
-        Material(id: "silk", name: "绢", craft: "墨与朱砂", kind: 4, slice: 4, paper: 0xDACDB2, ink: 0x120E0C, title: 0x120E0C, mine: 0x8A1D12, ai: 0x1F5F58, relief: 0.553, tone: 0.0351),
-        Material(id: "brass", name: "黄铜", craft: "蚀刻", kind: 5, slice: 5, paper: 0xB8975C, ink: 0x17110B, title: 0x17110B, mine: 0x5A1712, ai: 0x0E3B3E, relief: 0.125, tone: 0.0349, thick: 1.25),
-        Material(id: "lacquer", name: "黑漆", craft: "螺钿", kind: 6, slice: 6, paper: 0x17100E, ink: 0xDCDCD6, title: 0xDCDCD6, mine: 0xE2B65C, ai: 0x7FD0C4, relief: 0.125, tone: 0.06, dark: true, thick: 1.25),
-        Material(id: "diamond", name: "黑卡纸", craft: "碎钻", kind: 7, slice: 7, paper: 0x1D1D1F, ink: 0xE9ECEF, title: 0xE9ECEF, mine: 0x8FC2E8, ai: 0x8FF0D8, relief: 0.278, tone: 0.0968, dark: true)
-    ]
+    static let materials = Library.load()
 
-    /// 深色模式下的书纸：黑纸，浅墨
-    static let bookDark = Material(id: "book", name: "书纸", craft: "白墨", kind: 8, slice: 7, paper: 0x1B1A18, ink: 0xE4DCCD, title: 0xEDE5D6, mine: 0x9DBBEA, ai: 0x7FD0C4, relief: 0.278, tone: 0.0968, dark: true)
-
-    /// 0.3 以前的宇宙，换成最接近的真材料
-    static let moved = ["plain": "book", "ink": "xuan", "jade": "silk", "lava": "brass", "night": "stone", "silver": "stone", "cinnabar": "silk",
-                        "porcelain": "xuan", "neon": "lacquer", "ice": "stone", "amethyst": "diamond", "aurora": "lacquer"]
+    /// 0.4 以前的材料，换成实物里最接近的一种
+    static let moved = ["book": "paper-new", "xuan": "paper-new", "gold": "indigo-gold", "stone": "lacquer-shell", "brass": "silk", "lacquer": "lacquer-shell", "diamond": "lacquer-shell",
+                        "plain": "paper-new", "ink": "paper-new", "jade": "silk", "lava": "silk", "night": "indigo-gold", "silver": "indigo-gold", "cinnabar": "silk",
+                        "porcelain": "paper-new", "neon": "lacquer-shell", "ice": "indigo-gold", "amethyst": "lacquer-shell", "aurora": "lacquer-shell"]
 
     static func face(_ id: String) -> Face { faces.first { $0.id == id } ?? faces[0] }
     static func materialIndex(_ id: String) -> Int { materials.firstIndex { $0.id == moved[id] ?? id } ?? 0 }
+    static func material(_ id: String) -> Material { materials[materialIndex(id)] }
 
-    /// 一段字该用什么字体：题目和你自己的纸，选什么就是什么；
-    /// 书的正文要读得下去，行草、美术字只用在题目上，正文换成楷书
+    /// 一段字该用什么字体：题目和你写的字，选什么就是什么；
+    /// 书的正文要读得下去，行草、美术字换成楷书；AI 的批注一律小楷
     static func face(for ink: Ink, in st: Stream) -> Face {
         let f = face(st.universe.face)
         switch ink {
-        case .title: return f
-        case .mine, .ai: return st.mine ? f : face("kai")
+        case .title, .mine: return f
+        case .ai: return face("kai")
         case .print: return f.plain ? f : face("kai")
         }
     }
 
     static func random(not u: Universe) -> Universe {
         var n = u
-        while n.face == u.face || n.material == u.material {
+        while n.face == u.face || n.material == (moved[u.material] ?? u.material) {
             n = Universe(face: faces.randomElement()!.id, material: materials.randomElement()!.id)
         }
         return n

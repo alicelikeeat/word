@@ -14,8 +14,6 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var pending: Pending?        // AI 改完等你定夺
     private(set) var working: Upgrade? { didSet { view.working = working != nil } }
     private(set) var far = false
-    private(set) var lost = false
-    private(set) var back: [CGPoint] = []
     private(set) var universe = Universe()
     private(set) var frames = 0
     var picking = false { didSet { if picking { hint = false } } }
@@ -45,11 +43,11 @@ final class Desk: NSObject, UITextViewDelegate {
         let args = ProcessInfo.processInfo.arguments
         if !args.contains("-fresh"), let d = try? Data(contentsOf: Paper.file), let p = try? JSONDecoder().decode(SavedPaper.self, from: d) {
             paper.load(p)
-            if let x = p.lastX, let y = p.lastY { start = CGPoint(x: x, y: y) }
+            if p.version > 1, let y = p.lastY { start = Int(y) }
         } else { Texts.fill(paper) }
         if args.contains("-fresh") { hint = true }
         #if DEBUG
-        // 截图用：把第一栏换到指定的宇宙
+        // 截图用：把第一卷换到指定的宇宙
         if let i = args.firstIndex(of: "-world"), i + 2 < args.count, !paper.streams.isEmpty {
             paper.streams[0].universe = Universe(face: args[i + 1], material: args[i + 2])
         }
@@ -60,16 +58,16 @@ final class Desk: NSObject, UITextViewDelegate {
         nc.addObserver(self, selector: #selector(leave), name: UIApplication.willResignActiveNotification, object: nil)
     }
 
-    @ObservationIgnored private var start: CGPoint?
+    @ObservationIgnored private var start = 0
     @ObservationIgnored private var opened = false
 
-    /// 尺寸定下来后，把镜头放到上次离开的地方
+    /// 尺寸定下来后，展开到上次离开的地方
     func open() {
         guard !opened, view.bounds.width > 0 else { return }
         opened = true
         view.refresh(paper, animated: false)
-        let c = start ?? CGPoint(x: Layout.width / 2, y: view.bounds.midY - 110)
-        view.fly(to: c, k: 1, animated: false)
+        view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }))
+        if !paper.streams.isEmpty { view.read(paper.streams[min(max(0, start), paper.streams.count - 1)].id, animated: false) }
         syncUniverse()
         Task { AI.warmUp() }
     }
@@ -80,16 +78,18 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 手指一划就是在读：键盘自己退下，没写字的口子自己合上
     func startedReading() {
-        if hint { hint = false; UserDefaults.standard.set(true, forKey: "hintSeen") }
+        seen()
         picking = false
         stopWriting()
     }
 
-    func tapped(_ p: CGPoint) {
+    private func seen() { if hint { hint = false; UserDefaults.standard.set(true, forKey: "hintSeen") } }
+
+    func tapped(_ p: CGPoint, in id: Int) {
         if picking { picking = false; return }
         if choice != nil, working == nil { clearChoice(); return }
-        if hint { hint = false; UserDefaults.standard.set(true, forKey: "hintSeen") }
-        var hit = view.board.hit(p)
+        seen()
+        var hit = view.board.hit(p, in: id)
         // 点到 AI 改过的地方：退回这一处，再点又换回来
         if case .rewrite(let seg, var rev) = pending, case .char(seg, _) = hit, let b = view.board.box(seg) {
             let i = min(view.board.index(in: b, at: p, caret: false), b.count - 1)
@@ -101,7 +101,7 @@ final class Desk: NSObject, UITextViewDelegate {
                 return
             }
         }
-        if pending != nil { keep(); hit = view.board.hit(p) }
+        if pending != nil { keep(); hit = view.board.hit(p, in: id) }
         switch hit {
         case .char(let seg, let i):
             guard let (s, g) = paper.find(seg) else { return }
@@ -120,21 +120,35 @@ final class Desk: NSObject, UITextViewDelegate {
                 if let new = paper.insert(.mine, "", after: seg) { refresh(); write(in: new, at: 0) }
             }
         case .below(let stream):
+            if let p = penSeg, let (s, g) = paper.find(p), paper.streams[s].id == stream, g == paper.streams[s].segs.count - 1 {
+                write(in: p, at: paper.streams[s].segs[g].chars.count); return
+            }
             stopWriting(keepKeyboard: true)
             guard let s = paper.streams.firstIndex(where: { $0.id == stream }), let last = paper.streams[s].segs.last else { return }
             if last.ink == .mine { write(in: last.id, at: last.chars.count) }
             else if let new = paper.insert(.mine, "", after: last.id) { refresh(); write(in: new, at: 0) }
-        case .blank:
-            stopWriting(keepKeyboard: true)
-            let seg = paper.makeSeg(.mine, "")
-            paper.addStream(title: "", x: p.x - 4, y: p.y - 18, segs: [seg], universe: universe)
-            refresh(); write(in: seg.id, at: 0)
+        case .blank: stopWriting()
         }
     }
 
+    /// 打开一卷
+    func open(_ id: Int) { seen(); view.read(id) }
+
+    /// 取一卷新的，提笔就写。没写字就走开，它自己收走
+    func newScroll() {
+        seen(); clearChoice()
+        if pending != nil { keep() }
+        stopWriting(keepKeyboard: true)
+        let seg = paper.makeSeg(.mine, "")
+        let i = paper.addStream(title: "", x: 0, y: 0, segs: [seg], universe: universe)
+        refresh()
+        view.read(paper.streams[i].id, at: 0)
+        write(in: seg.id, at: 0)
+    }
+
     /// 长按：先圈住整段，手指再走就圈一截
-    func held(_ p: CGPoint) {
-        guard working == nil, case .char(let hitSeg, let hitIndex) = view.board.hit(p), let at = paper.find(hitSeg) else { return }
+    func held(_ p: CGPoint, in id: Int) {
+        guard working == nil, case .char(let hitSeg, let hitIndex) = view.board.hit(p, in: id), let at = paper.find(hitSeg) else { return }
         let ids = paper.streams[at.s].segs[at.g].ids
         guard !ids.isEmpty else { return }
         let id = ids[min(hitIndex, ids.count - 1)]
@@ -164,16 +178,16 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 不用长按也行：升级正在写的、或者屏幕中间的那一段
     func chooseHere() {
-        hint = false
+        seen()
         if pending != nil { keep() }
         let seg: Int, at: Int
         if let s = penSeg, let g = paper.find(s), !paper.streams[g.s].segs[g.g].chars.isEmpty {
             seg = s; at = charIndex(pen.selectedRange.location)
         } else {
             stopWriting()
-            let c = view.world(CGPoint(x: view.bounds.midX, y: view.bounds.height * 0.42))
-            func d(_ r: CGRect) -> CGFloat { hypot(max(r.minX - c.x, 0, c.x - r.maxX), max(r.minY - c.y, 0, c.y - r.maxY)) }
-            guard let b = view.board.boxes.filter({ $0.ink != .title && $0.count > 0 }).min(by: { d($0.rect) < d($1.rect) }) else { return }
+            guard let (sc, c) = view.place(CGPoint(x: view.bounds.midX, y: view.bounds.height * 0.3)) else { return }
+            func d(_ r: CGRect) -> CGFloat { max(r.minX - c.x, 0, c.x - r.maxX) }
+            guard let b = view.board.boxes.filter({ $0.stream == sc.id && $0.ink != .title && $0.count > 0 }).min(by: { d($0.rect) < d($1.rect) }) else { say("这一卷还没有字"); return }
             seg = b.seg; at = view.board.index(in: b, at: c)
         }
         // 先收键盘：没落定的拼音这时才变成字，之后再量这一段有多长
@@ -181,15 +195,15 @@ final class Desk: NSObject, UITextViewDelegate {
         guard let (s, g) = paper.find(seg) else { return }
         let sg = paper.streams[s].segs[g]
         choice = Choice(seg: seg, range: Board.paragraph(sg.chars, at: at), whole: true, own: sg.ink != .print, done: true)
-        showChoice(); buzz()
+        showChoice(); view.show(view.selection.rects, in: view.selection.id); buzz()
     }
 
     private func showChoice() {
-        guard let c = choice, let b = view.board.box(c.seg) else { view.selection = []; return }
-        view.selection = view.board.rects(b, c.range)
+        guard let c = choice, let b = view.board.box(c.seg) else { view.selection = (0, []); return }
+        view.selection = (b.stream, view.board.rects(b, c.range))
     }
 
-    func clearChoice() { choice = nil; view.selection = []; job?.cancel(); job = nil; working = nil }
+    func clearChoice() { choice = nil; view.selection = (0, []); job?.cancel(); job = nil; working = nil }
 
     func copyChoice() {
         guard let c = choice, let (s, g) = paper.find(c.seg) else { return }
@@ -207,31 +221,34 @@ final class Desk: NSObject, UITextViewDelegate {
         universe = paper.streams[s].universe
         if pen.markedTextRange != nil { pen.unmarkText() }
         pen.text = sg.text
-        pen.font = Multiverse.face(for: sg.ink, in: paper.streams[s]).font(Layout.size)
+        pen.font = Multiverse.face(for: sg.ink, in: paper.streams[s]).font(20)
         placePen()
         let at = min(index, sg.chars.count)
         pen.selectedRange = NSRange(location: String(sg.chars[..<at]).utf16.count, length: 0)
         if !pen.isFirstResponder { pen.becomeFirstResponder() }
+        // 头一次写在书后面：把画的空水面展开到眼前
+        if sg.chars.isEmpty, let b = view.board.box(seg), let sc = view.board.scroll(b.stream), sc.tail > 30, abs(sc.tail + b.x) < 1 { view.read(sc.id, at: sc.tail - 26) }
         moveCaret()
     }
 
     private func placePen() {
         guard let seg = penSeg, let b = view.board.box(seg) else { return }
-        pen.frame = CGRect(origin: view.screen(b.rect.origin), size: CGSize(width: Layout.width, height: max(Layout.lineHeight, b.rect.height)))
+        guard let s = view.board.scroll(b.stream) else { return }
+        pen.frame = view.screen(b.rect, in: s)
     }
 
     private func stopWriting(keepKeyboard: Bool = false) {
         if keepKeyboard { pen.unmarkText() } else if pen.isFirstResponder { pen.resignFirstResponder() }
         guard penSeg != nil else { return }
         penSeg = nil; writing = false
-        view.showCaret(nil)
+        view.hideCaret()
         paper.tidy()
         refresh(); save()
     }
 
     func textViewDidEndEditing(_ t: UITextView) {
         // 键盘被系统收走时也一样收尾；圈选时段落还在，不会被清掉
-        if penSeg != nil { penSeg = nil; writing = false; view.showCaret(nil); paper.tidy(); refresh(); save() }
+        if penSeg != nil { penSeg = nil; writing = false; view.hideCaret(); paper.tidy(); refresh(); save() }
     }
 
     func textViewDidChange(_ t: UITextView) {
@@ -251,19 +268,10 @@ final class Desk: NSObject, UITextViewDelegate {
         return n
     }
 
-    private func caretPoint() -> CGPoint? {
-        guard let seg = penSeg, let b = view.board.box(seg) else { return nil }
-        let r = pen.selectedRange
-        let i = min(charIndex(r.location + r.length), b.layout.carets.count - 1)
-        let c = b.layout.carets[i]
-        // 行尾的光标留在行尾，不跳到下一行开头
-        return CGPoint(x: b.x + c.x, y: b.y + c.y)
-    }
-
     private func moveCaret() {
-        guard let c = caretPoint(), let seg = penSeg, let (s, _) = paper.find(seg) else { return }
-        let m = view.look(paper.streams[s].universe)
-        view.showCaret(c, color: UIColor(Material.color(paper.find(seg).map { paper.streams[$0.s].segs[$0.g].ink } == .ai ? m.ai : m.mine)))
+        guard let seg = penSeg, let b = view.board.box(seg) else { return }
+        let r = pen.selectedRange, l = b.layout, c = l.carets[min(charIndex(r.location + r.length), l.carets.count - 1)]
+        view.showCaret(b.stream, CGPoint(x: b.x + c.x, y: b.y + c.y), width: l.size, color: UIColor(red: 0.76, green: 0.29, blue: 0.22, alpha: 1))
         view.revealCaret()
     }
 
@@ -271,7 +279,7 @@ final class Desk: NSObject, UITextViewDelegate {
         guard let r = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
         let f = view.convert(r, from: nil)
         view.keyboard = max(0, view.bounds.height - f.minY)
-        if writing { view.revealCaret() }
+        if writing, view.keyboard > 0 { view.revealCaret() } else { view.lower() }
     }
 
     // MARK: 升级
@@ -302,7 +310,7 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     private func land(_ out: String, choice c: Choice, chars: [Character]) {
-        choice = nil; view.selection = []
+        choice = nil; view.selection = (0, [])
         guard let (s, g) = paper.find(c.seg), paper.streams[s].segs[g].chars == chars else { say("这段字刚才变了，再圈一次"); return }
         if c.own {
             var rev = Revision(of: chars, range: c.range, to: Array(out))
@@ -312,6 +320,9 @@ final class Desk: NSObject, UITextViewDelegate {
             paper.show(rev, in: c.seg)
         } else if let new = paper.insert(.ai, out, after: c.seg) {
             pending = .insert(seg: new)
+            refresh()
+            if let b = view.board.box(new) { view.show([b.rect], in: b.stream) }
+            buzz(); return
         }
         refresh(); buzz()
     }
@@ -349,44 +360,33 @@ final class Desk: NSObject, UITextViewDelegate {
     func jump() { universe = Multiverse.random(not: universe); dress() }
 
     private func dress() {
-        let id: Int? = penSeg.flatMap { paper.find($0) }.map { paper.streams[$0.s].id } ?? view.nearestColumn()?.id
-        if let id, let s = paper.streams.firstIndex(where: { $0.id == id }) { paper.streams[s].universe = universe }
+        if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { paper.streams[s].universe = universe }
         refresh(animated: false)      // 换了字体整页重排，字直接就位，不满屏乱飞
         if penSeg != nil { moveCaret() }
         buzz(); save()
     }
 
     private func syncUniverse() {
-        guard !writing, let c = view.nearestColumn(), c.universe != universe else { return }
+        guard !writing, let c = view.here, c.universe != universe else { return }
         universe = c.universe
     }
 
     // MARK: 去哪
 
     func overview() {
-        stopWriting(); clearChoice()
-        back.append(view.world(CGPoint(x: view.bounds.midX, y: view.bounds.midY)))
-        if back.count > 20 { back.removeFirst() }
+        seen(); stopWriting(); clearChoice()
         view.showAll()
     }
 
-    func goBack() {
-        stopWriting()
-        guard let p = back.popLast() else { return }
-        view.fly(to: p, k: 1)
-    }
+    /// 从看全部回到刚才那一卷
+    func goBack() { view.read(view.current) }
 
-    func goNearest() {
-        guard let c = view.nearestColumn() else { return }
-        view.fly(to: CGPoint(x: c.rect.midX, y: c.rect.minY + min(220, c.rect.height / 2)), k: 1)
-    }
-
-    func cameraMoved(k: CGFloat, empty: Bool, still: Bool) {
+    func cameraMoved(still: Bool) {
         guard opened else { return }
-        if far != (k < 0.55) { far = k < 0.55 }
-        if lost != empty { lost = empty }
-        placePen()
-        if still { syncUniverse(); frames = view.frames; save() }
+        if far != view.isFar { far = view.isFar }
+        if writing { placePen() }
+        syncUniverse()
+        if still { frames = view.frames; save() }
     }
 
     // MARK: 成稿
@@ -441,10 +441,10 @@ final class Desk: NSObject, UITextViewDelegate {
 
     private func writeOut() {
         guard opened else { return }
-        let c = view.world(CGPoint(x: view.bounds.midX, y: view.bounds.midY))
+        for i in paper.streams.indices { paper.streams[i].x = Double(view.off[paper.streams[i].id] ?? 0) }
         var p: (Int, String)?
         if case .rewrite(let seg, let rev) = pending { p = (seg, String(rev.original)) }
-        let snap = paper.snapshot(last: (Double(c.x), Double(c.y)), pending: p), md = paper.manuscript
+        let snap = paper.snapshot(last: (0, Double(view.here?.index ?? 0)), pending: p), md = paper.manuscript
         Task.detached(priority: .utility) {
             if let d = try? JSONEncoder().encode(snap) { try? d.write(to: Paper.file, options: .atomic) }
             try? md.write(to: Paper.draftFile, atomically: true, encoding: .utf8)

@@ -1,0 +1,107 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "paper-old",
+  "name": "旧纸",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        185,
+        156,
+        122
+      ],
+      "evidence": "measured"
+    },
+    "write_dark": {
+      "value": [
+        88,
+        72,
+        59
+      ],
+      "evidence": "measured",
+      "note": "墨最浓处的中位数，含薄处透出的纸色"
+    },
+    "write_style": "ink",
+    "scale_px_per_cm": {
+      "value": 112,
+      "evidence": "measured",
+      "note": "原件画心高 23.1 厘米，照片里 2600 像素"
+    },
+    "edge_bite": {
+      "value": 0.16,
+      "evidence": "estimated"
+    },
+    "roughness": {
+      "value": 1.0,
+      "evidence": "estimated",
+      "note": "哑光"
+    },
+    "dry_seconds": {
+      "value": 5,
+      "evidence": "estimated"
+    },
+    "text": {
+      "value": [
+        40,
+        38,
+        35
+      ],
+      "evidence": "estimated",
+      "note": "按样本的墨色加深过，小字才读得清"
+    },
+    "mine": {
+      "value": [
+        34,
+        33,
+        32
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        138,
+        34,
+        24
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 0.93,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色；浅色材料上就是墨"
+    },
+    "painting_strength": {
+      "value": 1.0,
+      "evidence": "estimated"
+    }
+  },
+  "source": {
+    "name": "克利夫兰艺术博物馆",
+    "license": "CC0-1.0",
+    "work": "姚廷美《有余闲》，1360，纸本水墨手卷",
+    "number": "1954.791",
+    "url": "https://www.clevelandart.org/art/1954.791"
+  }
+}

@@ -15,21 +15,22 @@ struct Seg: Identifiable {
     var text: String { String(chars) }
 }
 
-/// 纸上的一栏：一本书的一章，或者你在空白处写下的字
+/// 一卷：一篇书，或者你自己写的一篇。x 记着这一卷展开到哪里（离卷首多远）
 struct Stream: Identifiable {
     let id: Int
     var title: String
     var x: Double
     var y: Double
     var segs: [Seg]
-    /// 这一栏属于哪个宇宙：字体 × 材质
+    /// 这一卷属于哪个宇宙：字体 × 材质
     var universe = Universe()
     var mine: Bool { segs.allSatisfy { $0.ink == .mine } }
 }
 
 struct SavedSeg: Codable { var ink: Ink; var text: String; var cont: Bool }
 struct SavedStream: Codable { var title: String; var x: Double; var y: Double; var segs: [SavedSeg]; var universe: Universe? }
-struct SavedPaper: Codable { var version = 1; var streams: [SavedStream]; var lastX: Double?; var lastY: Double? }
+/// 第 1 版是一张无边的纸，每栏有自己的位置；第 2 版是一卷卷摞着的手卷，x 是展开到哪里，lastY 是停在第几卷
+struct SavedPaper: Codable { var version = 2; var streams: [SavedStream]; var lastX: Double?; var lastY: Double? }
 
 /// 整张纸
 final class Paper {
@@ -163,10 +164,13 @@ final class Paper {
         }, lastX: last?.0, lastY: last?.1)
     }
 
+    /// 读回存下的纸。旧版的位置用不上了，字一个不丢；前面添一卷新的
     func load(_ p: SavedPaper) {
         streams = []
+        let old = p.version < 2
+        if old, !p.streams.contains(where: { $0.title.hasPrefix("记承天寺夜游") }) { Texts.first(self) }
         for st in p.streams {
-            addStream(title: st.title, x: st.x, y: st.y, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
+            addStream(title: st.title, x: old ? 0 : st.x, y: 0, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
                       universe: st.universe ?? Universe())
         }
     }

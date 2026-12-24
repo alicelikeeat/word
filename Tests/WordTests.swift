@@ -1,4 +1,5 @@
 import Metal
+import simd
 import XCTest
 @testable import Word
 
@@ -82,9 +83,9 @@ final class WordTests: XCTestCase {
             let font = f.font(20)
             if !["", "rounded"].contains(f.ps) { XCTAssertEqual(font.fontName, f.ps, f.name) }
             let c = Array("天地玄黄，abc 123。\n第二行")
-            let l = Layout.seg(c, face: f)
+            let l = Layout.seg(c, face: f, style: .print)
             XCTAssertEqual(l.carets.count, c.count + 1, f.name)
-            XCTAssertEqual(l.height, Layout.lineHeight * 2, f.name)
+            XCTAssertEqual(l.width, Layout.Style.print.pitch * 2, f.name)
             XCTAssertFalse(l.glyphs.contains { $0.key.glyph == 0 }, f.name)
         }
     }
@@ -93,107 +94,201 @@ final class WordTests: XCTestCase {
         let p = Paper()
         Texts.fill(p)
         for f in Multiverse.faces { for st in p.streams { for g in st.segs {
-            XCTAssertFalse(Layout.seg(g.chars, face: f).glyphs.contains { $0.key.glyph == 0 }, "\(f.name) \(st.title)")
+            XCTAssertFalse(Layout.seg(g.chars, face: f, style: .print).glyphs.contains { $0.key.glyph == 0 }, "\(f.name) \(st.title)")
         } } }
     }
 
     func testMissingHandwritingFallsBackToKai() {
-        let l = Layout.seg(["拏"], face: Multiverse.face("mashan"))
+        let l = Layout.seg(["拏"], face: Multiverse.face("mashan"), style: .print)
         XCTAssertEqual(l.glyphs.first?.key.font, Face.kai)
         XCTAssertEqual(Multiverse.face("kai").name, "楷书")
     }
 
     func testTitleIsBigAndTheAuthorSmall() {
         for f in Multiverse.faces {
-            let c = Array("湖心亭看雪 · 张岱"), l = Layout.title(c, face: f, small: Multiverse.face("kai"), size: 42)
+            let c = Array("湖心亭看雪 · 张岱"), l = Layout.title(c, face: f, small: Multiverse.face("kai"))
             XCTAssertEqual(l.carets.count, c.count + 1, f.name)
             XCTAssertEqual(l.glyphs.count, 7, f.name)
-            XCTAssertEqual(l.glyphs.filter { Atlas.isBig($0.key.size) }.count, 5, f.name)
-            XCTAssertGreaterThan(l.glyphs[5].y, l.glyphs[0].y)
-            XCTAssertLessThanOrEqual(l.width, Layout.width, f.name)
+            XCTAssertEqual(l.glyphs.filter { Atlas.kind($0.key.size) == 2 }.count, 5, f.name)
+            XCTAssertLessThan(l.glyphs[5].x, l.glyphs[0].x)              // 作者在题目左边
+            XCTAssertEqual(l.glyphs[0].x, -65, accuracy: 0.5)
         }
-        XCTAssertEqual(Layout.title(Array("没有作者"), face: Multiverse.faces[0], small: Multiverse.faces[0], size: 34).glyphs.count, 4)
+        XCTAssertEqual(Layout.title(Array("没有作者"), face: Multiverse.faces[0], small: Multiverse.faces[0]).glyphs.count, 4)
+        // 很长的题目缩小，不会伸到键盘那里去
+        let long = Layout.title(Array("春江花月夜春江花月夜 · 张若虚"), face: Multiverse.faces[0], small: Multiverse.faces[0])
+        XCTAssertLessThanOrEqual(long.height, Layout.bottom - 64 + 1)
     }
 
-    /// 书的正文只用读得下去的字体；自己的纸选什么是什么
-    func testBrushFacesStayOnTitlesAndYourOwnPages() {
+    /// 竖排：从右往左，点号不起头，开头的引号不留在行尾，字不会写到键盘底下
+    func testColumnsRunRightToLeftAndKeepTheirManners() {
+        let c = Array(String(repeating: "见余大喜曰：「湖中焉得更有此人！」拉余同饮。", count: 9))
+        for style in [Layout.Style.print, .mine, .grand, .note] {
+            for face in ["kai", "song", "mashan"] {
+                let l = Layout.seg(c, face: Multiverse.face(face), style: style)
+                XCTAssertGreaterThan(l.width, style.pitch * 3)
+                for i in 1..<c.count where l.carets[i].x < l.carets[i - 1].x {
+                    XCTAssertFalse("，。：！」".contains(c[i]), "\(c[i]) 起头了")
+                    XCTAssertFalse("「".contains(c[i - 1]), "引号留在行尾")
+                    XCTAssertEqual(l.carets[i].y, 0)
+                }
+                XCTAssertTrue(l.carets.allSatisfy { $0.y + style.top < 530 })
+                XCTAssertTrue(l.glyphs.allSatisfy { $0.x < 0 && $0.x > -l.width })
+            }
+        }
+    }
+
+    /// 洋文转过身来写，一个词不从中间折断
+    func testLatinTurnsAndKeepsWordsWhole() {
+        let c = Array("雪下了一夜一夜又一夜又一夜 snowflake 停了")
+        let l = Layout.seg(c, face: Multiverse.face("kai"), style: .print), a = c.firstIndex(of: "s")!
+        XCTAssertEqual(Set(l.carets[a..<a + 9].map(\.x)).count, 1)
+        XCTAssertTrue(l.glyphs.filter { (a..<a + 9).contains($0.char) }.allSatisfy { $0.key.turned })
+        XCTAssertFalse(l.glyphs[0].key.turned)
+    }
+
+    /// 书的正文只用读得下去的字体；你写的字选什么是什么；批注是小楷
+    func testBrushFacesStayOffTheBook() {
         let p = Paper()
-        p.addStream(title: "书", x: 0, y: 0, segs: [p.makeSeg(.title, "书"), p.makeSeg(.print, "正文"), p.makeSeg(.mine, "我")], universe: Universe(face: "zhimang", material: "xuan"))
-        p.addStream(title: "", x: 900, y: 0, segs: [p.makeSeg(.mine, "我的")], universe: Universe(face: "zhimang", material: "xuan"))
+        p.addStream(title: "书", x: 0, y: 0, segs: [p.makeSeg(.title, "书"), p.makeSeg(.print, "正文"), p.makeSeg(.mine, "我")], universe: Universe(face: "zhimang", material: "silk"))
         XCTAssertEqual(Multiverse.face(for: .title, in: p.streams[0]).id, "zhimang")
         XCTAssertEqual(Multiverse.face(for: .print, in: p.streams[0]).id, "kai")
-        XCTAssertEqual(Multiverse.face(for: .mine, in: p.streams[0]).id, "kai")
-        XCTAssertEqual(Multiverse.face(for: .mine, in: p.streams[1]).id, "zhimang")
+        XCTAssertEqual(Multiverse.face(for: .mine, in: p.streams[0]).id, "zhimang")
+        XCTAssertEqual(Multiverse.face(for: .ai, in: p.streams[0]).id, "kai")
     }
 
-    /// 0.3 存下来的纸，打开后每种旧材质都有去处
-    func testOldUniversesMoveToRealMaterials() {
+    /// 旧版存下来的纸：字一个不丢，每种旧材质都有去处
+    func testOldPapersKeepEveryWord() throws {
         let ids = Set(Multiverse.materials.map(\.id))
-        for old in ["plain", "ink", "gold", "diamond", "jade", "lava", "night", "silver", "cinnabar", "porcelain", "neon", "ice", "amethyst", "aurora"] {
+        for old in ["plain", "ink", "gold", "diamond", "jade", "lava", "night", "silver", "cinnabar", "porcelain", "neon", "ice", "amethyst", "aurora", "book", "xuan", "stone", "silk", "brass", "lacquer"] {
             XCTAssertTrue(ids.contains(Multiverse.moved[old] ?? old), old)
         }
-        XCTAssertEqual(Multiverse.materialIndex("ink"), 1)
+        let json = """
+        {"version":1,"lastX":170,"lastY":300,"streams":[{"title":"","x":-900,"y":40,"universe":{"face":"kai","material":"stone"},
+        "segs":[{"ink":1,"text":"我以前写的字","cont":false}]}]}
+        """
+        let saved = try JSONDecoder().decode(SavedPaper.self, from: Data(json.utf8)), p = Paper()
+        p.load(saved)
+        XCTAssertEqual(p.streams.count, 2)
+        XCTAssertTrue(p.streams[0].title.hasPrefix("记承天寺夜游"))
+        XCTAssertEqual(p.streams[1].segs[0].text, "我以前写的字")
+        XCTAssertEqual(p.streams[1].x, 0)
+        // 新版存了再读，一样多，展开到哪里也记得
+        p.streams[1].x = 321
+        let q = Paper(); q.load(try JSONDecoder().decode(SavedPaper.self, from: JSONEncoder().encode(p.snapshot(last: (0, 1)))))
+        XCTAssertEqual(q.streams.count, 2); XCTAssertEqual(q.streams[1].x, 321)
     }
 
-    func testEveryMaterialHasItsTextures() {
-        for n in Matter.names { XCTAssertNotNil(Matter.pixels("matter-\(n)-g"), n); XCTAssertNotNil(Matter.pixels("matter-\(n)-t"), n) }
-        for m in Multiverse.materials { XCTAssertNotNil(UIImage(named: "swatch-\(m.id).jpg"), m.id); XCTAssertLessThan(m.slice, Matter.names.count) }
-        // 纹理的平均起伏应当是平的：颜色换算混进来的话这里会歪
-        let p = Matter.pixels("matter-paper-g")!
-        let some = stride(from: 0, to: p.count, by: 4 * 61).map { Double(p[$0]) }, mean = some.reduce(0, +) / Double(some.count)
-        XCTAssertEqual(mean, 127, accuracy: 3)
+    /// 材质库里的每一份都读得出来，照片、颜色、出处齐全
+    func testLibraryIsComplete() {
+        XCTAssertEqual(Multiverse.materials.map(\.id), ["paper-old", "indigo-gold", "silk", "lacquer-shell", "paper-new"])
+        XCTAssertEqual(Multiverse.materials.map(\.craft), [.ink, .gold, .silk, .shell, .press])
+        XCTAssertEqual(Multiverse.materials.map(\.dark), [false, true, false, true, false])
+        for m in Multiverse.materials {
+            XCTAssertFalse(m.work.isEmpty, m.id); XCTAssertEqual(m.license, "CC0-1.0", m.id)
+            let f = Library.folder.appending(path: m.id)
+            let c = Photos.pixels(f.appending(path: "base.jpg"), Photos.width, Photos.height, gray: false)
+            XCTAssertNotNil(c, m.id); XCTAssertNotNil(Photos.pixels(f.appending(path: "height.jpg"), Photos.width, Photos.height, gray: true), m.id)
+            // 照片的平均颜色和标着的底色对得上
+            guard let c else { continue }
+            let some = stride(from: 0, to: c.count, by: 4 * 997), n = Float(some.underestimatedCount)
+            var sum = SIMD3<Float>.zero
+            for i in some { sum += SIMD3(Float(c[i]), Float(c[i + 1]), Float(c[i + 2])) }
+            XCTAssertLessThan(simd_distance(sum / n / 255, m.base), 0.06, m.id)
+        }
+        XCTAssertNotNil(Photos.image(Library.folder.appending(path: "landscape.jpg"))); XCTAssertNotNil(Photos.image(Library.folder.appending(path: "hills.jpg")))
+        for n in ["up", "all", "face", "draft", "new", "back"] { XCTAssertNotNil(UIImage(named: "seal-\(n)"), n) }
     }
 
-    /// 显存里的九张材料必须和文件里的一模一样，差一段纸上就有白块
-    func testMaterialsReachTheGPUWhole() throws {
+    /// 小字和底色的反差：正文、自己写的、批注都要读得清
+    func testSmallTextStandsOutFromThePhoto() {
+        func l(_ c: SIMD3<Float>) -> Float {
+            func f(_ v: Float) -> Float { v <= 0.04045 ? v / 12.92 : powf((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * f(c.x) + 0.7152 * f(c.y) + 0.0722 * f(c.z)
+        }
+        for m in Multiverse.materials {
+            for (name, c, least) in [("正文", m.text, Float(4)), ("自己写的", m.mine, 4), ("批注", m.note, 3)] {
+                let a = l(m.base + (c - m.base) * m.depth), b = l(m.base), r = (max(a, b) + 0.05) / (min(a, b) + 0.05)
+                print("反差 \(m.name) \(name) \(r)")
+                XCTAssertGreaterThan(r, least, "\(m.name) \(name)")
+            }
+        }
+    }
+
+    /// 显存里的照片必须和文件里的一模一样，差一段纸上就有白块
+    func testPhotosReachTheGPUWhole() throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), queue = try XCTUnwrap(device.makeCommandQueue())
-        let start = Date(), t = try XCTUnwrap(Matter.load(device, queue))
+        let start = Date(), t = try XCTUnwrap(Photos.materials(device, queue))
         print("材料读入用了 \(Date().timeIntervalSince(start)) 秒")
-        let side = Matter.side, one = side * side * 4
-        let back = try XCTUnwrap(device.makeBuffer(length: one * Matter.names.count, options: .storageModeShared))
+        let w = Photos.width, h = Photos.height, one = w * h * 4, all = Multiverse.materials
+        let back = try XCTUnwrap(device.makeBuffer(length: one * all.count, options: .storageModeShared))
         let cb = try XCTUnwrap(queue.makeCommandBuffer()), b = try XCTUnwrap(cb.makeBlitCommandEncoder())
-        for i in Matter.names.indices {
-            b.copy(from: t, sourceSlice: i, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-                   sourceSize: MTLSize(width: side, height: side, depth: 1),
-                   to: back, destinationOffset: i * one, destinationBytesPerRow: side * 4, destinationBytesPerImage: one)
+        for i in all.indices {
+            b.copy(from: t, sourceSlice: i, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0), sourceSize: MTLSize(width: w, height: h, depth: 1),
+                   to: back, destinationOffset: i * one, destinationBytesPerRow: w * 4, destinationBytesPerImage: one)
         }
         b.endEncoding(); cb.commit(); cb.waitUntilCompleted()
         let want = UnsafeMutableRawBufferPointer.allocate(byteCount: one, alignment: 16)
         defer { want.deallocate() }
-        for i in Matter.names.indices {
-            Matter.fill(i, want)
-            XCTAssertEqual(memcmp(want.baseAddress!, back.contents() + i * one, one), 0, Matter.names[i])
+        for i in all.indices {
+            Photos.fill(all[i].id, want)
+            XCTAssertEqual(memcmp(want.baseAddress!, back.contents() + i * one, one), 0, all[i].id)
         }
     }
 
-    func testCarvingKnowsHowDeepTheStrokeIs() {
-        let n = 40                                             // 中间一根宽 16 的竖条
-        let d = Chisel.depth({ (12..<28).contains($0 % n) }, n)
-        XCTAssertEqual(d[20 * n + 5], 0)
-        XCTAssertEqual(d[20 * n + 12], 1, accuracy: 0.01)
-        XCTAssertEqual(d[20 * n + 19], 8, accuracy: 0.01)
-        XCTAssertEqual(d[20 * n + 27], 1, accuracy: 0.01)
-        var a = [UInt8](repeating: 0, count: n * n * 4)
-        for y in 10..<70 { for x in 20..<60 { a[y * n * 2 + x] = 255 } }
-        let out = Chisel.carve(a, side: n, gem: 7)
-        XCTAssertGreaterThan(stride(from: 3, to: out.count, by: 4).filter { out[$0] > 200 }.count, 200)
+    /// 大字住满了，新的大字缩小住进小格子，正文总有地方
+    func testAtlasNeverRunsOutForTheBook() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), a = try XCTUnwrap(Atlas(device: device, scale: 3))
+        let face = Multiverse.face("kai"), chars = (0..<420).compactMap { UnicodeScalar(0x4E00 + $0).map(Character.init) }
+        for g in Layout.seg(chars, face: face, style: Layout.Style(size: 71, pitch: 76, track: 1)).glyphs {
+            let s = a.slot(g)
+            XCTAssertGreaterThanOrEqual(s.span, Float(114) - 1)
+            XCTAssertLessThanOrEqual(s.u + s.cell, 1); XCTAssertLessThan(s.page, Float(Atlas.pages))
+        }
+        for g in Layout.seg(chars, face: face, style: .print).glyphs { XCTAssertEqual(a.slot(g).span, 38, accuracy: 0.5) }
+        XCTAssertEqual(a.generation, 0)
     }
 
-    func testTrailingNewlineMovesTheCaretDown() {
-        let l = Layout.seg(Array("字\n"), face: Multiverse.faces[0])
-        XCTAssertEqual(l.carets.last, CGPoint(x: 0, y: Layout.lineHeight))
-        XCTAssertEqual(l.height, Layout.lineHeight * 2)
+    func testTrailingNewlineStartsTheNextColumn() {
+        let l = Layout.seg(Array("字\n"), face: Multiverse.faces[0], style: .mine), p = Layout.Style.mine.pitch
+        XCTAssertEqual(l.carets.last, CGPoint(x: -p * 1.5, y: 0))
+        XCTAssertEqual(l.width, p * 2)
     }
 
     func testHitTesting() {
         let (p, s) = book("一二三四五六七八九十")
         var b = Board()
         b.build(p)
-        XCTAssertEqual(b.hit(CGPoint(x: 1, y: 10)), .char(seg: s, index: 0))
-        XCTAssertEqual(b.hit(CGPoint(x: 100, y: 60)), .below(stream: p.streams[0].id))
-        XCTAssertEqual(b.hit(CGPoint(x: 900, y: 10)), .blank)
+        let id = p.streams[0].id, box = b.boxes[0]
+        XCTAssertEqual(b.hit(CGPoint(x: -10, y: box.y + 2), in: id), .char(seg: s, index: 0))
+        XCTAssertEqual(b.hit(CGPoint(x: -10, y: 800), in: id), .char(seg: s, index: 10))      // 一行下面的空处算行尾
+        XCTAssertEqual(b.hit(CGPoint(x: -300, y: 300), in: id), .below(stream: id))
         XCTAssertEqual(Board.paragraph(Array("甲乙\n丙丁"), at: 4), 3..<5)
-        XCTAssertEqual(b.rects(b.boxes[0], 0..<3).count, 1)
+        XCTAssertEqual(b.rects(box, 0..<3).count, 1)
+        let (q, t) = book(String(repeating: "字", count: 60))
+        b.build(q)
+        XCTAssertEqual(b.rects(b.box(t)!, 2..<58).count, 3)
+    }
+
+    /// 接着书写的字落在画的水面上；写长了画往左让；自己的一卷，写多了字小一号
+    func testThePaintingMakesRoomForYou() {
+        let p = Paper()
+        p.addStream(title: "书", x: 0, y: 0, segs: [p.makeSeg(.title, "书"), p.makeSeg(.print, "正文。")])
+        p.addStream(title: "", x: 0, y: 0, segs: [p.makeSeg(.mine, "短")])
+        var b = Board()
+        b.build(p)
+        let before = b.scrolls[0]
+        let new = p.insert(.mine, "一句", after: p.streams[0].segs[1].id)!
+        b.build(p)
+        XCTAssertEqual(b.scrolls[0].tail, before.tail, accuracy: 0.1)
+        XCTAssertEqual(b.scrolls[0].paint, before.paint, accuracy: 0.1)
+        XCTAssertEqual(b.box(new)!.layout.size, Layout.Style.grand.size)
+        p.setText(new, Array(String(repeating: "雪", count: 60)))
+        b.build(p)
+        XCTAssertGreaterThan(b.scrolls[0].paint, before.paint + 50)
+        p.setText(new, Array(String(repeating: "雪", count: 80)))
+        b.build(p)
+        XCTAssertEqual(b.box(new)!.layout.size, Layout.Style.mine.size)
+        XCTAssertEqual(b.scrolls[1].paint, 0); XCTAssertEqual(b.scrolls[1].title, "短")
     }
 
     func testRandomUniverseIsAlwaysNew() {
@@ -201,22 +296,5 @@ final class WordTests: XCTestCase {
         for _ in 0..<50 { let n = Multiverse.random(not: u); XCTAssertNotEqual(n.face, u.face); XCTAssertNotEqual(n.material, u.material); u = n }
         XCTAssertEqual(Set(Multiverse.materials.map(\.id)).count, Multiverse.materials.count)
         XCTAssertEqual(Set(Multiverse.faces.map(\.id)).count, Multiverse.faces.count)
-    }
-
-    func testColumnsMakeRoomForEachOther() {
-        let p = Paper(), a = p.makeSeg(.mine, "短")
-        p.addStream(title: "", x: 0, y: 0, segs: [a])
-        p.addStream(title: "", x: 30, y: 300, segs: [p.makeSeg(.mine, "下面")], universe: Universe(face: "song", material: "gold"))
-        p.addStream(title: "", x: 600, y: 240, segs: [p.makeSeg(.mine, "旁边")])
-        var b = Board()
-        b.build(p)
-        XCTAssertEqual(b.columns[1].rect.minY, 300)
-        p.setText(a.id, Array(String(repeating: "字", count: 400)))
-        b.build(p)
-        XCTAssertGreaterThanOrEqual(b.columns[1].rect.minY, b.columns[0].rect.maxY + 230)
-        XCTAssertEqual(b.columns[2].rect.minY, 240)
-        p.setText(a.id, ["短"])
-        b.build(p)
-        XCTAssertEqual(b.columns[1].rect.minY, 300)
     }
 }
