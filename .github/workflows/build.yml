@@ -27,8 +27,8 @@ jobs:
 
   test:
     if: "!contains(github.event.head_commit.message, '[发布自')"
-    # 非 Mac 不可的才在这里：look 看长相，touch 走手势和键盘（只画字不画纸）
-    runs-on: macos-15-intel
+    # 非 Mac 不可的才在这里，用苹果芯片的机器，装工具只要一分钟。look 看长相，touch 走手势和键盘（只画字不画纸）
+    runs-on: macos-15
     timeout-minutes: 70
     strategy:
       fail-fast: false
@@ -119,7 +119,7 @@ jobs:
 
   ipa:
     if: "!contains(github.event.head_commit.message, '[发布自')"
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
