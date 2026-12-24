@@ -24,6 +24,25 @@ final class WordUITests: XCTestCase {
     private func book(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
     private func tap(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap() }
     private func swipe(_ a: XCUICoordinate, _ b: XCUICoordinate) { a.press(forDuration: 0.02, thenDragTo: b) }
+    /// 等键盘真的起来了再打字，等字真的到了纸上再往下走
+    private func write(_ s: String, rest: UInt32 = 2) {
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 20)
+        for _ in 0..<10 where !app.keyboards.firstMatch.isHittable { sleep(1) }
+        sleep(1)
+        app.typeText(s)
+        _ = book(String(s.prefix { !$0.isNewline }.prefix(8))).waitForExistence(timeout: 20)
+        sleep(rest)
+    }
+    /// 换到第几卷
+    private func go(_ n: Int) {
+        for _ in 0..<8 {
+            let now = Int(probe[5]) ?? 0
+            if now == n { return }
+            if now < n { swipe(at(0.5, 0.7), at(0.5, 0.35)) } else { swipe(at(0.5, 0.35), at(0.5, 0.7)) }
+            sleep(2)
+        }
+        XCTAssertEqual(probe[5], "\(n)")
+    }
     /// 刚写的字没有一个被键盘挡住
     private func seenAboveKeyboard(_ s: String) {
         let e = book(s), k = app.keyboards.firstMatch
@@ -41,8 +60,7 @@ final class WordUITests: XCTestCase {
         tap(right - 18, p.frame.minY + 40)
         sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("I could not sleep either.")
-        sleep(2)
+        write("I could not sleep either.")
         shot("02-在书里写")
         seenAboveKeyboard("I could not")
         XCTAssertEqual(book("元丰六年").frame.maxX, right, accuracy: 2)
@@ -58,11 +76,9 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(probe[0], a)
         // 上下滑换一卷，再换回来，还停在原来的地方
         let off = probe[6]
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
-        XCTAssertEqual(probe[5], "1"); XCTAssertEqual(probe[3], "indigo-gold")
+        go(1); XCTAssertEqual(probe[3], "indigo-gold")
         shot("04-往上滑到下一卷")
-        swipe(at(0.5, 0.35), at(0.5, 0.7)); sleep(2)
-        XCTAssertEqual(probe[5], "0"); XCTAssertEqual(probe[6], off)
+        go(0); XCTAssertEqual(probe[6], off)
         // 看全部
         app.buttons["看全部"].tap(); sleep(2)
         XCTAssertEqual(probe[7], "far")
@@ -72,9 +88,7 @@ final class WordUITests: XCTestCase {
     }
 
     func test2UpgradeBookAndMine() {
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
-        XCTAssertEqual(probe[5], "2")
+        go(2)
         app.buttons["升级"].tap(); sleep(2)
         shot("06-圈住一段")
         app.buttons["白话"].tap(); sleep(3)
@@ -85,9 +99,9 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(book("崇祯五年").exists)
         // 自己的字：改写，单独退回，再整体退回
         let end = book("（测试）天冷").frame
-        tap(end.midX, end.maxY - 8)
+        tap(end.maxX - 4, end.maxY - 8)
         sleep(2)
-        app.typeText("非常冷，非常静。"); sleep(2)
+        write("非常冷，非常静。")
         app.buttons["升级"].tap(); sleep(2)
         app.buttons["理顺"].tap(); sleep(3)
         shot("08-改了几处")
@@ -102,20 +116,20 @@ final class WordUITests: XCTestCase {
         shot("09-展开到画")
         tap(24, 300); sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("今晚也有月亮，\n楼下的树影\n落在车顶上，\n没有人抬头"); sleep(2)
+        write("今晚也有月亮，\n楼下的树影\n落在车顶上，\n没有人抬头")
         shot("10-写在画里")
         seenAboveKeyboard("今晚也有月亮")
         sleep(5)
-        swipe(at(0.8, 0.5), at(0.78, 0.5)); sleep(2)
+        swipe(at(0.8, 0.45), at(0.7, 0.45)); sleep(2)
         shot("11-写完收了键盘")
         // 新的一卷
         app.buttons["看全部"].tap(); sleep(2)
         app.buttons["新的一卷"].tap(); sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("雨后"); sleep(2)
+        write("雨后")
         seenAboveKeyboard("雨后")
         shot("12-新的一卷")
-        swipe(at(0.8, 0.5), at(0.78, 0.5)); sleep(2)
+        swipe(at(0.8, 0.45), at(0.7, 0.45)); sleep(2)
         app.buttons["看全部"].tap(); sleep(2)
         shot("13-新的一卷在最下面")
         // 没写字就走开，它自己收走
@@ -158,7 +172,7 @@ final class WordUITests: XCTestCase {
             app.launch(); sleep(3)
             let p = book("元丰六年").frame
             tap(p.maxX - 18, p.minY + 40); sleep(2)
-            app.typeText("月色入户。")
+            write("月色入户。", rest: 0)
             shot("16-湿-" + n)
             sleep(9)
             shot("17-干-" + n)
@@ -172,19 +186,19 @@ final class WordUITests: XCTestCase {
 
     /// 磁青经、白页、线装书：各读一遍、写一遍，再当场换样子
     func test6Forms() {
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
+        go(1)
         XCTAssertEqual(probe[8], "sutra")
         shot("20-磁青经")
         swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(1); swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(2)
         tap(24, 300); sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("今天只想安静地坐一会儿"); sleep(2)
+        write("今天只想安静地坐一会儿")
         seenAboveKeyboard("今天只想")
         shot("21-写在银栏里")
-        swipe(at(0.8, 0.3), at(0.78, 0.3)); sleep(2)
+        swipe(at(0.8, 0.3), at(0.7, 0.3)); sleep(2)
         // 白页：上下滑着读，点一下就写，翻到底再拉才换篇
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
-        XCTAssertEqual(probe[8], "page"); XCTAssertEqual(probe[5], "2")
+        go(2)
+        XCTAssertEqual(probe[8], "page")
         shot("22-白页")
         swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(2)
         XCTAssertEqual(probe[5], "2"); XCTAssertGreaterThan(Int(probe[9]) ?? 0, 80)
@@ -192,21 +206,20 @@ final class WordUITests: XCTestCase {
         let p = book("到亭上").frame
         tap(p.midX, p.maxY - 8); sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("痴人都在下雪天出门。"); sleep(2)
+        write("痴人都在下雪天出门。")
         seenAboveKeyboard("痴人都在")
         shot("24-写在白页里")
-        swipe(at(0.5, 0.2), at(0.5, 0.18)); sleep(2)
+        swipe(at(0.5, 0.3), at(0.5, 0.24)); sleep(2)
         XCTAssertEqual(probe[1], "r")
-        for _ in 0..<8 where probe[5] == "2" { swipe(at(0.5, 0.8), at(0.5, 0.25)); sleep(2) }
-        XCTAssertEqual(probe[5], "3"); XCTAssertEqual(probe[8], "bound")
+        go(3); XCTAssertEqual(probe[8], "bound")
         shot("25-线装书")
         let b = book("王子猷").frame
         tap(b.maxX - 18, b.minY + 60); sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("乘兴而行，何必见戴"); sleep(2)
+        write("乘兴而行，何必见戴")
         seenAboveKeyboard("乘兴而行，何")
         shot("26-批在书眉上")
-        swipe(at(0.4, 0.4), at(0.42, 0.4)); sleep(2)
+        swipe(at(0.4, 0.4), at(0.5, 0.4)); sleep(2)
         app.buttons["宇宙"].tap(); sleep(2)
         shot("27-挑样子")
         for (f, n) in [("page", "28-换成白页"), ("sutra", "29-换成磁青"), ("scroll", "30-换成手卷"), ("bound", "31-换回线装书")] {
@@ -244,7 +257,7 @@ final class WordUITests: XCTestCase {
         app.buttons["就这一块"].tap()
         XCTAssertTrue(app.buttons["存进材质库"].waitForExistence(timeout: 60)); sleep(1)
         app.buttons["写法-gold"].tap()
-        app.textFields["名字"].tap(); app.typeText("Linen")
+        app.textFields["名字"].tap(); write("Linen")
         shot("42-挑写法")
         app.buttons["存进材质库"].tap()
         XCTAssertTrue(app.buttons["好了"].waitForExistence(timeout: 30)); sleep(4)

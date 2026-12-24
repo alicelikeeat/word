@@ -18,7 +18,8 @@ permissions:
 jobs:
   test:
     if: "!contains(github.event.head_commit.message, '[发布自')"
-    # arm 的机器常常排不上队，都用 intel 的；分五份同时跑
+    # arm 的机器常常排不上队，都用 intel 的；分四份同时跑
+    needs: ipa      # 先编过再测
     runs-on: macos-15-intel
     timeout-minutes: 45
     strategy:
@@ -26,10 +27,9 @@ jobs:
       matrix:
         include:
           - { part: a, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/test1ReadWriteRead" }
-          - { part: d, only: "-only-testing:WordUITests/WordUITests/test3WriteOnThePainting" }
-          - { part: e, only: "-only-testing:WordUITests/WordUITests/test6Forms -only-testing:WordUITests/WordUITests/test7OwnMaterial" }
           - { part: b, only: "-only-testing:WordUITests/WordUITests/test2UpgradeBookAndMine -only-testing:WordUITests/WordUITests/test5WetThenDry" }
-          - { part: c, only: "-only-testing:WordUITests/WordUITests/test4Universes" }
+          - { part: c, only: "-only-testing:WordUITests/WordUITests/test4Universes -only-testing:WordUITests/WordUITests/test3WriteOnThePainting" }
+          - { part: d, only: "-only-testing:WordUITests/WordUITests/test6Forms -only-testing:WordUITests/WordUITests/test7OwnMaterial" }
     steps:
       - uses: actions/checkout@v4
       - name: Newest Xcode 26
@@ -64,7 +64,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult ${{ matrix.only }} \
             -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO 2>&1 | tee test.log \
-            | grep -E "error|材料读入|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -120
+            | grep -E "error|材料读入|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -400
       - name: Export screenshots
         if: always()
         run: |

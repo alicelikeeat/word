@@ -30,8 +30,10 @@ struct RootView: View {
         ZStack {
             PaperHost(desk: desk).ignoresSafeArea().ignoresSafeArea(.keyboard)
             VStack(spacing: 12) {
-                Banner(desk: desk)
+                Banner(text: desk.note)
                 Spacer(minLength: 0)
+                // 第一次的提示放在下面，不压住题目
+                Banner(text: desk.hint && desk.note == nil && !desk.picking && !desk.writing ? "左右滑是读，点一下就写，上下滑换一篇" : nil).padding(.bottom, 12)
                 Dock(desk: desk)
             }
             .padding(.horizontal, 16)
@@ -102,12 +104,7 @@ struct Press: ButtonStyle {
 
 /// 上方的一句话：第一次的提示、AI 说的话
 struct Banner: View {
-    let desk: Desk
-    private var text: String? {
-        if let n = desk.note { return n }
-        if desk.hint, !desk.picking { return "左右滑是读，点一下就写，上下滑换一篇" }
-        return nil
-    }
+    let text: String?
     var body: some View {
         ZStack {
             if let text {

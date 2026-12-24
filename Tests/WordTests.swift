@@ -191,7 +191,7 @@ final class WordTests: XCTestCase {
             XCTAssertFalse(m.work.isEmpty, m.id); XCTAssertEqual(m.license, "CC0-1.0", m.id)
             let f = Library.folder.appending(path: m.id)
             let c = Photos.pixels(f.appending(path: "base.jpg"), Photos.width, Photos.height, gray: false)
-            XCTAssertNotNil(c, m.id); XCTAssertNotNil(Photos.pixels(f.appending(path: "height.jpg"), Photos.width, Photos.height, gray: true), m.id)
+            XCTAssertTrue(c != nil, m.id); XCTAssertTrue(Photos.pixels(f.appending(path: "height.jpg"), Photos.width, Photos.height, gray: true) != nil, m.id)
             // 照片的平均颜色和标着的底色对得上
             guard let c else { continue }
             let some = stride(from: 0, to: c.count, by: 4 * 997), n = Float(some.underestimatedCount)
@@ -430,8 +430,8 @@ final class WordTests: XCTestCase {
             XCTAssertEqual(Multiverse.materials.count, before + 1)
             let one = Multiverse.material(id)
             XCTAssertEqual(one.name, "旧布"); XCTAssertEqual(one.craft, .gold); XCTAssertTrue(one.dark); XCTAssertTrue(one.own)
-            XCTAssertNotNil(Photos.pixels(one.folder.appending(path: "base.jpg"), Photos.width, Photos.height, gray: false))
-            XCTAssertNotNil(Photos.pixels(one.folder.appending(path: "height.jpg"), Photos.width, Photos.height, gray: true))
+            XCTAssertTrue(Photos.pixels(one.folder.appending(path: "base.jpg"), Photos.width, Photos.height, gray: false) != nil)
+            XCTAssertTrue(Photos.pixels(one.folder.appending(path: "height.jpg"), Photos.width, Photos.height, gray: true) != nil)
             let d = try Parcel.pack(one.folder), back = try Parcel.open(d)
             XCTAssertEqual(back.base.width, Photos.width); XCTAssertNil(back.card["files"]); XCTAssertNil(back.card["id"])
             let two = try Library.add(back.card, base: back.base, height: back.height)
