@@ -81,8 +81,9 @@ final class Atlas {
             var glyph = g.key.glyph, p = CGPoint(x: -g.mid.x, y: -g.mid.y)
             CTFontDrawGlyphs(g.font, &glyph, &p, 1, ctx)
         }
-        if Multiverse.brush(g.key.font) > 0, !g.key.inked { brush_hair(data, Int32(n), UInt32(g.key.glyph), out) }
-        else { for i in 0..<n * n { out[i * 2] = data[i]; out[i * 2 + 1] = 255 } }
+        // 正文那么小的字只分浓淡，不露白，不用算；一开卷就有上千个
+        if Multiverse.brush(g.key.font) > 0, !g.key.inked, g.key.size >= 30 { brush_hair(data, Int32(n), UInt32(g.key.glyph), out) }
+        else { for i in 0..<n * n { out[i * 2] = data[i]; out[i * 2 + 1] = 128 } }
     }
 
     /// 新字送进显存，再算好各级缩小的样子。在画这一帧之前做
