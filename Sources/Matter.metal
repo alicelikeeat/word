@@ -110,7 +110,8 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     }
     if (i.ink == 5) a *= .55;
     if (i.ink == 4) a *= .5;
-    float y = i.lp.y - u[ROW + int(i.row + .5) * EACH + 1].w;          // 翻出这一卷上下边的不画
+    float4 page = u[ROW + int(i.row + .5) * EACH + 1]; float y = i.lp.y - page.w;          // 翻出这一卷上下边的不画
+    if (page.z == 1) a *= 1 - (1 - u[1].z) * smoothstep(744., 784., y);      // 白页的字到了印章那里就淡进纸里，不压着印章
     a = saturate(a) * i.alpha * step(0., y) * step(y, u[3].y); shine *= step(0., y) * step(y, u[3].y); float n = night(u, q);
     return float4(col * n * a + shine * i.alpha, a);
 }

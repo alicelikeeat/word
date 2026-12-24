@@ -19,7 +19,6 @@ jobs:
   test:
     if: "!contains(github.event.head_commit.message, '[发布自')"
     # arm 的机器常常排不上队，都用 intel 的；分四份同时跑
-    needs: ipa      # 先编过再测
     runs-on: macos-15-intel
     timeout-minutes: 45
     strategy:
@@ -64,7 +63,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult ${{ matrix.only }} \
             -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO 2>&1 | tee test.log \
-            | grep -E "error|材料读入|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -400
+            | grep -E "error|材料读入|没打进去|没看见|没有键盘|最慢一张|做一份材质|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -400
       - name: Export screenshots
         if: always()
         run: |
@@ -85,6 +84,7 @@ jobs:
         if: always()
         run: |
           cd shots
+          ls | head -80
           for f in *.png; do
             [ -f "$f" ] || continue
             sips -s format jpeg -s formatOptions 60 --resampleWidth 560 "$f" --out t.jpg >/dev/null

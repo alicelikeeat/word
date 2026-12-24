@@ -13,6 +13,8 @@ final class WordUITests: XCTestCase {
         sleep(2)
     }
 
+    override func tearDown() { if app.staticTexts["probe"].exists { print("最慢一张毫秒", probe.last ?? "") } }
+
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot())
         a.name = name; a.lifetime = .keepAlways
@@ -29,8 +31,13 @@ final class WordUITests: XCTestCase {
         _ = app.keyboards.firstMatch.waitForExistence(timeout: 20)
         for _ in 0..<10 where !app.keyboards.firstMatch.isHittable { sleep(1) }
         sleep(1)
-        app.typeText(s)
-        _ = book(String(s.prefix { !$0.isNewline }.prefix(8))).waitForExistence(timeout: 20)
+        let e = book(String(s.prefix { !$0.isNewline }.prefix(8)))
+        if !app.keyboards.firstMatch.exists { shot("98-没有键盘-" + s.prefix(4)); print("没有键盘", probe) }
+        for n in 1...3 {
+            app.typeText(s)
+            if e.waitForExistence(timeout: 15) || app.textFields.firstMatch.exists { break }
+            print("没打进去，第 \(n) 次", probe)          // 模拟器忙的时候会丢键
+        }
         sleep(rest)
     }
     /// 换到第几卷
@@ -46,7 +53,8 @@ final class WordUITests: XCTestCase {
     /// 刚写的字没有一个被键盘挡住
     private func seenAboveKeyboard(_ s: String) {
         let e = book(s), k = app.keyboards.firstMatch
-        XCTAssertTrue(e.exists); XCTAssertTrue(k.exists)
+        if !e.exists || !k.exists { shot("99-没看见-" + s.prefix(4)); print("没看见", s, e.exists, k.exists, probe) }
+        XCTAssertTrue(e.exists, "字没到纸上"); XCTAssertTrue(k.exists, "键盘没起来")
         XCTAssertLessThanOrEqual(e.frame.maxY, k.frame.minY + 2)
         XCTAssertGreaterThan(e.frame.midX, 0); XCTAssertLessThan(e.frame.midX, app.frame.width)
     }
@@ -256,7 +264,7 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(app.buttons["就这一块"].waitForExistence(timeout: 20)); sleep(2)
         app.buttons["就这一块"].tap()
         XCTAssertTrue(app.buttons["存进材质库"].waitForExistence(timeout: 60)); sleep(1)
-        app.buttons["写法-gold"].tap()
+        app.buttons["写法-press"].tap()
         app.textFields["名字"].tap(); write("Linen")
         shot("42-挑写法")
         app.buttons["存进材质库"].tap()

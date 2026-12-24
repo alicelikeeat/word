@@ -131,6 +131,9 @@ enum Maker {
     }
     static func contrast(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float { let x = light(a), y = light(b); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
 
+    /// 深底才配得上金和贝壳，浅底用墨
+    static func crafts(_ c: SIMD3<Float>) -> [Material.Craft] { light(c / 255) < 0.179 ? [.gold, .shell] : [.ink, .press] }
+
     /// 从想要的颜色出发，往黑或往白走，直到读得清
     static func clear(_ want: SIMD3<Float>, on base: SIMD3<Float>, _ least: Float, depth: Float) -> SIMD3<Float> {
         let goal = SIMD3<Float>(repeating: light(base) < 0.179 ? 1 : 0)

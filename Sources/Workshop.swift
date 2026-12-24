@@ -31,7 +31,7 @@ final class Workshop {
             return m
         } then: { m in
             self.made = m
-            self.craft = Maker.light(m.color / 255) < 0.179 ? .gold : .ink
+            self.craft = Maker.crafts(m.color)[0]
             self.step = .name
         }
     }
@@ -173,15 +173,15 @@ struct WorkshopView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Image(decorative: m.base, scale: 1).resizable().scaledToFill().frame(height: 330).frame(maxWidth: .infinity).clipped()
-                    .overlay(alignment: .trailing) {
-                        HStack(alignment: .top, spacing: 16) {
-                            column("自己写的字", 26, color("mine")); column("月色入户，欣然起行。", 22, color("text")); column("夜游", 58, color("text"))
+                    .overlay(alignment: .topTrailing) {
+                        HStack(alignment: .top, spacing: 18) {
+                            column("自己写的字", 26, color("mine")); column("欣然起行", 22, color("text")); column("月色入户", 22, color("text")); column("夜游", 58, color("text"))
                         }
-                        .padding(26).frame(maxHeight: .infinity, alignment: .top)
+                        .fixedSize().padding(28)
                     }
                     .overlay(Rectangle().strokeBorder(Kit.ink.opacity(0.18), lineWidth: 0.5))
                 HStack(spacing: 0) {
-                    ForEach([Material.Craft.ink, .press, .gold, .shell], id: \.rawValue) { c in
+                    ForEach(Maker.crafts(m.color), id: \.rawValue) { c in
                         let on = shop.craft == c
                         Button { shop.craft = c } label: {
                             Text(["水墨", "泥金", "", "螺钿", "新墨"][c.rawValue]).font(Kit.font(19)).foregroundStyle(on ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 44)

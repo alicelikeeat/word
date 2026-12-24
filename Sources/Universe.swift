@@ -76,12 +76,16 @@ struct Material: Identifiable {
         guard let base = rgb("base") else { return nil }
         let light = Maker.light(base) >= 0.179
         self.id = id; self.name = name; self.base = base; self.folder = folder
-        switch value("write_style") as? String { case "gold": craft = .gold; case "shell": craft = .shell; case "press": craft = .press; default: craft = value("wear") == nil ? .ink : .silk }
-        text = rgb("text") ?? (light ? SIMD3(0.14, 0.13, 0.12) : SIMD3(0.80, 0.78, 0.72))
-        mine = rgb("mine") ?? text
-        note = rgb("note") ?? (light ? SIMD3(0.60, 0.16, 0.12) : SIMD3(0.80, 0.42, 0.34))
-        painting = rgb("painting") ?? (light ? .zero : text * 0.8)
+        let want: Craft = switch value("write_style") as? String { case "gold": .gold; case "shell": .shell; case "press": .press; default: value("wear") == nil ? .ink : .silk }
+        craft = light && (want == .gold || want == .shell) ? .ink : want              // 金和贝壳在浅底上看不清
         depth = (value("depth") as? NSNumber)?.floatValue ?? 0.95
+        let d = depth, own = id.hasPrefix("own-")
+        // 别人做的材质字色可能太淡，读进来时补到看得清
+        func ink(_ k: String, _ other: SIMD3<Float>, _ least: Float) -> SIMD3<Float> { let c = rgb(k) ?? other; return own ? Maker.clear(c, on: base, least, depth: d) : c }
+        text = ink("text", light ? SIMD3(0.14, 0.13, 0.12) : SIMD3(0.80, 0.78, 0.72), 4.5)
+        mine = ink("mine", light ? SIMD3(0.14, 0.13, 0.12) : SIMD3(0.80, 0.78, 0.72), 4.5)
+        note = ink("note", light ? SIMD3(0.60, 0.16, 0.12) : SIMD3(0.80, 0.42, 0.34), 3.2)
+        painting = rgb("painting") ?? (light ? .zero : text * 0.8)
         strength = (value("painting_strength") as? NSNumber)?.floatValue ?? 1
         let s = j["source"] as? [String: Any]
         work = s?["work"] as? String ?? ""; holder = s?["name"] as? String ?? ""

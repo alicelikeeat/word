@@ -52,7 +52,7 @@ struct ImportMaterial: AppIntent {
         else {
             let i = try Maker.read(d)
             guard let m = await Task.detached(operation: { Maker.make(i) }).value else { throw Parcel.Trouble.picture }
-            id = try Library.add(Maker.card(id: "", name: String(name.prefix(8)), craft: Maker.light(m.color / 255) < 0.179 ? .gold : .ink, color: m.color, source: "快捷指令"), base: m.base, height: m.height)
+            id = try Library.add(Maker.card(id: "", name: String(name.prefix(8)), craft: Maker.crafts(m.color)[0], color: m.color, source: "快捷指令"), base: m.base, height: m.height)
         }
         return .result(value: MaterialEntity(Multiverse.material(id)))
     }
