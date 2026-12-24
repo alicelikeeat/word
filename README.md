@@ -96,7 +96,7 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 | --- | --- | --- | --- |
 | 秋鸿楷、春风行楷（寒蝉书体·春秋） | [Warren2060/ChillCalligraphy](https://github.com/Warren2060/ChillCalligraphy) | OFL 1.1 | 无 |
 | 灵飞清楷 | [gradetwo/lingfei](https://github.com/gradetwo/lingfei) | Arphic Public License | 无 |
-| 玄宗体 | [kaonashi-tyc/Zi-XuanZongTi](https://github.com/kaonashi-tyc/Zi-XuanZongTi) | OFL 1.1 | 只留毛笔写的 6620 个简体字，去掉 143 个糊住的 |
+| 玄宗体 | [kaonashi-tyc/Zi-XuanZongTi](https://github.com/kaonashi-tyc/Zi-XuanZongTi) | OFL 1.1 | 只留毛笔写的 6763 个简体字，原文件里用宋体顶替的繁体字去掉了 |
 | 夏行楷、悠然小楷（演示字体） | [maoken-fonts/slidefont](https://github.com/maoken-fonts/slidefont) | OFL 1.1 | 无 |
 | 东坡行书 | [gradetwo/sushi](https://github.com/gradetwo/sushi) | Arphic Public License，西文 Bitstream Vera | 无 |
 | 马善政毛笔、志莽行书、流江毛草、龙藏体、站酷小薇体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 无 |
