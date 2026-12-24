@@ -60,7 +60,7 @@ enum Dip {
     /// 干到几分：0 是饱墨。字越小收得越紧，读书的字几乎不露白；题目的大字放开写
     static func dry(_ load: Int, most: Double, size: Double, title: Bool, id: UInt32) -> Float {
         let t = min(1, Double(load) / 14), wave = 1 + 0.10 * sin(Double(id % 97) * 2.4)
-        if title, size > 45 { return Float(min(0.5, most * (size < 100 ? 0.85 : 1.3)) * (0.6 + 0.4 * min(1, Double(load) / 3)) * wave) }
+        if title, size > 45 { return Float(min(0.5, most * min(1.25, max(0.8, 0.8 + (size - 90) / 200 * 0.45))) * (0.6 + 0.4 * min(1, Double(load) / 3)) * wave) }
         let cap = size < 27 ? 0.05 : size < 48 ? 0.05 + (size - 27) / 21 * 0.21 : 0.30
         return Float(min(most, cap) * pow(t, 1.35) * wave + 0.004)
     }

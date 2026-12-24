@@ -195,15 +195,17 @@ final class WordTests: XCTestCase {
         let n = 114
         var cov = [UInt8](repeating: 0, count: n * n), out = [UInt8](repeating: 0, count: n * n * 2)
         for y in 50..<64 { for x in 12..<102 { cov[y * n + x] = 255 } }                      // 一横
-        brush_hair(cov, Int32(n), 7, &out)
+        var along: Float = 0, across: Float = 0, head: Float = 0, tail: Float = 0
+        func h(_ x: Int, _ y: Int) -> Float { Float(out[(y * n + x) * 2 + 1]) }
+        for seed in UInt32(0)..<20 {
+            brush_hair(cov, Int32(n), seed, &out)
+            for y in 52..<61 { for x in 20..<90 { along += abs(h(x + 1, y) - h(x, y)); across += abs(h(x, y + 1) - h(x, y)) }; for x in 14..<34 { head += h(x, y); tail += h(x + 66, y) } }
+        }
+        // 顺着笔画变化小，横着变化大；起笔比收笔湿得多
+        XCTAssertGreaterThan(across, along * 1.5); XCTAssertGreaterThan(head, tail * 1.5)
         XCTAssertEqual((0..<n * n).map { out[$0 * 2] }, cov)
         let hair = (0..<n * n).filter { cov[$0] == 255 }.map { Float(out[$0 * 2 + 1]) / 255 }
         for d in [Float(0.2), 0.5, 0.8] { XCTAssertEqual(Float(hair.filter { $0 < d }.count) / Float(hair.count), d, accuracy: 0.05) }
-        // 顺着笔画变化小，横着变化大；起笔比收笔湿
-        func h(_ x: Int, _ y: Int) -> Float { Float(out[(y * n + x) * 2 + 1]) }
-        var along: Float = 0, across: Float = 0, head: Float = 0, tail: Float = 0
-        for y in 52..<61 { for x in 20..<90 { along += abs(h(x + 1, y) - h(x, y)); across += abs(h(x, y + 1) - h(x, y)) }; for x in 14..<34 { head += h(x, y); tail += h(x + 66, y) } }
-        XCTAssertGreaterThan(across, along * 1.5); XCTAssertGreaterThan(head, tail)
     }
 
     /// 草书里点进一句：只换字形，位置、点号、别的句子都不动

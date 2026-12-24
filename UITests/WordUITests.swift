@@ -82,7 +82,7 @@ final class WordUITests: XCTestCase {
         tap(f.midX, f.minY + 30)
         if app.keyboards.firstMatch.waitForExistence(timeout: 20) { sleep(2); app.typeText("雪停了。天地都很安静"); sleep(4) }
         shot("53-草书-写")
-        swipe(at(0.5, 0.3), at(0.5, 0.24)); sleep(3)
+        swipe(at(0.6, 0.3), at(0.4, 0.3)); sleep(3)
         shot("54-草书-读")
         app.buttons["宇宙"].tap(); sleep(2)
         shot("55-挑字体")

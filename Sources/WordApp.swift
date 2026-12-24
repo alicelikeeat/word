@@ -338,13 +338,13 @@ struct FaceShelf: View {
                 .onAppear { r.scrollTo(now.id, anchor: .center) }
                 .onChange(of: desk.universe.face) { kind = Multiverse.face(desk.universe.face).kind; r.scrollTo(desk.universe.face, anchor: .center) }
             }
-            Text(note(now)).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
+            Text(note(now)).font(Kit.font(12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
         }
     }
 
     /// 正文会不会也跟着变，先说清楚
     private func note(_ f: Face) -> String {
-        if f.cursive { return "题目和你写的用它，正文用\(Multiverse.body(f).name)；点进哪一句，那句变成好认的字" }
+        if f.cursive { return "正文用\(Multiverse.body(f).name)；点进哪一句，那句就变得好认" }
         return f.plain ? "\(f.name)：题目、正文、你写的都用它" : "\(f.name)：题目和你写的用它，正文用\(Multiverse.body(f).name)"
     }
 

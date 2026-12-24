@@ -108,7 +108,7 @@ void brush_hair(const uint8_t *cov, int n, uint32_t seed, uint8_t *out) {
     float s = fmaxf(1.2f, wide * .34f);
     blur(xx, tmp, w, h, s); blur(yy, tmp, w, h, s); blur(xy, tmp, w, h, s);
     uint32_t r = seed * 2654435761u + 77777u; if (!r) r = 1;
-    for (int i = 0; i < N; i++) { no[i] = (next(&r) >> 8) / 16777216.f; lo[i] = (next(&r) >> 8) / 16777216.f; }
+    for (int i = 0; i < N; i++) { no[i] = (next(&r) >> 8) / 16777216.f - .5f; lo[i] = (next(&r) >> 8) / 16777216.f - .5f; }
     float fine = fminf(wide * .032f, 1.25f);
     soft(no, tmp, w, h, .25f); if (fine > .8f) { soft(no, tmp, w, h, .25f); soft(no, tmp, w, h, .25f); }
     blur(lo, tmp, w, h, wide * .55f);
@@ -126,7 +126,7 @@ void brush_hair(const uint8_t *cov, int n, uint32_t seed, uint8_t *out) {
     for (int q = 0; q < m; q++) {
         int i = idx[q]; float acc = no[i], cnt = 1, run[2] = {0, 0};
         for (int side = 0; side < 2; side++) {
-            float g = side ? -1.f : 1.f, x = i % w, y = i / w, vx = dx[i] * g, vy = dy[i] * g;
+            float g = side ? -1.f : 1.f, x = i % w, y = i / w, vx = dx[i] * g, vy = dy[i] * g, ax = vx, ay = vy;
             for (int k = 0; k < L; k++) {
                 x += vx * st; y += vy * st;
                 if (x < 0 || y < 0 || x >= w - 1.5f || y >= h - 1.5f) break;
@@ -135,12 +135,13 @@ void brush_hair(const uint8_t *cov, int n, uint32_t seed, uint8_t *out) {
                 int o = (int)y * w + (int)x; float fx = x - (int)x, fy = y - (int)y;
                 acc += lerp(lerp(no[o], no[o + 1], fx), lerp(no[o + w], no[o + w + 1], fx), fy); cnt++; run[side]++;
                 float d = dx[j] * vx + dy[j] * vy < 0 ? -1.f : 1.f; vx = dx[j] * d; vy = dy[j] * d;
+                if (vx * ax + vy * ay < .3f) break;                     // 拐了大弯：到了笔画的头，或者另起一笔
             }
         }
         v[q] = acc / sqrtf(cnt); t[q] = run[1] / (run[0] + run[1] + 1);
     }
     rank(v, m);
-    for (int q = 0; q < m; q++) v[q] = .50f * v[q] + .34f * (1 - t[q]) + .13f * lo[idx[q]] + .10f * fminf(1, dt[idx[q]] / (wide * .5f));
+    for (int q = 0; q < m; q++) v[q] = .48f * v[q] + .40f * (1 - t[q]) + .09f * lo[idx[q]] + .10f * fminf(1, dt[idx[q]] / (wide * .5f));
     // 抹平一点点再排名次；再往边外铺几圈，缩小时不串进白的
     memset(xx, 0, sizeof(float) * (size_t)N * 2);
     for (int q = 0; q < m; q++) { xx[idx[q]] = v[q]; yy[idx[q]] = 1; }
