@@ -115,13 +115,14 @@ final class WordUITests: XCTestCase {
         let off = probe[6]
         go(1); XCTAssertEqual(probe[3], "indigo-gold")
         shot("04-往上滑到下一卷")
-        go(0); XCTAssertEqual(probe[6], off)
+        func same() { XCTAssertLessThanOrEqual(abs((Int(probe[6]) ?? -9) - (Int(off) ?? 9)), 1, "\(probe[6]) \(off)") }      // 停在半个点上时，四舍五入会左右差一
+        go(0); same()
         // 看全部
         app.buttons["看全部"].tap(); sleep(2)
         XCTAssertEqual(probe[7], "far")
         shot("05-看全部")
         app.buttons["回到刚才"].tap(); sleep(2)
-        XCTAssertEqual(probe[7], "near"); XCTAssertEqual(probe[6], off)
+        XCTAssertEqual(probe[7], "near"); same()
     }
 
     func test2UpgradeBookAndMine() {
@@ -319,9 +320,11 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(app.buttons["撤回"].waitForExistence(timeout: 20)); sleep(2)
         shot("82-排好了")
         app.buttons["撤回"].tap(); sleep(3)
-        XCTAssertFalse(book("是日更定矣，余拏一小舟，拥毳衣").exists)
+        // 自带的那篇里也有这一句，所以数一数有几处
+        func whole() -> Int { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "是日更定矣，余拏一小舟")).count }
+        XCTAssertEqual(whole(), 1); shot("82-撤回了")
         app.buttons["一键排版"].tap(); XCTAssertTrue(app.buttons["就这样"].waitForExistence(timeout: 20)); app.buttons["就这样"].tap(); sleep(2)
-        XCTAssertTrue(book("是日更定矣，余拏一小舟，拥毳衣").exists)
+        XCTAssertEqual(whole(), 2)
         // 目录跳章
         app.buttons["目录"].tap(); sleep(2)
         shot("83-目录")
