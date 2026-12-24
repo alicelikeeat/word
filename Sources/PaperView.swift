@@ -546,7 +546,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         enc.endEncoding()
         cb.addCompletedHandler { [weak self] b in
             let t = b.gpuEndTime - b.gpuStartTime
-            DispatchQueue.main.async { if let self, t > 0 { self.gpuTime += (t - self.gpuTime) * 0.3; self.gpuMost = max(self.gpuMost, t * 1000) } }
+            DispatchQueue.main.async { if let self, t > 0 { self.gpuTime += (min(t, 0.2) - self.gpuTime) * 0.3; self.gpuMost = max(self.gpuMost, t * 1000) } }
         }
         cb.present(drawable)
         cb.commit()
