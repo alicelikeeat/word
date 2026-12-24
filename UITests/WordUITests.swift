@@ -24,6 +24,25 @@ final class WordUITests: XCTestCase {
     private func book(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
     private func tap(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap() }
     private func swipe(_ a: XCUICoordinate, _ b: XCUICoordinate) { a.press(forDuration: 0.02, thenDragTo: b) }
+    /// 等键盘真的起来了再打字，等字真的到了纸上再往下走
+    private func write(_ s: String, rest: UInt32 = 2) {
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 20)
+        for _ in 0..<10 where !app.keyboards.firstMatch.isHittable { sleep(1) }
+        sleep(1)
+        app.typeText(s)
+        _ = book(String(s.prefix { !$0.isNewline }.prefix(8))).waitForExistence(timeout: 20)
+        sleep(rest)
+    }
+    /// 换到第几卷
+    private func go(_ n: Int) {
+        for _ in 0..<8 {
+            let now = Int(probe[5]) ?? 0
+            if now == n { return }
+            if now < n { swipe(at(0.5, 0.7), at(0.5, 0.35)) } else { swipe(at(0.5, 0.35), at(0.5, 0.7)) }
+            sleep(2)
+        }
+        XCTAssertEqual(probe[5], "\(n)")
+    }
     /// 刚写的字没有一个被键盘挡住
     private func seenAboveKeyboard(_ s: String) {
         let e = book(s), k = app.keyboards.firstMatch
@@ -41,8 +60,7 @@ final class WordUITests: XCTestCase {
         tap(right - 18, p.frame.minY + 40)
         sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("I could not sleep either.")
-        sleep(2)
+        write("I could not sleep either.")
         shot("02-在书里写")
         seenAboveKeyboard("I could not")
         XCTAssertEqual(book("元丰六年").frame.maxX, right, accuracy: 2)
@@ -58,11 +76,9 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(probe[0], a)
         // 上下滑换一卷，再换回来，还停在原来的地方
         let off = probe[6]
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
-        XCTAssertEqual(probe[5], "1"); XCTAssertEqual(probe[3], "indigo-gold")
+        go(1); XCTAssertEqual(probe[3], "indigo-gold")
         shot("04-往上滑到下一卷")
-        swipe(at(0.5, 0.35), at(0.5, 0.7)); sleep(2)
-        XCTAssertEqual(probe[5], "0"); XCTAssertEqual(probe[6], off)
+        go(0); XCTAssertEqual(probe[6], off)
         // 看全部
         app.buttons["看全部"].tap(); sleep(2)
         XCTAssertEqual(probe[7], "far")
@@ -72,9 +88,7 @@ final class WordUITests: XCTestCase {
     }
 
     func test2UpgradeBookAndMine() {
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
-        XCTAssertEqual(probe[5], "2")
+        go(2)
         app.buttons["升级"].tap(); sleep(2)
         shot("06-圈住一段")
         app.buttons["白话"].tap(); sleep(3)
@@ -87,7 +101,7 @@ final class WordUITests: XCTestCase {
         let end = book("（测试）天冷").frame
         tap(end.minX + 12, end.maxY + 30)
         sleep(2)
-        app.typeText("非常冷，非常静。"); sleep(2)
+        write("非常冷，非常静。")
         app.buttons["升级"].tap(); sleep(2)
         app.buttons["理顺"].tap(); sleep(3)
         shot("08-改了几处")
@@ -102,20 +116,20 @@ final class WordUITests: XCTestCase {
         shot("09-展开到画")
         tap(24, 300); sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("今晚也有月亮，\n楼下的树影\n落在车顶上，\n没有人抬头"); sleep(2)
+        write("今晚也有月亮，\n楼下的树影\n落在车顶上，\n没有人抬头")
         shot("10-写在画里")
         seenAboveKeyboard("今晚也有月亮")
         sleep(5)
-        swipe(at(0.8, 0.5), at(0.78, 0.5)); sleep(2)
+        swipe(at(0.8, 0.45), at(0.7, 0.45)); sleep(2)
         shot("11-写完收了键盘")
         // 新的一卷
         app.buttons["看全部"].tap(); sleep(2)
         app.buttons["新的一卷"].tap(); sleep(2)
         XCTAssertEqual(probe[1], "w")
-        app.typeText("雨后"); sleep(2)
+        write("雨后")
         seenAboveKeyboard("雨后")
         shot("12-新的一卷")
-        swipe(at(0.8, 0.5), at(0.78, 0.5)); sleep(2)
+        swipe(at(0.8, 0.45), at(0.7, 0.45)); sleep(2)
         app.buttons["看全部"].tap(); sleep(2)
         shot("13-新的一卷在最下面")
         // 没写字就走开，它自己收走
@@ -158,7 +172,7 @@ final class WordUITests: XCTestCase {
             app.launch(); sleep(3)
             let p = book("元丰六年").frame
             tap(p.maxX - 18, p.minY + 40); sleep(2)
-            app.typeText("月色入户。")
+            write("月色入户。", rest: 0)
             shot("16-湿-" + n)
             sleep(9)
             shot("17-干-" + n)

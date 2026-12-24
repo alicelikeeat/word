@@ -68,8 +68,14 @@ enum Layout {
     static func title(_ chars: [Character], face: Face, small: Face) -> SegLayout {
         let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
         let name = Array(chars[..<dot]).map { $0.isWhitespace ? "　" : $0 }, count = CGFloat(max(1, name.reversed().drop { $0 == "　" }.count))
-        let size = max(38, min(71, (bottom - 64) / count / max(1, face.scale * 0.96)))
-        var out = column(name, font: face.font(size), style: Style(size: size, pitch: size * 1.08, track: 1, top: 0, bottom: bottom - 64))
+        var size = max(38, min(71, (bottom - 64) / count / max(1, face.scale * 0.96))), out = SegLayout()
+        while true {
+            out = column(name, font: face.font(size), style: Style(size: size, pitch: size * 1.08, track: 1, top: 0, bottom: bottom - 64))
+            // 有的字体字身比字号宽，排下来多出一行，就再小一点
+            guard size > 38, out.width > size * 1.08 * 1.5 else { break }
+            size = max(38, size * 0.95)
+        }
+        out.height = min(out.height, bottom - 64)                  // 题目后面的空格不算
         let shift = 65 - size * 0.54                               // 第一行的中线离卷首 65
         out.glyphs = out.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x - shift, y: $0.y, char: $0.char, mid: $0.mid) }
         out.carets = out.carets.map { CGPoint(x: $0.x - shift, y: $0.y) }
