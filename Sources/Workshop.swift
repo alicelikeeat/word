@@ -82,8 +82,12 @@ final class Workshop {
 struct WorkshopView: View {
     let close: (String?) -> Void
     @State private var shop = Workshop()
+    init(close: @escaping (String?) -> Void) { self.close = close }
     @State private var item: PhotosPickerItem?
-    @State private var camera = false, files = false, words = "", settings = false
+    @State private var camera = false
+    @State private var files = false
+    @State private var words = ""
+    @State private var settings = false
     @State private var crop = CGRect.zero
 
     var body: some View {
