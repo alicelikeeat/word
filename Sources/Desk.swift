@@ -536,7 +536,14 @@ final class Pen: UITextView {
     }
     nonisolated(unsafe) static var log = ""
     static func note(_ t: String) { log += t + String(format: "%.1f ", CACurrentMediaTime().truncatingRemainder(dividingBy: 1000)) }
-    static func stack() -> String { Thread.callStackSymbols.dropFirst(2).prefix(22).map { l in let w = l.split(separator: " "); return w.count > 3 ? w[3...].prefix(3).joined(separator: " ").prefix(60) + "" : "" }.joined(separator: "<") }
+    static func stack() -> String {
+        var out: [String] = []
+        for l in Thread.callStackSymbols.dropFirst(2).prefix(22) {
+            let w = l.split(separator: " ").map(String.init)
+            if w.count > 3 { out.append(String(w[3...].prefix(3).joined(separator: " ").prefix(60))) }
+        }
+        return out.joined(separator: "<")
+    }
     override func insertText(_ t: String) { Self.note("i"); super.insertText(t) }
     override func becomeFirstResponder() -> Bool { let r = super.becomeFirstResponder(); Self.note(r ? "B" : "x"); return r }
     override func resignFirstResponder() -> Bool { let r = super.resignFirstResponder(); Self.note(r ? "R" : "y"); if r { Self.log += "[" + Self.stack() + "] " }; return r }
