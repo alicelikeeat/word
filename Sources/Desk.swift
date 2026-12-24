@@ -7,7 +7,7 @@ final class Desk: NSObject, UITextViewDelegate {
     @ObservationIgnored let paper = Paper()
     @ObservationIgnored let view = PaperView()
     @ObservationIgnored private var pen = Pen()
-    var penLog: String { "\(Pen.log)|fr\(pen.isFirstResponder)|n\(pen.text.count)|seg\(penSeg ?? -1)|win\(pen.window != nil)|key\(pen.window?.isKeyWindow ?? false)|\(Int(pen.frame.minX)),\(Int(pen.frame.minY)),\(Int(pen.frame.width)),\(Int(pen.frame.height))" }
+    var penLog: String { "画\(view.frames) 现\(String(format: "%.1f", CACurrentMediaTime().truncatingRemainder(dividingBy: 1000))) 停\(view.isPaused) 键\(Int(view.keyboard)) \(Pen.log)|fr\(pen.isFirstResponder)|n\(pen.text.count)|seg\(penSeg ?? -1)|win\(pen.window != nil)|key\(pen.window?.isKeyWindow ?? false)|\(Int(pen.frame.minX)),\(Int(pen.frame.minY)),\(Int(pen.frame.width)),\(Int(pen.frame.height))" }
 
     // 界面要看的状态
     private(set) var writing = false
@@ -529,14 +529,17 @@ final class Pen: UITextView {
         textContainer.lineFragmentPadding = 0
         smartDashesType = .no
         inlinePredictionType = .no
+        if ProcessInfo.processInfo.arguments.contains("-quiet") { autocorrectionType = .no; spellCheckingType = .no }
         writingToolsBehavior = .none
         accessibilityIdentifier = "pen"
         frame = CGRect(x: 0, y: 0, width: 1, height: 1)
     }
     nonisolated(unsafe) static var log = ""
-    override func insertText(_ t: String) { Self.log += "i"; super.insertText(t) }
-    override func becomeFirstResponder() -> Bool { let r = super.becomeFirstResponder(); Self.log += r ? "B" : "x"; return r }
-    override func resignFirstResponder() -> Bool { let r = super.resignFirstResponder(); Self.log += r ? "R" : "y"; return r }
+    static func note(_ t: String) { log += t + String(format: "%.1f ", CACurrentMediaTime().truncatingRemainder(dividingBy: 1000)) }
+    static func stack() -> String { Thread.callStackSymbols.dropFirst(2).prefix(22).map { l in let w = l.split(separator: " "); return w.count > 3 ? w[3...].prefix(3).joined(separator: " ").prefix(60) + "" : "" }.joined(separator: "<") }
+    override func insertText(_ t: String) { Self.note("i"); super.insertText(t) }
+    override func becomeFirstResponder() -> Bool { let r = super.becomeFirstResponder(); Self.note(r ? "B" : "x"); return r }
+    override func resignFirstResponder() -> Bool { let r = super.resignFirstResponder(); Self.note(r ? "R" : "y"); if r { Self.log += "[" + Self.stack() + "] " }; return r }
     override func pressesBegan(_ p: Set<UIPress>, with e: UIPressesEvent?) { Self.log += "p"; super.pressesBegan(p, with: e) }
     /// 手指穿过去，落在纸上
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }

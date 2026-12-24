@@ -477,8 +477,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // 只是在等墨干，或者 AI 在想，一秒画三十张就够；手上在动才用足
         let slow = !busy && (t < wetEnd || working)
         var fps = slow ? 30 : hot || ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : 120
-        // 显卡画不过来就少画几张，让出地方给键盘和别的 App。只降到整除的档位，不会一顿一顿
-        fps = min(fps, gpuTime < 0.007 ? 120 : gpuTime < 0.014 ? 60 : gpuTime < 0.030 ? 30 : max(4, Int(0.5 / gpuTime)))
+        // 显卡画不过来就少画几张，让出地方给键盘和别的 App。只降到整除的档位，不会一顿一顿。
+        // 真机的显卡闲下来会自己放慢，所以等真的赶不上这一档才降，免得越降越低；模拟器没有真显卡，留一半给别人
+        #if targetEnvironment(simulator)
+        let need = gpuTime * 2
+        #else
+        let need = gpuTime
+        #endif
+        fps = min(fps, need < 1 / 120.0 ? 120 : need < 1 / 60.0 ? 60 : need < 1 / 30.0 ? 30 : max(4, Int(1 / need)))
         if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
         busy = busy || slow
 
@@ -540,7 +546,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         enc.endEncoding()
         cb.addCompletedHandler { [weak self] b in
             let t = b.gpuEndTime - b.gpuStartTime
-            DispatchQueue.main.async { if let self, t > 0 { self.gpuTime += (t - self.gpuTime) * 0.3; self.gpuMost = max(self.gpuMost, t * 1000) } }
+            DispatchQueue.main.async { if let self, t > 0 { self.gpuTime += (min(t, 0.2) - self.gpuTime) * 0.3; self.gpuMost = max(self.gpuMost, t * 1000) } }
         }
         cb.present(drawable)
         cb.commit()

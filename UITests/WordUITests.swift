@@ -296,6 +296,28 @@ final class WordUITests: XCTestCase {
             swipe(at(0.9, 0.4), at(0.1, 0.4)); swipe(at(0.9, 0.4), at(0.1, 0.4)); swipe(at(0.9, 0.4), at(0.1, 0.4)); sleep(2)
         }
     }
+    /// 先在磁青里写，再到白页里写：第二次写字会不会出事
+    private func page(_ a: [String]) {
+        for i in 0..<3 {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"] + a; app.launch(); sleep(2)
+            go(1)
+            swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(1); swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(2)
+            tap(24, 300); sleep(2)
+            write("今天只想安静地坐一会儿")
+            say("\(i) 磁青 \(pen)")
+            swipe(at(0.8, 0.3), at(0.7, 0.3)); sleep(2)
+            go(2)
+            swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(2)
+            let p = book("到亭上").frame
+            tap(p.midX, p.maxY - 8); sleep(2)
+            say("\(i) 白页点了 \(pen)")
+            write("痴人都在下雪天出门。")
+            say("\(i) 白页写了 \(probe) \(pen)")
+            sleep(3); say("\(i) 过三秒 键盘\(app.keyboards.firstMatch.exists) \(pen)")
+        }
+    }
+    func test9Page() { page([]) }
+    func test9PageQuiet() { page(["-quiet"]) }
     func test9Diag() { fast([]) }
     func test9DiagFixed() { fast(["-penBig", "-penAlpha"]) }
     func test9DiagFresh() { fast(["-penFresh"]) }
