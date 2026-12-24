@@ -171,7 +171,7 @@ final class Paper {
         if old, !p.streams.contains(where: { $0.title.hasPrefix("记承天寺夜游") }) { Texts.first(self) }
         for st in p.streams {
             addStream(title: st.title, x: old ? 0 : st.x, y: old ? 0 : st.y, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
-                      universe: st.universe ?? Universe())
+                      universe: old ? Texts.dress(st.title, st.universe) : st.universe ?? Universe())
         }
     }
 }

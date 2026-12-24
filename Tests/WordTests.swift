@@ -168,18 +168,19 @@ final class WordTests: XCTestCase {
         }
         let json = """
         {"version":1,"lastX":170,"lastY":300,"streams":[{"title":"","x":-900,"y":40,"universe":{"face":"kai","material":"stone"},
-        "segs":[{"ink":1,"text":"我以前写的字","cont":false}]}]}
+        "segs":[{"ink":1,"text":"我以前写的字","cont":false}]},{"title":"雪夜访戴 · 世说新语","x":0,"y":0,"segs":[{"ink":0,"text":"王子猷居山阴。","cont":false}]}]}
         """
         let saved = try JSONDecoder().decode(SavedPaper.self, from: Data(json.utf8)), p = Paper()
         p.load(saved)
-        XCTAssertEqual(p.streams.count, 2)
+        XCTAssertEqual(p.streams.count, 3)
+        XCTAssertEqual(p.streams[2].universe.shape, .bound); XCTAssertEqual(p.streams[1].universe.shape, .scroll)
         XCTAssertTrue(p.streams[0].title.hasPrefix("记承天寺夜游"))
         XCTAssertEqual(p.streams[1].segs[0].text, "我以前写的字")
         XCTAssertEqual(p.streams[1].x, 0)
         // 新版存了再读，一样多，展开到哪里也记得
         p.streams[1].x = 321
         let q = Paper(); q.load(try JSONDecoder().decode(SavedPaper.self, from: JSONEncoder().encode(p.snapshot(last: (0, 1)))))
-        XCTAssertEqual(q.streams.count, 2); XCTAssertEqual(q.streams[1].x, 321)
+        XCTAssertEqual(q.streams.count, 3); XCTAssertEqual(q.streams[1].x, 321)
     }
 
     /// 材质库里的每一份都读得出来，照片、颜色、出处齐全

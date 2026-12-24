@@ -7,6 +7,14 @@ enum Texts {
                     universe: Universe(face: face, material: material, form: form.rawValue))
     }
 
+    /// 旧版带来的那几篇，换上这一版给它们配的样子；别的卷子还是手卷
+    static func dress(_ title: String, _ u: Universe?) -> Universe {
+        for (t, form) in [("心经", Form.sutra), ("湖心亭看雪", .page), ("陋室铭", .page), ("雪夜访戴", .bound)] where title.hasPrefix(t) {
+            return Universe(face: t == "陋室铭" ? "kai" : form.dress.face, material: form.dress.material, form: form.rawValue)
+        }
+        return u ?? Universe()
+    }
+
     static func first(_ p: Paper) {
         add(p, "记承天寺夜游 · 苏轼", "mashan", "paper-old", [
             "元丰六年十月十二日夜，解衣欲睡，月色入户，欣然起行。念无与为乐者，遂至承天寺寻张怀民。怀民亦未寝，相与步于中庭。",
