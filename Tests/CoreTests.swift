@@ -137,4 +137,47 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(AI.clean("改写后：“雪很大。”", original: "雪非常大。"), "雪很大。")
         XCTAssertEqual(AI.clean("“走吧。”", original: "“走罢。”"), "“走吧。”")
     }
+
+    // MARK: 毛笔
+
+    /// 蘸一次墨越写越枯，到句读处再蘸；小字正文几乎不露白，大题目才放开
+    func testInkRunsDryAndIsDippedAgain() {
+        var load = 0, loads = [Int](), before: Character?
+        for c in String(repeating: "窗外的树影落在纸上，我想写一点东西。", count: 4) { load = Dip.next(load, after: before); loads.append(load); before = c }
+        XCTAssertEqual(loads[0], 0); XCTAssertGreaterThan(loads.filter { $0 == 0 }.count, 3); XCTAssertLessThanOrEqual(loads.max()!, 20)
+        load = 0; before = nil
+        for _ in 0..<200 { load = Dip.next(load, after: before); before = "山"; XCTAssertLessThanOrEqual(load, 20) }     // 没有句读也会再蘸
+        for id in UInt32(0)..<300 {
+            let d = (0...20).map { Dip.dry($0, most: 0.38, size: 28, title: false, id: id) }
+            XCTAssertEqual(d, d.sorted()); XCTAssertGreaterThan(d[0], 0)
+            XCTAssertLessThan(Dip.dry(20, most: 0.38, size: 26, title: false, id: id), 0.07)
+            XCTAssertLessThan(Dip.dry(20, most: 0.38, size: 39, title: false, id: id), 0.20)
+            let big = Dip.dry(1, most: 0.38, size: 270, title: true, id: id)
+            XCTAssertGreaterThan(big, 0.25); XCTAssertLessThan(big, 0.6)
+        }
+    }
+
+    func testTheSentenceUnderThePen() {
+        let c = Array("雪停了。天地「很静。」只有水")
+        func at(_ i: Int) -> String { String(c[Sentence.whole(c, at: i)]) }
+        XCTAssertEqual(at(0), "雪停了。"); XCTAssertEqual(at(3), "雪停了。"); XCTAssertEqual(at(4), "天地「很静。」")
+        XCTAssertEqual(at(9), "天地「很静。」"); XCTAssertEqual(at(11), "只有水"); XCTAssertEqual(at(c.count), "只有水")
+        let d = Array("写完了。」"); XCTAssertEqual(Sentence.whole(d, at: d.count), 0..<5)
+        XCTAssertEqual(Sentence.whole([], at: 0), 0..<0); XCTAssertEqual(Sentence.whole(Array("。"), at: 1), 0..<1)
+    }
+
+    /// 0.6 存下的：没动过的换上新配的字，自己挑过的一点不动
+    func testUntouchedScrollsGetTheNewBrushes() throws {
+        func open(_ title: String, _ u: String, _ v: Int = 2) throws -> Universe {
+            let p = Paper(); p.load(try JSONDecoder().decode(SavedPaper.self, from: Data(#"{"version":\#(v),"streams":[{"title":"\#(title)","x":5,"y":0,"universe":\#(u),"segs":[{"ink":1,"text":"字","cont":false}]}]}"#.utf8)))
+            XCTAssertEqual(p.streams[0].segs[0].text, "字"); XCTAssertEqual(p.streams[0].x, 5)
+            return p.streams[0].universe
+        }
+        XCTAssertEqual(try open("心经 · 玄奘 译", #"{"face":"mashan","material":"indigo-gold","form":"sutra"}"#), Form.sutra.dress)
+        XCTAssertEqual(try open("我的", #"{"face":"mashan","material":"paper-old"}"#), Form.scroll.dress)
+        XCTAssertEqual(try open("江雪 · 柳宗元", #"{"face":"mashan","material":"paper-old","form":"scroll"}"#).face, "liujian")
+        let mine = #"{"face":"kuaile","material":"silk","form":"page"}"#
+        XCTAssertEqual(try open("我的", mine), Universe(face: "kuaile", material: "silk", form: "page"))
+        XCTAssertEqual(try open("我的", #"{"face":"mashan","material":"paper-old","form":"scroll"}"#, 3).face, "mashan")       // 新版里自己选回来的，不再动
+    }
 }

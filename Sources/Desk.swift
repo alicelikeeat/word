@@ -52,7 +52,7 @@ final class Desk: NSObject, UITextViewDelegate {
         #if DEBUG
         // 截图用：把第一卷换到指定的宇宙
         if let i = args.firstIndex(of: "-world"), i + 2 < args.count, !paper.streams.isEmpty {
-            paper.streams[0].universe = Universe(face: args[i + 1], material: args[i + 2])
+            paper.streams[0].universe = Universe(face: args[i + 1], material: args[i + 2], form: i + 3 < args.count ? Form(rawValue: args[i + 3])?.rawValue : nil)
         }
         if args.contains("-dark") { view.overrideUserInterfaceStyle = .dark }
         #endif
@@ -238,6 +238,17 @@ final class Desk: NSObject, UITextViewDelegate {
         moveCaret()
     }
 
+    /// 草书难认：笔停在哪一句，那一句就先换成好认的字，走开再变回来。换了就回 true
+    @discardableResult private func clarify() -> Bool {
+        var want: (seg: Int, range: Range<Int>)?
+        if let seg = penSeg, let (s, g) = paper.find(seg), Multiverse.face(for: paper.streams[s].segs[g].ink, in: paper.streams[s]).cursive {
+            want = (seg, Sentence.whole(paper.streams[s].segs[g].chars, at: charIndex(pen.selectedRange.location)))
+        }
+        guard want?.seg != view.clear?.seg || want?.range != view.clear?.range else { return false }
+        view.clear = want
+        return true
+    }
+
     private func placePen() {
         guard let seg = penSeg, let b = view.board.box(seg) else { return }
         guard let s = view.board.scroll(b.stream) else { return }
@@ -247,7 +258,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private func stopWriting(keepKeyboard: Bool = false) {
         if keepKeyboard { pen.unmarkText() } else if pen.isFirstResponder { pen.resignFirstResponder() }
         guard penSeg != nil else { return }
-        penSeg = nil; writing = false
+        penSeg = nil; writing = false; view.clear = nil
         view.hideCaret()
         paper.tidy()
         refresh(); save()
@@ -255,12 +266,13 @@ final class Desk: NSObject, UITextViewDelegate {
 
     func textViewDidEndEditing(_ t: UITextView) {
         // 键盘被系统收走时也一样收尾；圈选时段落还在，不会被清掉
-        if penSeg != nil { penSeg = nil; writing = false; view.hideCaret(); paper.tidy(); refresh(); save() }
+        if penSeg != nil { penSeg = nil; writing = false; view.clear = nil; view.hideCaret(); paper.tidy(); refresh(); save() }
     }
 
     func textViewDidChange(_ t: UITextView) {
         guard let seg = penSeg else { return }
         paper.setText(seg, Array(t.text))
+        clarify()
         refresh()
         moveCaret()
         save()
@@ -276,7 +288,9 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     private func moveCaret() {
-        guard let seg = penSeg, let b = view.board.box(seg) else { return }
+        guard let seg = penSeg else { return }
+        if clarify() { refresh() }
+        guard let b = view.board.box(seg) else { return }
         let r = pen.selectedRange, l = b.layout, c = l.carets[min(charIndex(r.location + r.length), l.carets.count - 1)]
         view.showCaret(b.stream, CGPoint(x: b.x + c.x, y: b.y + c.y + (l.flat ? l.pitch / 2 : 0)), size: l.size, flat: l.flat, color: UIColor(red: 0.76, green: 0.29, blue: 0.22, alpha: 1))
         view.revealCaret()
@@ -360,14 +374,13 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 换一种样子：先配上最合适的字和纸，之后还能各自换
     func wear(form: Form) {
         guard form != universe.shape else { return }
-        let d = form.dress
-        universe = Universe(face: d.face, material: d.material, form: form.rawValue)
+        universe = form.dress
         dress()
         view.read(view.current, at: 0)
     }
 
     func wear(face: String? = nil, material: String? = nil) {
-        if let face { universe.face = face }
+        if let face { universe.face = face; universe.hand = nil }
         guard let material else { return dress() }
         // 自己的材质可能还没进显存，备好了再换，不闪一下别的纸
         let id = view.current

@@ -62,6 +62,7 @@
 | `Model.swift` | 有哪些卷：一段段字、每个字的编号、行间落笔与合拢、AI 改动的逐处比对 |
 | `Layout.swift` `Board.swift` | 四种版式：避头尾、点号靠右上、引号和洋文转身；每一卷多长、画从哪里开始、点到了哪个字 |
 | `Atlas.swift` `Photos.swift` | 字和照片送进显存 |
+| `Brush.c` | 从字形里算出笔毛的走向：哪里先枯，哪里后枯。每个字只算一次 |
 | `Matter.metal` | 铺卷子、落字：墨顺着纤维咬边，泥金有厚有薄，螺钿一片片拼 |
 | `PaperView.swift` | 镜头、手势、动画 |
 | `Maker.swift` `Workshop.swift` | 照片做成材质，和做材质的那张台子 |
@@ -83,12 +84,25 @@
 brew install xcodegen && xcodegen generate && open Word.xcodeproj
 ```
 
-不碰苹果界面的部分（存取、旧纸升级、换着篇写、AI 的改动、发给接口的信）不用 Mac，在 Linux 上 `swift test` 就能测；材质库用 `python3 Tests/library.py` 查。
+不碰苹果界面的部分（存取、旧纸升级、换着篇写、AI 的改动、发给接口的信）不用 Mac，在 Linux 上 `swift test` 就能测；材质库用 `python3 Tests/library.py` 查，笔毛用 `python3 Tests/brush.py` 查。
 
-推送后 GitHub Actions 先在 Linux 上测这些，再在 Mac 上编译未签名 IPA，用模拟器看一遍长相、走一遍手势和键盘。提交说明带 `[发布]` 时，按 `VERSION` 和 `RELEASE_NOTES.md` 建一个 Release。加一种字体：把 `.ttf` 放进 `Sources/Fonts`，在 `faces` 里加一行，把许可文本放进 `Sources/Licenses`。只收允许随 App 分发的字体。
+推送后 GitHub Actions 先在 Linux 上测这些，再在 Mac 上编译未签名 IPA，用模拟器看一遍长相、走一遍手势和键盘。提交说明带 `[发布]` 时，按 `VERSION` 和 `RELEASE_NOTES.md` 建一个 Release。加一种字体：把 `.ttf` 或 `.otf` 放进 `Sources/Fonts`，在 `faces` 里加一行，把许可文本放进 `Sources/Licenses`。只收允许随 App 分发的字体。
 
 ## 许可
 
-十一种随 App 附带的字体都用 SIL Open Font License 1.1，来自 [google/fonts](https://github.com/google/fonts) 和 [lxgw/LxgwWenKaiGB](https://github.com/lxgw/LxgwWenKaiGB)：楷书（霞鹜文楷 GB）、马善政毛笔、志莽行书、流江毛草、龙藏体、站酷小薇体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑，都是原样附带；宋体用思源宋体（Noto Serif SC），取中等字重，只留常用的一万多个字。许可全文在 `Sources/Licenses`。苹方和圆体用系统自带的。
+十八种随 App 附带的字体，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
+
+| 字体 | 来源 | 许可 | 改动 |
+| --- | --- | --- | --- |
+| 秋鸿楷、春风行楷（寒蝉书体·春秋） | [Warren2060/ChillCalligraphy](https://github.com/Warren2060/ChillCalligraphy) | OFL 1.1 | 无 |
+| 灵飞清楷 | [gradetwo/lingfei](https://github.com/gradetwo/lingfei) | Arphic Public License | 无 |
+| 玄宗体 | [kaonashi-tyc/Zi-XuanZongTi](https://github.com/kaonashi-tyc/Zi-XuanZongTi) | OFL 1.1 | 只留毛笔写的 6620 个简体字，去掉 143 个糊住的 |
+| 夏行楷、悠然小楷（演示字体） | [maoken-fonts/slidefont](https://github.com/maoken-fonts/slidefont) | OFL 1.1 | 无 |
+| 东坡行书 | [gradetwo/sushi](https://github.com/gradetwo/sushi) | Arphic Public License，西文 Bitstream Vera | 无 |
+| 马善政毛笔、志莽行书、流江毛草、龙藏体、站酷小薇体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 无 |
+| 霞鹜文楷 GB | [lxgw/LxgwWenKaiGB](https://github.com/lxgw/LxgwWenKaiGB) | OFL 1.1 | 无 |
+| 思源宋体（Noto Serif SC） | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 中等字重，只留常用的一万多个字 |
+
+毛笔的墨法是看着黄庭坚《廉颇蔺相如传》（约 1095 年，[大都会博物馆](https://www.metmuseum.org/art/collection/search/39918)，公有领域）定的。
 
 照片来自[克利夫兰艺术博物馆的开放馆藏](https://www.clevelandart.org/open-access)，CC0。自带的几篇古文都已进入公有领域。

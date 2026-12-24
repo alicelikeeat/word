@@ -9,7 +9,7 @@ struct Inst {
     float2 from, to, uv;                 // 字心的位置，从那一卷的右上角量起
     float page, cell, span, ink;         // 字格在贴图里多大、在纸上多大
     float t0, dur, a0, a1;
-    float row, born, seed, pad;          // 第几卷、什么时候落笔、第几个字
+    float row, born, seed, dry;          // 第几卷、什么时候落笔、这个字自己的编号、毛笔干到几分（-1 不是毛笔字）
 };
 // ink：0 书，1 你写的，2 题目，3 AI 新写的，4 退回的改动，5 还没上屏的拼音
 
@@ -40,7 +40,7 @@ static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 
 
 // ---- 字 ----
 
-struct V { float4 pos [[position]]; float2 uv; float2 lp; float page; float alpha; float wet; float seed; float scale; float row; int ink [[flat]]; int mat [[flat]]; };
+struct V { float4 pos [[position]]; float2 uv; float2 lp; float page; float alpha; float wet; float seed; float scale; float span; float cell; float dry; float row; int ink [[flat]]; int mat [[flat]]; };
 
 vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Inst *inst [[buffer(0)]], constant float4 *u [[buffer(1)]]) {
     Inst g = inst[iid];
@@ -52,7 +52,7 @@ vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device I
     float2 c = float2(vid & 1, vid >> 1), lp = mix(g.from, g.to, e) + (c - .5) * g.span * s, p = u[r].xy + (lp - float2(0, u[r + 1].w)) * k;
     V o;
     o.pos = float4(p / u[0].xy * float2(2, -2) + float2(-1, 1), 0, 1);
-    o.uv = g.uv + c * g.cell; o.lp = lp; o.page = g.page; o.alpha = a; o.seed = g.seed; o.row = g.row;
+    o.uv = g.uv + c * g.cell; o.lp = lp; o.page = g.page; o.alpha = a; o.seed = g.seed; o.span = g.span; o.cell = g.cell; o.dry = g.dry; o.row = g.row;
     o.scale = k * s * u[0].w / (g.cell * 2048. / g.span);               // 屏幕像素比字模像素
     o.wet = g.born < 0 ? 0 : 1 - smoothstep(.15, 1., (now - g.born) / DRY);
     o.ink = ink; o.mat = int(u[r + 1].x + .5);
@@ -68,8 +68,13 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     constant float4 *q = m + i.mat * ST;
     int kind = int(q[0].w + .5); uint pg = uint(i.page + .5);
     float lb = max(0., -log2(i.scale)), near = smoothstep(.45, .85, u[0].z * u[0].w / 3.);
-    float cov = gly.sample(s, i.uv, pg, level(lb)).x, a = gly.sample(s, i.uv, pg, level(max(.55, lb))).x;
-    float inner = gly.sample(s, i.uv, pg, level(max(2.4, lb + 1.))).x;
+    float2 uv = i.uv;
+    if (i.dry >= 0) {                                                   // 手写的字，同一个字每次都差一点点
+        float cell = i.cell * 2048.; float2 q = uv * 2048. / cell * 3.2 + i.seed * float2(1.7, 2.3);
+        uv += float2(vnoise(q), vnoise(q + 31.7)) * cell * .010 / 2048.;
+    }
+    float2 two = gly.sample(s, uv, pg, level(lb)).xy; float cov = two.x, a = gly.sample(s, uv, pg, level(max(.55, lb))).x;
+    float inner = gly.sample(s, uv, pg, level(max(2.4, lb + 1.))).x;
     float4 pap = photo(tex, i.mat, i.lp, i.row, u); float fb = pap.w * near; float3 rel = pap.rgb / max(q[0].rgb, float3(.02));
     bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
     float3 tone = ai ? q[3].rgb : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
@@ -101,10 +106,16 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         if (kind == 2) d *= .96 + .05 * clamp(fb, -2., 1.);             // 绢：墨留在丝线高处
         a = mix(cov, e, near) * d; col = tone * (.65 + .35 * rel);
     }
+    if (i.dry > 0) {                                                    // 毛笔：越写越枯。毛一根根干掉，露出纸；字小的只变淡，不断开
+        float grain = clamp(fb, -2., 2.) * .13 + vnoise(px / 1.7) * .05;
+        float keep = smoothstep(i.dry - .13, i.dry + .13, two.y + grain * (.35 + i.dry));
+        a *= mix(1., keep, saturate(i.dry * 9.) * near);
+        if (kind != 1 && kind != 3) a *= 1. - i.dry * (1.2 - two.y) * mix(1.5, .34, smoothstep(50., 110., i.span));
+    }
     float shine = 0;
     if (i.wet > .001 && near > 0) {                                     // 刚写下：水还鼓着，迎光的一边亮一线
         float2 o = float2(3.5, 4.5) / 2048.; float w = i.wet * near;
-        float up = gly.sample(s, i.uv - o, pg, level(1.6)).x, dn = gly.sample(s, i.uv + o, pg, level(1.6)).x;
+        float up = gly.sample(s, uv - o, pg, level(1.6)).x, dn = gly.sample(s, uv + o, pg, level(1.6)).x;
         if (kind != 1 && kind != 3) col *= 1 - .42 * w;
         shine = saturate(dn - up) * w * .20 * cov;
     }

@@ -35,7 +35,9 @@ final class WordTests: XCTestCase {
     func testMissingHandwritingFallsBackToKai() {
         let l = Layout.seg(["拏"], face: Multiverse.face("mashan"), style: .print)
         XCTAssertEqual(l.glyphs.first?.key.font, Face.kai)
-        XCTAssertEqual(Multiverse.face("kai").name, "楷书")
+        XCTAssertEqual(Multiverse.face("kai").name, "霞鹜文楷")
+        // 简体毛笔字体里没有的繁体字，先找毛笔字补
+        for f in ["xia", "liujian", "xuan", "chun"] { XCTAssertTrue(["DongpoXingshu-Regular", "LingfeiQingkai-Bold"].contains(Layout.seg(["書"], face: Multiverse.face(f), style: .print).glyphs[0].key.font), f) }
     }
 
     func testTitleIsBigAndTheAuthorSmall() {
@@ -89,7 +91,7 @@ final class WordTests: XCTestCase {
         let p = Paper()
         p.addStream(title: "书", x: 0, y: 0, segs: [p.makeSeg(.title, "书"), p.makeSeg(.print, "正文"), p.makeSeg(.mine, "我")], universe: Universe(face: "zhimang", material: "silk"))
         XCTAssertEqual(Multiverse.face(for: .title, in: p.streams[0]).id, "zhimang")
-        XCTAssertEqual(Multiverse.face(for: .print, in: p.streams[0]).id, "kai")
+        XCTAssertEqual(Multiverse.face(for: .print, in: p.streams[0]).id, "chun")
         XCTAssertEqual(Multiverse.face(for: .mine, in: p.streams[0]).id, "zhimang")
         XCTAssertEqual(Multiverse.face(for: .ai, in: p.streams[0]).id, "kai")
     }
@@ -186,6 +188,49 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(a.generation, 0)
     }
 
+    // MARK: 毛笔
+
+    /// 笔毛那一格：字形一点不变；露白多少和干到几分对得上
+    func testHairFollowsTheStroke() {
+        let n = 114
+        var cov = [UInt8](repeating: 0, count: n * n), out = [UInt8](repeating: 0, count: n * n * 2)
+        for y in 50..<64 { for x in 12..<102 { cov[y * n + x] = 255 } }                      // 一横
+        brush_hair(cov, Int32(n), 7, &out)
+        XCTAssertEqual((0..<n * n).map { out[$0 * 2] }, cov)
+        let hair = (0..<n * n).filter { cov[$0] == 255 }.map { Float(out[$0 * 2 + 1]) / 255 }
+        for d in [Float(0.2), 0.5, 0.8] { XCTAssertEqual(Float(hair.filter { $0 < d }.count) / Float(hair.count), d, accuracy: 0.05) }
+        // 顺着笔画变化小，横着变化大；起笔比收笔湿
+        func h(_ x: Int, _ y: Int) -> Float { Float(out[(y * n + x) * 2 + 1]) }
+        var along: Float = 0, across: Float = 0, head: Float = 0, tail: Float = 0
+        for y in 52..<61 { for x in 20..<90 { along += abs(h(x + 1, y) - h(x, y)); across += abs(h(x, y + 1) - h(x, y)) }; for x in 14..<34 { head += h(x, y); tail += h(x + 66, y) } }
+        XCTAssertGreaterThan(across, along * 1.5); XCTAssertGreaterThan(head, tail)
+    }
+
+    /// 草书里点进一句：只换字形，位置、点号、别的句子都不动
+    func testCursiveClearsUpInPlace() {
+        let c = Array("雪停了，天地都很安静。只有水还在流。"), f = Multiverse.face("liujian"), r = Sentence.whole(c, at: 2)
+        XCTAssertEqual(Multiverse.faces.filter(\.cursive).map(\.id), ["liujian"])
+        for l in [Layout.seg(c, face: f, style: .mine), Layout.lines(c, face: f, style: .pageMine)] {
+            let g = Layout.clear(l, c, r, Multiverse.body(f))
+            XCTAssertEqual(g.map { [$0.x, $0.y] }, l.glyphs.map { [$0.x, $0.y] }); XCTAssertEqual(g.map(\.char), l.glyphs.map(\.char))
+            for (a, b) in zip(g, l.glyphs) { XCTAssertEqual(a.key == b.key, !r.contains(a.char) || "，。".contains(c[a.char]), "\(c[a.char])") }
+        }
+    }
+
+    /// 新写一个字，别的字的墨不跟着变
+    func testInkOnThePaperStaysPut() throws {
+        let v = PaperView(), p = Paper()
+        let s = p.addStream(title: "", x: 0, y: 0, segs: [p.makeSeg(.mine, "窗外的树影落在纸上我想写一点东西")], universe: Universe(face: "zhimang", material: "paper-new"))
+        v.refresh(p, animated: false)
+        let a = v.inks; XCTAssertGreaterThan(Set(a.values).count, 10); XCTAssertTrue(a.values.allSatisfy { $0 > 0 })
+        let g = p.streams[s].segs[0]; var c = g.chars; c.insert("好", at: 5); p.setText(g.id, c)
+        v.refresh(p, animated: true)
+        for (k, d) in a { XCTAssertEqual(v.inks[k], d) }
+        XCTAssertEqual(v.inks.count, a.count + 1)
+        p.streams[s].universe.face = "song"; v.refresh(p, animated: false)
+        XCTAssertTrue(v.inks.values.allSatisfy { $0 == -1 })                                 // 印刷的字不是毛笔写的
+    }
+
     func testTrailingNewlineStartsTheNextColumn() {
         let l = Layout.seg(Array("字\n"), face: Multiverse.faces[0], style: .mine), p = Layout.Style.mine.pitch
         XCTAssertEqual(l.carets.last, CGPoint(x: -p * 1.5, y: 0))
@@ -240,7 +285,7 @@ final class WordTests: XCTestCase {
 
     private func paper(_ form: Form, _ segs: [(Ink, String)]) -> (Paper, Board) {
         let p = Paper(), d = form.dress
-        p.addStream(title: "书", x: 0, y: 0, segs: segs.map { p.makeSeg($0.0, $0.1) }, universe: Universe(face: d.face, material: d.material, form: form.rawValue))
+        p.addStream(title: "书", x: 0, y: 0, segs: segs.map { p.makeSeg($0.0, $0.1) }, universe: d)
         var b = Board(); b.build(p)
         return (p, b)
     }

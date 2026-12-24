@@ -120,6 +120,9 @@ enum Layout {
     static let pageWidth: CGFloat = 402, margin: CGFloat = 30
     static var measure: CGFloat { pageWidth - margin * 2 }
 
+    /// 有的字体字身留得很宽，字会散开；一个字最多占字号的这么多倍
+    private static let widest: CGFloat = 1.18
+
     static func lines(_ chars: [Character], face: Face, style s: Style) -> SegLayout {
         var out = SegLayout()
         out.flat = true; out.pitch = s.pitch; out.size = s.size; out.width = measure
@@ -129,7 +132,13 @@ enum Layout {
         map.append(chars.count)
         out.carets = Array(repeating: .zero, count: chars.count + 1)
         guard total > 0 else { out.height = s.pitch; return out }
-        let setter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: str, attributes: [.font: face.font(s.size)]))
+        let words = NSMutableAttributedString(string: str, attributes: [.font: face.font(s.size)])
+        var one = [CGGlyph](repeating: 0, count: 1), adv = CGSize.zero
+        CTFontGetGlyphsForCharacters(face.font(s.size), [0x6C38], &one, 1)                       // 永
+        CTFontGetAdvancesForGlyphs(face.font(s.size), .horizontal, one, &adv, 1)
+        let tuck = min(0, s.size * widest - adv.width)                                            // 太宽就收回来这么多
+        if tuck < -0.5 { for (i, c) in chars.enumerated() where kind(c) == .full { words.addAttribute(.kern, value: tuck, range: NSRange(location: starts[i], length: c.utf16.count)) } }
+        let setter = CTTypesetterCreateWithAttributedString(words)
         var at = 0, line = 0
         while at < total {
             let n = max(1, CTTypesetterSuggestLineBreak(setter, at, Double(measure))), last = min(at + n, total), top = CGFloat(line) * s.pitch
@@ -147,7 +156,7 @@ enum Layout {
                     let ch = map[min(ix[k], total)]
                     if ch < chars.count, chars[ch].isWhitespace { continue }
                     let mid = CGPoint(x: ad[k].width / 2, y: fs * 0.36)
-                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k]), font: font, x: ps[k].x + mid.x, y: top + s.pitch * 0.5, char: ch, mid: mid))
+                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k]), font: font, x: ps[k].x + mid.x + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
                 }
             }
             for c in map[at]..<max(map[at], map[last]) { out.carets[c] = CGPoint(x: CTLineGetOffsetForStringIndex(ct, starts[c], nil), y: top) }
@@ -226,6 +235,18 @@ enum Layout {
         return out
     }
 
+    /// 草书里的一句，当场换成好认的字：位置一点不动，只换字形
+    static func clear(_ l: SegLayout, _ chars: [Character], _ range: Range<Int>, _ face: Face) -> [PlacedGlyph] {
+        let r = range.clamped(to: 0..<chars.count)
+        guard !r.isEmpty else { return l.glyphs }
+        let pieces = shape(Array(chars[r]), face.font(l.size))
+        return l.glyphs.map { g in
+            guard r.contains(g.char), kind(chars[g.char]) == .full, let p = pieces[g.char - r.lowerBound].first, pieces[g.char - r.lowerBound].count == 1 else { return g }
+            let fs = CTFontGetSize(p.font)
+            return PlacedGlyph(key: GlyphKey(font: CTFontCopyPostScriptName(p.font) as String, size: fs, glyph: p.glyph), font: p.font, x: g.x, y: g.y, char: g.char, mid: CGPoint(x: p.adv / 2, y: fs * 0.36))
+        }
+    }
+
     private struct Piece { let glyph: CGGlyph, font: CTFont, x: CGFloat, adv: CGFloat }
 
     /// 让 CoreText 挑字体、补缺字、合并组合符号，位置我们自己排
@@ -269,7 +290,7 @@ enum Layout {
             case .mark: h = one * 0.92
             case .open, .close: h = min(wide(i), s.size) * 0.86
             case .side: h = wide(i)
-            case .full: h = max(one, wide(i) * 0.96)
+            case .full: h = max(one, min(wide(i), s.size * widest) * 0.96)
             }
             if k == .side, i == 0 || kinds[i - 1] != .side {       // 一个洋文词不从中间折断
                 var n = h, j = i + 1

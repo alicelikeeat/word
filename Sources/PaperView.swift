@@ -15,6 +15,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var slot: Atlas.Slot
         var ink: Float, row: Float
         var born: Float, seed: Float
+        /// 蘸墨以后第几个字，干到几分（-1 不是毛笔字）
+        var load = 0, dry: Float = -1
         func pos(_ now: Float) -> SIMD2<Float> {
             guard dur > 0 else { return to }
             let t = min(1, max(0, (now - t0) / dur)), e = 1 - (1 - t) * (1 - t) * (1 - t)
@@ -25,10 +27,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var from: SIMD2<Float>, to: SIMD2<Float>, uv: SIMD2<Float>
         var page: Float, cell: Float, span: Float, ink: Float
         var t0: Float, dur: Float, a0: Float, a1: Float
-        var row: Float, born: Float, seed: Float, pad: Float = 0
+        var row: Float, born: Float, seed: Float, dry: Float
     }
 
     private(set) var board = Board()
+    /// 每个字干到几分，给测试看
+    var inks: [UInt64: Float] { live.mapValues(\.dry) }
     private var live: [UInt64: Live] = [:]
     private var ghosts: [Live] = []
     private var instances: MTLBuffer?
@@ -76,6 +80,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private(set) var gpuMost = 0.0
 
     /// 圈起来的字：在哪一卷，哪几块
+    /// 正在写的那一句草书，换成好认的字
+    var clear: (seg: Int, range: Range<Int>)?
     var selection: (id: Int, rects: [CGRect]) = (0, []) { didSet { wake() } }
     /// AI 在想：一道光慢慢扫过圈起来的字
     var working = false { didSet { if working != oldValue { wake() } } }
@@ -176,22 +182,22 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         next.reserveCapacity(live.count + 64)
         var born = 0, latest = t
         for (row, st) in paper.streams.enumerated() {
-            var order: Float = 0
             for g in st.segs {
                 guard let box = board.box(g.id) else { continue }
                 var lastChar = -1, sub: UInt64 = 0
                 let red = st.universe.shape == .bound
-                for pg in box.layout.glyphs {
+                var load = 0, before: Character?
+                let glyphs = clear?.seg == g.id ? Layout.clear(box.layout, g.chars, clear!.range, Multiverse.body(Multiverse.face(for: g.ink, in: st))) : box.layout.glyphs
+                for pg in glyphs {
                     sub = pg.char == lastChar ? sub + 1 : 0
                     lastChar = pg.char
                     let id = g.ids[pg.char], key = UInt64(id) << 4 | min(sub, 15)
                     let slot = atlas.slot(pg)
-                    order += 1
                     let to = SIMD2(Float(box.x + pg.x), Float(box.y + pg.y))
                     let ink = tint[id] ?? Float(g.ink.rawValue)
-                    var n: Live
+                    var n: Live, known = false
                     if let old = live[key], old.row == Float(row) {
-                        n = old
+                        n = old; known = true
                         if simd_distance_squared(old.to, to) > 0.01 {
                             n.from = old.pos(t); n.to = to
                             n.t0 = t; n.dur = animated ? 0.42 : 0
@@ -202,8 +208,18 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                         if animated, g.ink == .mine || g.ink == .ai || ink == 3 { n.born = n.t0; wetEnd = max(wetEnd, n.t0 + Self.dry) }
                         born += 1
                     }
+                    // 蘸墨的节奏：写下时是第几个字就一直是第几个，前面添了字也不跟着变
+                    let most = Multiverse.brush(pg.key.font)
+                    if sub == 0 { load = known ? n.load : Dip.next(load, after: before); before = g.chars[pg.char] }
+                    n.load = load
+                    n.dry = most > 0 ? Dip.dry(load, most: most, size: pg.key.size, title: g.ink == .title, id: id) : -1
+                    if animated, known, n.slot.u != slot.u || n.slot.v != slot.v || n.slot.page != slot.page, n.a1 == 1 {
+                        // 换了写法：旧的化开，新的渗出来
+                        var o = n; o.from = n.pos(t); o.to = o.from; o.t0 = t; o.dur = 0.26; o.a0 = 1; o.a1 = 0; ghosts.append(o)
+                        n.from = n.pos(t); n.t0 = t; n.dur = 0.3; n.a0 = 0
+                    }
                     n.slot = slot; n.ink = red && ink == 1 ? 3 : ink              // 线装书里自己的字用朱笔
-                    n.seed = order.truncatingRemainder(dividingBy: 1024)
+                    n.seed = Float(id % 1021)
                     latest = max(latest, n.t0 + n.dur)
                     next[key] = n
                 }
@@ -211,6 +227,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         if atlas.generation != gen {
             // 字模表刚被清空过：前面排的位置作废，重排一遍
+            ghosts = []
             live = next
             if !regenerating { regenerating = true; refresh(paper, tint: tint, animated: false); regenerating = false }
             return
@@ -241,7 +258,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         a.reserveCapacity(live.count + ghosts.count)
         func put(_ l: Live) {
             a.append(Inst(from: l.from, to: l.to, uv: SIMD2(l.slot.u, l.slot.v), page: l.slot.page, cell: l.slot.cell, span: l.slot.span, ink: l.ink,
-                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed))
+                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry))
         }
         let rows = Float(board.scrolls.count)
         ghosts.forEach { if $0.row < rows { put($0) } }

@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift --version && swift test 2>&1 | grep -v "unhandled\|found .* file(s)\|^    /" | tail -60; exit ${PIPESTATUS[0]}
       - run: python3 Tests/library.py
+      - run: python3 Tests/brush.py
 
   test:
     if: "!contains(github.event.head_commit.message, '[发布自')"
@@ -66,7 +67,8 @@ jobs:
           test -f Payload/Word.app/Word && test -f Payload/Word.app/default.metallib && test -f Payload/Word.app/Library/catalog.json
           test -f Payload/Word.app/Metadata.appintents/extract.actionsdata      # 快捷指令认得出来
           python3 -c "import json; d=json.load(open('Payload/Word.app/Metadata.appintents/extract.actionsdata')); print('快捷指令', sorted(d['actions']))"
-          ls Payload/Word.app/*.ttf Payload/Word.app/*OFL.txt
+          ls Payload/Word.app/*.ttf Payload/Word.app/*.otf Payload/Word.app/*-OFL.txt Payload/Word.app/*-APL.txt
+          test $(ls Payload/Word.app/*.[ot]tf | wc -l) = $(ls Sources/Fonts | wc -l) && test $(ls Payload/Word.app/*-[OA]*L.txt | wc -l) = $(ls Sources/Licenses | wc -l)
           plutil -p Payload/Word.app/Info.plist | grep -E "Version|MinimumOS"
           zip -qry "Word-v$VER-unsigned.ipa" Payload && ls -lh *.ipa
       - uses: actions/upload-artifact@v4

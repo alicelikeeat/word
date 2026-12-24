@@ -272,23 +272,7 @@ struct UniversePanel: View {
             }
             Text(now.credit).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
-            ScrollViewReader { r in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(Multiverse.faces) { f in
-                            let on = desk.universe.face == f.id
-                            Button { desk.wear(face: f.id) } label: {
-                                Text(f.name).font(Font(f.font(19))).foregroundStyle(on ? Kit.red : Kit.ink)
-                                    .padding(.horizontal, 12).frame(height: 42)
-                                    .overlay(alignment: .bottom) { Rectangle().fill(Kit.red.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 12) }
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(Press()).id(f.id).accessibilityIdentifier("字体-\(f.id)")
-                        }
-                    }.padding(.horizontal, 8)
-                }
-                .onAppear { r.scrollTo(desk.universe.face, anchor: .center) }
-            }
+            FaceShelf(desk: desk)
             HStack {
                 Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityIdentifier("穿越")
@@ -323,5 +307,58 @@ struct UniversePanel: View {
         let i = Photos.image(m.folder.appending(path: "base.jpg"))?.cropping(to: CGRect(x: 500, y: 700, width: 190, height: 260)).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
         made[m.id] = i
         return i
+    }
+}
+
+/// 挑字体：先选哪一路，再看每一款自己写出来的样子
+struct FaceShelf: View {
+    let desk: Desk
+    @State private var kind: Face.Kind
+
+    init(desk: Desk) {
+        self.desk = desk
+        _kind = State(initialValue: Multiverse.face(desk.universe.face).kind)
+    }
+
+    var body: some View {
+        let now = Multiverse.face(desk.universe.face)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 0) {
+                ForEach(Face.Kind.allCases) { k in
+                    Button { kind = k } label: {
+                        Text(k.rawValue).font(Kit.font(16)).foregroundStyle(k == kind ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 36).contentShape(.rect)
+                    }
+                    .buttonStyle(Press()).accessibilityIdentifier("字路-\(k.rawValue)").accessibilityAddTraits(k == kind ? .isSelected : [])
+                }
+            }.padding(.horizontal, 8)
+            ScrollViewReader { r in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) { ForEach(Multiverse.faces.filter { $0.kind == kind }) { sample($0, on: $0.id == now.id) } }.padding(.horizontal, 12)
+                }
+                .onAppear { r.scrollTo(now.id, anchor: .center) }
+                .onChange(of: desk.universe.face) { kind = Multiverse.face(desk.universe.face).kind; r.scrollTo(desk.universe.face, anchor: .center) }
+            }
+            Text(note(now)).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
+        }
+    }
+
+    /// 正文会不会也跟着变，先说清楚
+    private func note(_ f: Face) -> String {
+        if f.cursive { return "题目和你写的用它，正文用\(Multiverse.body(f).name)；点进哪一句，那句变成好认的字" }
+        return f.plain ? "\(f.name)：题目、正文、你写的都用它" : "\(f.name)：题目和你写的用它，正文用\(Multiverse.body(f).name)"
+    }
+
+    private func sample(_ f: Face, on: Bool) -> some View {
+        Button { desk.wear(face: f.id) } label: {
+            VStack(spacing: 2) {
+                Text("山水").font(Font(f.font(30))).lineLimit(1).fixedSize().frame(height: 42)
+                Text(f.name).font(Kit.font(12)).opacity(0.8)
+            }
+            .foregroundStyle(on ? Kit.red : Kit.ink)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .overlay(Rectangle().strokeBorder(Kit.red.opacity(on ? 0.7 : 0), lineWidth: 1))
+            .contentShape(.rect)
+        }
+        .buttonStyle(Press()).id(f.id).accessibilityLabel(f.name).accessibilityIdentifier("字体-\(f.id)")
     }
 }

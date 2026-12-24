@@ -12,9 +12,21 @@ struct Face: Identifiable, Hashable {
     let ps: String
     /// 视觉大小修正：手写体的字面偏小
     let scale: CGFloat
-    /// 长文读得下去
+    /// 长文读得下去，正文也用它
     var plain = false
+    var kind = Kind.print
+    /// 正文换成哪一款；读得下去的字体用自己
+    var body: String?
+    /// 毛笔写的：最多枯到几分。0 不是毛笔字
+    var brush = 0.0
+    /// 难认，点进一句就换成楷书
+    var cursive = false
     static let kai = "LXGWWenKaiGB-Medium"
+
+    enum Kind: String, CaseIterable, Identifiable {
+        case kai = "楷书", hand = "行书", cursive = "草书", print = "印刷", fun = "美术"
+        var id: String { rawValue }
+    }
 
     func font(_ size: CGFloat) -> UIFont {
         let s = size * scale
@@ -26,8 +38,9 @@ struct Face: Identifiable, Hashable {
         default:
             guard let f = UIFont(name: ps, size: s) else { return .systemFont(ofSize: s) }
             guard ps != Face.kai, ps != "NotoSerifSC-Medium" else { return f }
-            // 手写体缺字时用楷书补，不要跳出一个黑体字
-            let d = f.fontDescriptor.addingAttributes([.cascadeList: [UIFontDescriptor(name: Face.kai, size: s)]])
+            // 缺字时先找神气相近的毛笔字补，再不行才用文楷，不要跳出一个黑体字
+            let near = brush == 0 ? [] : kind == .kai ? ["ChillCalligraphyChunQiu_QiuHong", "LingfeiQingkai-Bold"] : ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"]
+            let d = f.fontDescriptor.addingAttributes([.cascadeList: (near.filter { $0 != ps } + [Face.kai]).map { UIFontDescriptor(name: $0, size: s) }])
             return UIFont(descriptor: d, size: s)
         }
     }
@@ -137,20 +150,30 @@ enum Library {
 
 enum Multiverse {
     static let faces: [Face] = [
+        Face(id: "qiu", name: "秋鸿楷", ps: "ChillCalligraphyChunQiu_QiuHong", scale: 1.08, plain: true, kind: .kai, brush: 0.26),
+        Face(id: "lingfei", name: "灵飞清楷", ps: "LingfeiQingkai-Bold", scale: 1.14, plain: true, kind: .kai, brush: 0.12),
+        Face(id: "kai", name: "霞鹜文楷", ps: Face.kai, scale: 1.02, plain: true, kind: .kai),
+        Face(id: "xuan", name: "玄宗体", ps: "XuanZongTi-Regular", scale: 1, kind: .kai, body: "lingfei", brush: 0.20),
+        Face(id: "mashan", name: "马善政毛笔", ps: "MaShanZheng-Regular", scale: 1.12, kind: .kai, body: "qiu", brush: 0.28),
+        Face(id: "chun", name: "春风行楷", ps: "ChillCalligraphyChunQiu_ChenFeng", scale: 1.12, plain: true, kind: .hand, brush: 0.26),
+        Face(id: "xia", name: "夏行楷", ps: "Slidexiaxing-Regular", scale: 1.18, kind: .hand, body: "chun", brush: 0.36),
+        Face(id: "youran", name: "悠然小楷", ps: "slideyouran-Regular", scale: 1.2, kind: .hand, body: "chun", brush: 0.28),
+        Face(id: "dongpo", name: "东坡行书", ps: "DongpoXingshu-Regular", scale: 1.16, kind: .hand, body: "chun", brush: 0.32),
+        Face(id: "zhimang", name: "志莽行书", ps: "ZhiMangXing-Regular", scale: 1.16, kind: .hand, body: "chun", brush: 0.36),
+        Face(id: "longcang", name: "龙藏体", ps: "LongCang-Regular", scale: 1.14, kind: .hand, body: "chun", brush: 0.24),
+        Face(id: "liujian", name: "流江毛草", ps: "LiuJianMaoCao-Regular", scale: 1.16, kind: .cursive, body: "chun", brush: 0.38, cursive: true),
         Face(id: "song", name: "宋体", ps: "NotoSerifSC-Medium", scale: 1, plain: true),
-        Face(id: "kai", name: "楷书", ps: Face.kai, scale: 1.02, plain: true),
         Face(id: "hei", name: "苹方", ps: "", scale: 0.95, plain: true),
         Face(id: "round", name: "圆体", ps: "rounded", scale: 0.95, plain: true),
-        Face(id: "mashan", name: "马善政毛笔", ps: "MaShanZheng-Regular", scale: 1.12),
-        Face(id: "zhimang", name: "志莽行书", ps: "ZhiMangXing-Regular", scale: 1.16),
-        Face(id: "liujian", name: "流江毛草", ps: "LiuJianMaoCao-Regular", scale: 1.16),
-        Face(id: "longcang", name: "龙藏体", ps: "LongCang-Regular", scale: 1.14),
-        Face(id: "xiaowei", name: "小薇体", ps: "ZCOOLXiaoWei-Regular", scale: 1.02),
-        Face(id: "kuaile", name: "快乐体", ps: "ZCOOLKuaiLe-Regular", scale: 1.02),
-        Face(id: "huangyou", name: "庆科黄油体", ps: "ZCOOLQingKeHuangYou-Regular", scale: 1.06),
-        Face(id: "lubri", name: "滑油字", ps: "WDXLLubrifontSC-Regular", scale: 1.06),
-        Face(id: "marker", name: "霞鹜漫黑", ps: "LXGWMarkerGothic-Regular", scale: 1)
+        Face(id: "xiaowei", name: "小薇体", ps: "ZCOOLXiaoWei-Regular", scale: 1.02, kind: .fun),
+        Face(id: "kuaile", name: "快乐体", ps: "ZCOOLKuaiLe-Regular", scale: 1.02, kind: .fun),
+        Face(id: "huangyou", name: "庆科黄油体", ps: "ZCOOLQingKeHuangYou-Regular", scale: 1.06, kind: .fun),
+        Face(id: "lubri", name: "滑油字", ps: "WDXLLubrifontSC-Regular", scale: 1.06, kind: .fun),
+        Face(id: "marker", name: "霞鹜漫黑", ps: "LXGWMarkerGothic-Regular", scale: 1, kind: .fun)
     ]
+    private static let brushes = Dictionary(uniqueKeysWithValues: faces.filter { $0.brush > 0 }.map { ($0.ps, $0.brush) })
+    /// 这款字体最多枯到几分；补字的也按它自己的来
+    static func brush(_ ps: String) -> Double { brushes[ps] ?? 0 }
 
     private(set) static var materials = Library.load()
     static func reload() { materials = Library.load() }
@@ -160,18 +183,20 @@ enum Multiverse {
                         "plain": "paper-new", "ink": "paper-new", "jade": "silk", "lava": "silk", "night": "indigo-gold", "silver": "indigo-gold", "cinnabar": "silk",
                         "porcelain": "paper-new", "neon": "lacquer-shell", "ice": "indigo-gold", "amethyst": "lacquer-shell", "aurora": "lacquer-shell"]
 
-    static func face(_ id: String) -> Face { faces.first { $0.id == id } ?? faces[0] }
+    static func face(_ id: String) -> Face { faces.first { $0.id == id } ?? faces.first { $0.id == "song" }! }
+    static func body(_ f: Face) -> Face { f.plain ? f : face(f.body ?? "kai") }
     static func materialIndex(_ id: String) -> Int { materials.firstIndex { $0.id == moved[id] ?? id } ?? 0 }
     static func material(_ id: String) -> Material { materials[materialIndex(id)] }
 
     /// 一段字该用什么字体：题目和你写的字，选什么就是什么；
-    /// 书的正文要读得下去，行草、美术字换成楷书；AI 的批注一律小楷
+    /// 书的正文要读得下去，行草换成配好的楷书、行楷；AI 的批注一律小楷
     static func face(for ink: Ink, in st: Stream) -> Face {
         let f = face(st.universe.face)
         switch ink {
-        case .title, .mine: return f
+        case .title: return f
+        case .mine: return st.universe.hand.map(face) ?? f
         case .ai: return face("kai")
-        case .print: return f.plain ? f : face("kai")
+        case .print: return body(f)
         }
     }
 
@@ -184,7 +209,7 @@ enum Multiverse {
     }
 
     static func registerFonts() {
-        let urls = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? []
+        let urls = ["ttf", "otf"].flatMap { Bundle.main.urls(forResourcesWithExtension: $0, subdirectory: nil) ?? [] }
         for u in urls { CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil) }
     }
 }

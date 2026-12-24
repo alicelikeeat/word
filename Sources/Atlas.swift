@@ -17,14 +17,14 @@ final class Atlas {
     private var used = 0
     /// 等着送进显存的字。不能让 CPU 直接写正在用的贴图，所以排在下一帧前面由 GPU 自己拷
     private var wiped = false
-    private var waiting: [(bytes: [UInt8], n: Int, at: MTLOrigin, page: Int)] = []
+    private var waiting: [(glyph: PlacedGlyph, scale: CGFloat, n: Int, at: MTLOrigin, page: Int)] = []
     /// 满了就清空重来；世代变了，调用方要重排
     private(set) var generation = 0
 
     init?(device: MTLDevice, scale: CGFloat) {
         let d = MTLTextureDescriptor()
         d.textureType = .type2DArray
-        d.pixelFormat = .r8Unorm
+        d.pixelFormat = .rg8Unorm                     // 一格字形，一格笔毛
         d.width = Self.side; d.height = Self.side
         d.arrayLength = Self.pages
         d.mipmapLevelCount = 5
@@ -57,7 +57,7 @@ final class Atlas {
         for kind in stride(from: want, through: 0, by: -1) {
             guard let at = room(kind) else { continue }
             let n = cell(kind), shrink = Self.spans[kind] / Self.spans[want]
-            waiting.append((raster(g, n, scale * shrink), n, MTLOrigin(x: at.x, y: at.y, z: 0), at.page))
+            waiting.append((g, scale * shrink, n, MTLOrigin(x: at.x, y: at.y, z: 0), at.page))
             let s = Slot(u: Float(at.x) / Float(Self.side), v: Float(at.y) / Float(Self.side), page: Float(at.page),
                          cell: Float(n) / Float(Self.side), span: Float(CGFloat(n) / (scale * shrink)))
             slots[g.key] = s
@@ -68,7 +68,8 @@ final class Atlas {
     }
 
     /// 把字形的中心画在格子正中；转过身的顺时针转 90 度
-    private func raster(_ g: PlacedGlyph, _ n: Int, _ scale: CGFloat) -> [UInt8] {
+    /// 毛笔字再算出笔毛的走向。写进 out，每个像素两格
+    private static func raster(_ g: PlacedGlyph, _ n: Int, _ scale: CGFloat, _ out: UnsafeMutablePointer<UInt8>) {
         var data = [UInt8](repeating: 0, count: n * n)
         data.withUnsafeMutableBytes { raw in
             guard let ctx = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n,
@@ -80,27 +81,29 @@ final class Atlas {
             var glyph = g.key.glyph, p = CGPoint(x: -g.mid.x, y: -g.mid.y)
             CTFontDrawGlyphs(g.font, &glyph, &p, 1, ctx)
         }
-        return data
+        if Multiverse.brush(g.key.font) > 0, !g.key.inked { brush_hair(data, Int32(n), UInt32(g.key.glyph), out) }
+        else { for i in 0..<n * n { out[i * 2] = data[i]; out[i * 2 + 1] = 255 } }
     }
 
     /// 新字送进显存，再算好各级缩小的样子。在画这一帧之前做
     func upload(_ cb: MTLCommandBuffer) {
         guard !waiting.isEmpty else { return }
-        let all = waiting.flatMap(\.bytes)
-        guard let buf = texture.device.makeBuffer(bytes: all, length: all.count), let b = cb.makeBlitCommandEncoder() else { return }
-        if !wiped, let zero = texture.device.makeBuffer(length: Self.side * Self.side) {
+        // 一口气来几百个字时分给几个核一起画，开卷不卡
+        let jobs = waiting, starts = jobs.reduce(into: [0]) { $0.append($0.last! + $1.n * $1.n * 2) }
+        guard let buf = texture.device.makeBuffer(length: starts.last!), let b = cb.makeBlitCommandEncoder() else { return }
+        nonisolated(unsafe) let into = buf.contents().assumingMemoryBound(to: UInt8.self), work = jobs
+        DispatchQueue.concurrentPerform(iterations: work.count) { i in autoreleasepool { Self.raster(work[i].glyph, work[i].n, work[i].scale, into + starts[i]) } }
+        if !wiped, let zero = texture.device.makeBuffer(length: Self.side * Self.side * 2) {
             // 新贴图里原来是什么没有保证，先擦干净，缩小时旁边的格子才不会带进杂点
             wiped = true
             for i in 0..<Self.pages {
-                b.copy(from: zero, sourceOffset: 0, sourceBytesPerRow: Self.side, sourceBytesPerImage: Self.side * Self.side,
+                b.copy(from: zero, sourceOffset: 0, sourceBytesPerRow: Self.side * 2, sourceBytesPerImage: Self.side * Self.side * 2,
                        sourceSize: MTLSize(width: Self.side, height: Self.side, depth: 1), to: texture, destinationSlice: i, destinationLevel: 0, destinationOrigin: MTLOrigin())
             }
         }
-        var at = 0
-        for w in waiting {
-            b.copy(from: buf, sourceOffset: at, sourceBytesPerRow: w.n, sourceBytesPerImage: w.n * w.n, sourceSize: MTLSize(width: w.n, height: w.n, depth: 1),
+        for (i, w) in jobs.enumerated() {
+            b.copy(from: buf, sourceOffset: starts[i], sourceBytesPerRow: w.n * 2, sourceBytesPerImage: w.n * w.n * 2, sourceSize: MTLSize(width: w.n, height: w.n, depth: 1),
                    to: texture, destinationSlice: w.page, destinationLevel: 0, destinationOrigin: w.at)
-            at += w.bytes.count
         }
         b.generateMipmaps(for: texture)
         b.endEncoding()

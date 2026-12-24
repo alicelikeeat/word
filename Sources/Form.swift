@@ -14,10 +14,21 @@ enum Form: String, CaseIterable, Identifiable {
         }
     }
     /// 换成这种样子时，先配上最合适的字和纸
-    var dress: (face: String, material: String) {
+    var dress: Universe {
         switch self {
-        case .scroll: ("mashan", "paper-old"); case .page: ("song", "paper-new")
-        case .sutra: ("mashan", "indigo-gold"); case .bound: ("song", "paper-book")
+        case .scroll: Universe(face: "xia", material: "paper-old", form: rawValue, hand: "zhimang")
+        case .page: Universe(face: "xia", material: "paper-new", form: rawValue)
+        case .sutra: Universe(face: "xuan", material: "indigo-gold", form: rawValue, hand: "zhimang")
+        case .bound: Universe(face: "qiu", material: "paper-book", form: rawValue, hand: "xia")
+        }
+    }
+    /// 0.6 配的那一套。没动过它的，跟着换成新的
+    var worn: Universe {
+        switch self {
+        case .scroll: Universe(face: "mashan", material: "paper-old", form: rawValue)
+        case .page: Universe(face: "song", material: "paper-new", form: rawValue)
+        case .sutra: Universe(face: "mashan", material: "indigo-gold", form: rawValue)
+        case .bound: Universe(face: "song", material: "paper-book", form: rawValue)
         }
     }
     /// 横着写，往下翻
@@ -25,12 +36,32 @@ enum Form: String, CaseIterable, Identifiable {
 }
 
 struct Universe: Codable, Hashable {
-    var face = "mashan"
+    var face = "xia"
     var material = "paper-old"
     /// 旧文件里没有这一项，就是手卷
     var form: String?
+    /// 自己写的字用另一种手；空的就和题目一样
+    var hand: String?
     var shape: Form {
         get { form.flatMap(Form.init) ?? .scroll }
         set { form = newValue.rawValue }
+    }
+}
+
+/// 蘸墨：蘸一次写十几个字，越写越枯，写到句读处再蘸。照黄庭坚的真迹定的节奏
+enum Dip {
+    /// 蘸了墨以后这是第几个字。before 是前一个字，load 是它的位置
+    static func next(_ load: Int, after before: Character?) -> Int {
+        guard let before else { return 0 }
+        if "，。、；：？！\n".contains(before) { return load >= 9 ? 0 : load }
+        return load >= 20 ? 0 : load + 1
+    }
+
+    /// 干到几分：0 是饱墨。字越小收得越紧，读书的字几乎不露白；题目的大字放开写
+    static func dry(_ load: Int, most: Double, size: Double, title: Bool, id: UInt32) -> Float {
+        let t = min(1, Double(load) / 14), wave = 1 + 0.10 * sin(Double(id % 97) * 2.4)
+        if title, size > 45 { return Float(min(0.5, most * (size < 100 ? 0.85 : 1.3)) * (0.6 + 0.4 * min(1, Double(load) / 3)) * wave) }
+        let cap = size < 27 ? 0.05 : size < 48 ? 0.05 + (size - 27) / 21 * 0.21 : 0.30
+        return Float(min(most, cap) * pow(t, 1.35) * wave + 0.004)
     }
 }

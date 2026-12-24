@@ -75,6 +75,17 @@ final class WordUITests: XCTestCase {
         }
         app.buttons["看全部"].tap(); sleep(3)
         shot("52-放在一起")
+        // 草书：点进去那一句变成好认的字
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "liujian", "paper-new", "page"]; app.launch()
+        XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(3)
+        let f = book("元丰六年").frame
+        tap(f.midX, f.minY + 30)
+        if app.keyboards.firstMatch.waitForExistence(timeout: 20) { sleep(2); app.typeText("雪停了。天地都很安静"); sleep(4) }
+        shot("53-草书-写")
+        swipe(at(0.5, 0.3), at(0.5, 0.24)); sleep(3)
+        shot("54-草书-读")
+        app.buttons["宇宙"].tap(); sleep(2)
+        shot("55-挑字体")
     }
 
     func test1ReadWriteRead() {
@@ -168,10 +179,12 @@ final class WordUITests: XCTestCase {
     func test4Universes() {
         app.buttons["宇宙"].tap(); sleep(2)
         shot("14-换字换纸")
-        for (m, f) in [("indigo-gold", "mashan"), ("silk", "longcang"), ("lacquer-shell", "mashan"), ("paper-new", "song"), ("paper-old", "zhimang")] {
-            let b = app.buttons["材质-\(m)"], c = app.buttons["字体-\(f)"]
+        for (m, f) in [("indigo-gold", "xuan"), ("silk", "youran"), ("lacquer-shell", "dongpo"), ("paper-new", "song"), ("paper-old", "liujian")] {
+            let b = app.buttons["材质-\(m)"], c = app.buttons["字体-\(f)"], way = ["xuan": "楷书", "song": "印刷", "liujian": "草书"][f] ?? "行书"
             find(b, "材质-"); b.tap()
-            find(c, "字体-"); c.tap()
+            app.buttons["字路-\(way)"].tap(); sleep(1)
+            find(c, "字体-"); c.tap(); sleep(1)
+            shot("14-字体-\(way)")
             app.buttons["好了"].tap(); sleep(2)
             XCTAssertEqual(probe[3], m); XCTAssertEqual(probe[2], f)
             shot("15-\(m)")

@@ -30,7 +30,7 @@ struct Stream: Identifiable {
 struct SavedSeg: Codable { var ink: Ink; var text: String; var cont: Bool }
 struct SavedStream: Codable { var title: String; var x: Double; var y: Double; var segs: [SavedSeg]; var universe: Universe? }
 /// 第 1 版是一张无边的纸，每栏有自己的位置；第 2 版是一卷卷摞着的手卷，x 是展开到哪里，lastY 是停在第几卷
-struct SavedPaper: Codable { var version = 2; var streams: [SavedStream]; var lastX: Double?; var lastY: Double? }
+struct SavedPaper: Codable { var version = 3; var streams: [SavedStream]; var lastX: Double?; var lastY: Double? }
 
 /// 整张纸
 final class Paper {
@@ -173,7 +173,7 @@ final class Paper {
         if old, !p.streams.contains(where: { $0.title.hasPrefix("记承天寺夜游") }) { Texts.first(self); Texts.sutra(self) }          // 旧版升上来，也看得到新样子
         for st in p.streams {
             addStream(title: st.title, x: old ? 0 : st.x, y: old ? 0 : st.y, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
-                      universe: old ? Texts.dress(st.title, st.universe) : st.universe ?? Universe())
+                      universe: old ? Texts.dress(st.title, st.universe) : p.version < 3 ? Texts.renew(st.title, st.universe) : st.universe ?? Universe())
         }
     }
 }
@@ -181,6 +181,17 @@ final class Paper {
 enum Sentence {
     private static let stops: Set<Character> = ["。", "！", "？", "；", ".", "!", "?", ";", "\n"]
     private static let closers: Set<Character> = ["」", "』", "”", "’", "）", ")", "》", "\""]
+
+    /// 笔停在 index，那是哪一整句。停在全文末尾，算刚写完的那一句
+    static func whole(_ c: [Character], at index: Int) -> Range<Int> {
+        var a = min(max(0, index), c.count)
+        if a == c.count { while a > 0, stops.contains(c[a - 1]) || closers.contains(c[a - 1]) { a -= 1 } }
+        while a > 0, !stops.contains(c[a - 1]), !(a > 1 && closers.contains(c[a - 1]) && stops.contains(c[a - 2])) { a -= 1 }
+        var b = a
+        while b < c.count, !stops.contains(c[b]) { b += 1 }
+        while b < c.count, stops.contains(c[b]) || closers.contains(c[b]) { b += 1 }
+        return a..<b
+    }
 
     /// 从 index 往后找到这一句的末尾（含句号和收尾引号）
     static func end(_ c: [Character], from index: Int) -> Int {
