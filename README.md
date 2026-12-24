@@ -83,7 +83,9 @@
 brew install xcodegen && xcodegen generate && open Word.xcodeproj
 ```
 
-推送后 GitHub Actions 会在模拟器里跑测试、截图，并编译未签名 IPA。提交说明带 `[发布]` 时，按 `VERSION` 和 `RELEASE_NOTES.md` 建一个 Release。加一种字体：把 `.ttf` 放进 `Sources/Fonts`，在 `faces` 里加一行，把许可文本放进 `Sources/Licenses`。只收允许随 App 分发的字体。
+不碰苹果界面的部分（存取、旧纸升级、换着篇写、AI 的改动、发给接口的信）不用 Mac，在 Linux 上 `swift test` 就能测；材质库用 `python3 Tests/library.py` 查。
+
+推送后 GitHub Actions 先在 Linux 上测这些，再在 Mac 上编译未签名 IPA，用模拟器看一遍长相、走一遍手势和键盘。提交说明带 `[发布]` 时，按 `VERSION` 和 `RELEASE_NOTES.md` 建一个 Release。加一种字体：把 `.ttf` 放进 `Sources/Fonts`，在 `faces` 里加一行，把许可文本放进 `Sources/Licenses`。只收允许随 App 分发的字体。
 
 ## 许可
 
