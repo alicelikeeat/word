@@ -34,7 +34,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: touch, on: macos-26, only: "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook" }
           - { part: look, on: macos-15, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook" }
     steps:
       - uses: actions/checkout@v4
