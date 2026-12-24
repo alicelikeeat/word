@@ -25,7 +25,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: z, only: "-only-testing:WordUITests/WordUITests/test9Diag" }
+          - { part: x, only: "-only-testing:WordUITests/WordUITests/test9Diag" }
+          - { part: y, only: "-only-testing:WordUITests/WordUITests/test9DiagFixed" }
     steps:
       - uses: actions/checkout@v4
       - name: Newest Xcode 26
@@ -61,7 +62,7 @@ jobs:
           set -o pipefail
           xcodebuild test -project Word.xcodeproj -scheme Word -sdk iphonesimulator \
             -destination "id=$UDID" -derivedDataPath build -resultBundlePath result.xcresult ${{ matrix.only }} \
-            -retry-tests-on-failure -test-iterations 2 \
+             \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO 2>&1 | tee test.log \
             | grep -E "error|材料读入|没打进去|没看见|没有键盘|最慢一张|做一份材质|warning: .*Sources|Test Case|failed|passed|BUILD|TEST" | tail -400
       - name: Export screenshots

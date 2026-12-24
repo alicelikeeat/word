@@ -277,23 +277,27 @@ final class WordUITests: XCTestCase {
 
     private func say(_ t: String) { XCTContext.runActivity(named: "没看见 " + t) { _ in } }
     private var pen: String { app.staticTexts["penlog"].exists ? app.staticTexts["penlog"].label : "?" }
-    func test9Diag() {
-        for a in [[], ["-penFresh"], ["-penAlpha"], ["-penBig"], []] {
-            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"] + a; app.launch(); sleep(4)
-            let p = book("元丰六年").frame
-            tap(p.maxX - 18, p.minY + 40); sleep(4)
-            say("\(a) 一 前 \(pen)")
-            app.typeText("one two"); sleep(4)
-            say("\(a) 一 后 \(pen)")
-            swipe(at(0.3, 0.4), at(0.6, 0.4)); sleep(3)
-            say("\(a) 收 \(pen)")
-            let q = book("庭下如积水").frame
-            tap(q.maxX - 18, q.minY + 40); sleep(4)
-            say("\(a) 二 前 \(pen) \(probe)")
-            app.typeText("three"); sleep(4)
-            say("\(a) 二 后 \(pen)")
-            shot("9-二-\(a.first ?? "原样")")
-            for k in ["A", "a", "S", "s"] { let b = app.keyboards.keys[k]; if b.exists, b.isHittable { b.tap(); sleep(2); say("\(a) 按键 \(k) \(pen)"); break } }
+    private func n() -> Int { let p = pen.components(separatedBy: "|"); return p.count > 2 ? Int(p[2].dropFirst()) ?? -1 : -1 }
+    private func fast(_ a: [String]) {
+        for i in 0..<9 {
+            if i % 3 == 0 { app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"] + a; app.launch(); sleep(2) }
+            let q = book(i % 2 == 0 ? "元丰六年" : "庭下如积水").frame
+            tap(q.maxX - 18, q.minY + 40)
+            app.typeText("月色入户"); sleep(1)
+            var k = 0
+            while n() < 1, k < 6 { sleep(1); k += 1 }
+            say("\(a) \(i) 打字后 \(k) 秒 \(pen)")
+            if n() < 1 {
+                shot("99-卡住-\(i)")
+                for key in ["Q", "q"] { let b = app.keyboards.keys[key]; if b.exists, b.isHittable { b.tap(); sleep(2); say("\(a) \(i) 按屏幕键 \(pen)"); break } }
+                app.typeText("再来"); sleep(3); say("\(a) \(i) 再打 \(pen)")
+            }
+            swipe(at(0.3, 0.4), at(0.36, 0.4)); sleep(2)
+            swipe(at(0.3, 0.4), at(0.9, 0.4)); swipe(at(0.3, 0.4), at(0.9, 0.4).withOffset(.zero)); sleep(1)
+            swipe(at(0.9, 0.4), at(0.1, 0.4)); swipe(at(0.9, 0.4), at(0.1, 0.4)); swipe(at(0.9, 0.4), at(0.1, 0.4)); sleep(2)
         }
     }
+    func test9Diag() { fast([]) }
+    func test9DiagFixed() { fast(["-penBig", "-penAlpha"]) }
+    func test9DiagFresh() { fast(["-penFresh"]) }
 }
