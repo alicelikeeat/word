@@ -484,6 +484,16 @@ final class WordTests: XCTestCase {
         }
     }
 
+    /// 「第一回 湖心亭看雪」：回数一行，回目一行，不从词中间断开
+    func testChapterNumberStandsOnItsOwnLine() {
+        for t in ["第一回　湖心亭看雪", "第十二章 归"] {
+            let c = Array(t), l = Layout.poster(c, face: Multiverse.face("xia"), small: Multiverse.face("chun")), cut = c.firstIndex(where: \.isWhitespace)!
+            let top = Set(l.glyphs.filter { $0.char < cut }.map { ($0.y * 10).rounded() }), rest = Set(l.glyphs.filter { $0.char > cut }.map { ($0.y * 10).rounded() })
+            XCTAssertEqual(top.count, 1, t); XCTAssertEqual(rest.count, 1, t); XCTAssertLessThan(top.first!, rest.first!)
+            XCTAssertLessThan(l.glyphs.map(\.x).max()!, Layout.measure)
+        }
+    }
+
     private func pdf(scanned: Bool) throws -> Data {
         let ls = try Reader.text([UInt8](Data(contentsOf: Self.books.appendingPathComponent("b-gbk.txt")))).text.components(separatedBy: "\r\n").dropFirst(8).filter { !$0.isEmpty }
         let box = CGRect(x: 0, y: 0, width: 420, height: 595), font = UIFont(name: "PingFangSC-Regular", size: 11) ?? .systemFont(ofSize: 11)

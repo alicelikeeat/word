@@ -178,7 +178,8 @@ enum Layout {
         out.flat = true; out.pitch = 1; out.size = 60; out.width = measure
         let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
         let at = chars[..<dot].indices.filter { !chars[$0].isWhitespace }, n = at.count
-        if n > 12 { return chapter(chars, face: face) }
+        let words = chars[..<dot].split(whereSeparator: \.isWhitespace)
+        if n > 12 || words.count > 1 && Tidy.heading(String(words[0])) != nil { return chapter(chars, face: face) }
         out.carets = Array(repeating: .zero, count: chars.count + 1)
         let rows: [Int] = n <= 1 ? [n] : n <= 4 ? [(n + 1) / 2, n / 2] : n <= 8 ? [(n + 1) / 2, n / 2] : stride(from: 0, to: n, by: 5).map { min(5, n - $0) }
         var y: CGFloat = 0, i = 0, free: CGFloat = 0
@@ -223,8 +224,8 @@ enum Layout {
             var j = i
             while j < chars.count, !chars[j].isWhitespace { j += 1 }
             let part = Array(chars[i..<j]), lead = row == 0 && part.count <= 8 && j < chars.count
-            let size: CGFloat = lead ? 22 : min(44, max(27, measure / CGFloat(part.count) / max(1, face.scale) * 0.98))
-            let l = lines(part, face: face, style: Style(size: size, pitch: size * 1.32, track: 1))
+            let size: CGFloat = lead ? 22 : min(part.count <= 7 ? 74 : 44, max(27, measure / CGFloat(max(4, part.count)) / max(1, face.scale) * 0.98))
+            let l = lines(part, face: face, style: Style(size: size, pitch: size * (lead ? 1.5 : 1.32), track: 1))
             out.glyphs += l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + y, char: $0.char + i, mid: $0.mid) }
             for (k, c) in l.carets.enumerated() { out.carets[i + k] = CGPoint(x: c.x, y: c.y + y) }
             y += l.height + (lead ? 8 : 0); i = j; row += 1
