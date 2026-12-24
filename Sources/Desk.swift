@@ -6,7 +6,8 @@ import UIKit
 final class Desk: NSObject, UITextViewDelegate {
     @ObservationIgnored let paper = Paper()
     @ObservationIgnored let view = PaperView()
-    @ObservationIgnored private let pen = Pen()
+    @ObservationIgnored private var pen = Pen()
+    var penLog: String { "\(Pen.log)|fr\(pen.isFirstResponder)|n\(pen.text.count)|seg\(penSeg ?? -1)|win\(pen.window != nil)|key\(pen.window?.isKeyWindow ?? false)|\(Int(pen.frame.minX)),\(Int(pen.frame.minY)),\(Int(pen.frame.width)),\(Int(pen.frame.height))" }
 
     // 界面要看的状态
     private(set) var writing = false
@@ -223,6 +224,9 @@ final class Desk: NSObject, UITextViewDelegate {
         penSeg = seg
         writing = true
         universe = paper.streams[s].universe
+        if !pen.isFirstResponder, ProcessInfo.processInfo.arguments.contains("-penFresh") {
+            pen.delegate = nil; pen.removeFromSuperview(); pen = Pen(); pen.delegate = self; pen.configure(); view.addSubview(pen)
+        }
         if pen.markedTextRange != nil { pen.unmarkText() }
         pen.text = sg.text
         pen.font = Multiverse.face(for: sg.ink, in: paper.streams[s]).font(20)
@@ -239,6 +243,7 @@ final class Desk: NSObject, UITextViewDelegate {
         guard let seg = penSeg, let b = view.board.box(seg) else { return }
         guard let s = view.board.scroll(b.stream) else { return }
         pen.frame = view.screen(b.rect, in: s)
+        if ProcessInfo.processInfo.arguments.contains("-penBig") { pen.frame = CGRect(x: 40, y: 100, width: 240, height: 120) }
     }
 
     private func stopWriting(keepKeyboard: Bool = false) {
@@ -518,7 +523,7 @@ final class Pen: UITextView {
         backgroundColor = .clear
         textColor = .clear
         tintColor = .clear
-        alpha = 0.02
+        alpha = ProcessInfo.processInfo.arguments.contains("-penAlpha") ? 1 : 0.02
         isScrollEnabled = false
         textContainerInset = .zero
         textContainer.lineFragmentPadding = 0
@@ -528,6 +533,11 @@ final class Pen: UITextView {
         accessibilityIdentifier = "pen"
         frame = CGRect(x: 0, y: 0, width: 1, height: 1)
     }
+    nonisolated(unsafe) static var log = ""
+    override func insertText(_ t: String) { Self.log += "i"; super.insertText(t) }
+    override func becomeFirstResponder() -> Bool { let r = super.becomeFirstResponder(); Self.log += r ? "B" : "x"; return r }
+    override func resignFirstResponder() -> Bool { let r = super.resignFirstResponder(); Self.log += r ? "R" : "y"; return r }
+    override func pressesBegan(_ p: Set<UIPress>, with e: UIPressesEvent?) { Self.log += "p"; super.pressesBegan(p, with: e) }
     /// 手指穿过去，落在纸上
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
 
