@@ -498,8 +498,19 @@ enum Reader {
 
     // MARK: PDF 抽出来的一页页
 
+    private static let radicals: [Unicode.Scalar: Character] = Dictionary(uniqueKeysWithValues: zip("⻅⻉⻋⻓⻔⻙⻚⻛⻜⻝⻢⻥⻦⻨⻩⻬⻮⻰⻳⺟⺠⻁⻄⻆⻘⻤".unicodeScalars, "见贝车长门韦页风飞食马鱼鸟麦黄齐齿龙龟母民虎西角青鬼"))
+    /// PDF 里常把「一小衣」存成长得一样的部首码，换回正常的字
+    static func plain(_ s: String) -> String {
+        guard s.unicodeScalars.contains(where: { (0x2E80...0x2FD5).contains($0.value) }) else { return s }
+        return String(s.unicodeScalars.map { u -> String in
+            guard (0x2E80...0x2FD5).contains(u.value) else { return String(Character(u)) }
+            return radicals[u].map(String.init) ?? String(Character(u)).precomposedStringWithCompatibilityMapping
+        }.joined())
+    }
+
     /// 一页页的行 → 去掉页眉页脚和页码 → 连成一本。grouped：每行原来是否缩进已经写在行首的空格里
-    static func pages(_ ps: [[String]], _ stem: String) -> Draft {
+    static func pages(_ given: [[String]], _ stem: String) -> Draft {
+        let ps = given.map { $0.map(plain) }
         func shape(_ s: String) -> String { String(s.filter { !$0.isWhitespace && !$0.isNumber }) }
         func number(_ s: String) -> Bool { let t = s.filter { !$0.isWhitespace && !"-—·.()（）/第页共".contains($0) }; return !t.isEmpty && t.count <= 5 && t.allSatisfy(\.isNumber) || t.isEmpty && !Tidy.blank(s) && s.count < 8 }
         // 头两行、末两行里，很多页都一样的是页眉页脚
