@@ -28,14 +28,14 @@ jobs:
   test:
     if: "!contains(github.event.head_commit.message, '[发布自')"
     # 非 Mac 不可的才在这里：look 看长相，touch 走手势和键盘（只画字不画纸）
-    runs-on: macos-15-intel
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { part: look, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook" }
-          - { part: touch, only: "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook" }
+          - { part: touch, on: macos-26, only: "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook" }
+          - { part: look, on: macos-15, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook" }
     steps:
       - uses: actions/checkout@v4
       - name: Newest Xcode 26
@@ -116,96 +116,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.part }}", path: shots, if-no-files-found: ignore }
-
-  ipa:
-    if: "!contains(github.event.head_commit.message, '[发布自')"
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Newest Xcode 26
-        run: |
-          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
-          sudo xcode-select -s "$X/Contents/Developer"
-          xcodebuild -version
-          # 两样东西同时装，省几分钟
-          (HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen || brew install xcodegen) > brew.log 2>&1 & B=$!
-          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-          wait $B || { cat brew.log; exit 1; }
-          xcodegen generate
-      - name: Build (no signing)
-        run: |
-          set -o pipefail
-          VER=$(tr -d '[:space:]' < VERSION); echo "VER=$VER" >> "$GITHUB_ENV"
-          xcodebuild build -project Word.xcodeproj -scheme Word -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION="$VER" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            2>&1 | tee build.log | grep -E "error:|BUILD"
-          grep -q "BUILD SUCCEEDED" build.log
-      - name: Package and check
-        run: |
-          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Word.app Payload/
-          test -f Payload/Word.app/Word && test -f Payload/Word.app/default.metallib && test -f Payload/Word.app/Library/catalog.json
-          test -f Payload/Word.app/Metadata.appintents/extract.actionsdata      # 快捷指令认得出来
-          python3 -c "import json; d=json.load(open('Payload/Word.app/Metadata.appintents/extract.actionsdata')); print('快捷指令', sorted(d['actions']))"
-          ls Payload/Word.app/*.ttf Payload/Word.app/*OFL.txt
-          plutil -p Payload/Word.app/Info.plist | grep -E "Version|MinimumOS"
-          zip -qry "Word-v$VER-unsigned.ipa" Payload && ls -lh *.ipa
-      - uses: actions/upload-artifact@v4
-        with: { name: ipa, path: "*.ipa" }
-
-  release:
-    needs: [linux, test, ipa]
-    if: contains(github.event.head_commit.message, '[发布]')
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: ipa }
-      - name: Notes
-        run: |
-          VER=$(tr -d '[:space:]' < VERSION); echo "VER=$VER" >> "$GITHUB_ENV"
-          if git ls-remote --exit-code --tags origin "v$VER"; then echo "v$VER 已经发过，先改 VERSION"; exit 1; fi
-          { cat RELEASE_NOTES.md; echo; echo "---"; echo "未签名 IPA，用 TrollStore、AltStore 或 Sideloadly 自行签名安装。"; } > body.md
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.VER }}
-          target_commitish: ${{ github.sha }}
-          name: Word v${{ env.VER }}
-          body_path: body.md
-          fail_on_unmatched_files: true
-          files: "*.ipa"
-
-  promote:
-    if: contains(github.event.head_commit.message, '[发布自')
-    runs-on: ubuntu-latest
-    permissions: { contents: write, actions: read }
-    env:
-      GH_TOKEN: ${{ github.token }}
-      MSG: ${{ github.event.head_commit.message }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - name: Check the tested run
-        run: |
-          RUN=$(printf '%s' "$MSG" | grep -oE '\[发布自 [0-9]+\]' | grep -oE '[0-9]+' | head -1)
-          read SHA OK < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.head_sha) \(.conclusion)"')
-          echo "run $RUN sha $SHA $OK"; test "$OK" = success
-          git diff --exit-code "$SHA" HEAD -- Sources Library Tests UITests project.yml VERSION
-          VER=$(tr -d '[:space:]' < VERSION)
-          if git ls-remote --exit-code --tags origin "v$VER"; then echo "v$VER 已经发过"; exit 1; fi
-          echo "RUN=$RUN" >> "$GITHUB_ENV"; echo "VER=$VER" >> "$GITHUB_ENV"
-          { cat RELEASE_NOTES.md; echo; echo "---"; echo "未签名 IPA，用 TrollStore、AltStore 或 Sideloadly 自行签名安装。"; } > body.md
-      - uses: actions/download-artifact@v4
-        with: { name: ipa, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
-      - run: ls -lh *.ipa && test -f "Word-v$VER-unsigned.ipa"
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.VER }}
-          target_commitish: ${{ github.sha }}
-          name: Word v${{ env.VER }}
-          body_path: body.md
-          fail_on_unmatched_files: true
-          files: "*.ipa"
