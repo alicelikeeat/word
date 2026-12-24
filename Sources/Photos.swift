@@ -8,19 +8,18 @@ enum Photos {
 
     /// 都在内存里备齐，再由 GPU 按顺序拷进纹理、做缩小版。
     /// 从几个线程直接写同一张纹理，偶尔会有一段没写到，纸上就露出一格格的白块。
-    static func materials(_ device: MTLDevice, _ queue: MTLCommandQueue) -> MTLTexture? {
-        let all = Multiverse.materials, one = width * height * 4
+    static func materials(_ device: MTLDevice, _ queue: MTLCommandQueue, _ all: [Material] = Multiverse.materials) -> MTLTexture? {
+        let one = width * height * 4
         guard !all.isEmpty, let buf = device.makeBuffer(length: one * all.count, options: .storageModeShared) else { return nil }
         let base = UnsafeMutableRawBufferPointer(start: buf.contents(), count: buf.length)
         DispatchQueue.concurrentPerform(iterations: all.count) { i in
-            fill(all[i].id, UnsafeMutableRawBufferPointer(rebasing: base[i * one..<(i + 1) * one]))
+            fill(all[i].folder, UnsafeMutableRawBufferPointer(rebasing: base[i * one..<(i + 1) * one]))
         }
         return texture(device, queue, buf, .rgba8Unorm, 4, width, height, all.count)
     }
 
     /// 前三个数是照片的颜色，第四个是纤维的高低
-    static func fill(_ id: String, _ out: UnsafeMutableRawBufferPointer) {
-        let f = Library.folder.appending(path: id)
+    static func fill(_ f: URL, _ out: UnsafeMutableRawBufferPointer) {
         guard let c = pixels(f.appending(path: "base.jpg"), width, height, gray: false), let h = pixels(f.appending(path: "height.jpg"), width, height, gray: true) else { return }
         c.withUnsafeBytes { out.copyMemory(from: $0) }
         h.withUnsafeBytes { h in for i in 0..<width * height { out[i * 4 + 3] = h[i] } }

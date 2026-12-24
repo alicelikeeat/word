@@ -124,14 +124,37 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         paperPipe = pipe("paperV", "paperF", blend: false)
         glyphPipe = pipe("glyphV", "glyphF", blend: true)
-        photos = Photos.materials(device, queue)
         land = Photos.painting("landscape.jpg", device, queue)
         hills = Photos.painting("hills.jpg", device, queue)
         glyphScale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
         atlas = Atlas(device: device, scale: glyphScale)
-        let v = Multiverse.materials.flatMap(\.packed)
-        materials = v.isEmpty ? nil : device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SIMD4<Float>>.stride)
     }
+
+    /// 显存里放着哪几份材质：自带的都在，自己加的只放正在用的
+    private var stocked: [String] = []
+    private static let shelf = 14
+
+    private func wanted(_ ids: [String]) -> [Material] {
+        let all = Multiverse.materials
+        return Array((all.filter { !$0.own } + all.filter { $0.own && ids.contains($0.id) }).prefix(Self.shelf))
+    }
+
+    /// 把要用的材质备进显存。已经有了就立刻办，没有就在后台备好再办，屏幕不停
+    func stock(_ ids: [String], wait: Bool = false, then: @escaping () -> Void = {}) {
+        guard let device, let queue else { return then() }
+        let list = wanted(ids)
+        guard list.map(\.id) != stocked else { return then() }
+        let done = { [weak self] (t: MTLTexture?) in
+            guard let self, let t else { return then() }
+            let v = list.flatMap(\.packed)
+            self.photos = t; self.stocked = list.map(\.id)
+            self.materials = v.isEmpty ? nil : device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SIMD4<Float>>.stride)
+            then(); self.wake()
+        }
+        if wait { done(Photos.materials(device, queue, list)); return }
+        DispatchQueue.global(qos: .userInitiated).async { let t = Photos.materials(device, queue, list); DispatchQueue.main.async { done(t) } }
+    }
+    private func slice(_ id: String) -> Int { stocked.firstIndex(of: Multiverse.moved[id] ?? id) ?? 0 }
 
     private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
 
@@ -491,7 +514,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let o = origin(s), long = s.form.flat ? Layout.pageWidth + bounds.width / k * e : max(s.length + 30, bounds.width / k + (off[s.id] ?? 0) * e + 40)
             u.append(SIMD4(f(o.x), f(o.y), f(long), f(s.paint)))
             let grid = s.form == .bound ? Layout.Grid.bound : .sutra
-            u.append(SIMD4(Float(Multiverse.materialIndex(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
+            u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.form.flat ? inset * e : 0)))
         }
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }

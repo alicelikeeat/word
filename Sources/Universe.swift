@@ -40,9 +40,17 @@ struct Material: Identifiable {
     let id: String, name: String, craft: Craft
     let base: SIMD3<Float>, text: SIMD3<Float>, mine: SIMD3<Float>, note: SIMD3<Float>, painting: SIMD3<Float>
     let depth: Float, strength: Float
+    let folder: URL
+    var own: Bool { id.hasPrefix("own-") }
     /// 照片从哪里来
     let work: String, holder: String, license: String, url: String
-    var dark: Bool { base.sum() < 240 / 255 }
+    var dark: Bool { Maker.light(base) < 0.179 }          // 比这更暗的底，浅色字才读得清
+
+    /// 面板里的一句出处
+    var credit: String {
+        if own { return "\(work.isEmpty ? "自己的材质" : work)，\(holder.isEmpty ? "只在这部手机里" : holder)" }
+        return "照片：\(work)，\(holder)，公版"
+    }
 
     var craftName: String {
         switch craft { case .ink: "水墨"; case .gold: "泥金"; case .silk: "绢上写墨"; case .shell: "螺钿"; case .press: "新墨" }
@@ -66,8 +74,8 @@ struct Material: Identifiable {
             return SIMD3(v[0].floatValue, v[1].floatValue, v[2].floatValue) / 255
         }
         guard let base = rgb("base") else { return nil }
-        let light = base.sum() >= 240 / 255
-        self.id = id; self.name = name; self.base = base
+        let light = Maker.light(base) >= 0.179
+        self.id = id; self.name = name; self.base = base; self.folder = folder
         switch value("write_style") as? String { case "gold": craft = .gold; case "shell": craft = .shell; case "press": craft = .press; default: craft = value("wear") == nil ? .ink : .silk }
         text = rgb("text") ?? (light ? SIMD3(0.14, 0.13, 0.12) : SIMD3(0.80, 0.78, 0.72))
         mine = rgb("mine") ?? text
@@ -81,13 +89,45 @@ struct Material: Identifiable {
     }
 }
 
-/// 材质库：装在 App 里的一个文件夹，目录在 catalog.json
+/// 材质库：App 自带的在一个文件夹里，目录是 catalog.json；自己加的放在「文件」App 看得见的地方，格式一样
 enum Library {
     static let folder = Bundle.main.bundleURL.appending(path: "Library")
+    nonisolated(unsafe) static var own = URL.documentsDirectory.appending(path: "材质库")
+    /// 自己的最多放多少份
+    static let most = 24
+
     static func load() -> [Material] {
         guard let d = try? Data(contentsOf: folder.appending(path: "catalog.json")),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let list = j["materials"] as? [[String: Any]] else { return [] }
+        let mine = ((try? FileManager.default.contentsOfDirectory(at: own, includingPropertiesForKeys: nil)) ?? []).filter { $0.lastPathComponent.hasPrefix("own-") }
         return list.compactMap { ($0["id"] as? String).flatMap { Material(folder: folder.appending(path: $0)) } }
+            + mine.sorted { $0.lastPathComponent > $1.lastPathComponent }.compactMap { u in Material(folder: u).flatMap { $0.id == u.lastPathComponent ? $0 : nil } }
+    }
+
+    /// 编号带着时间，新的排前面
+    static func freshID() -> String { "own-\(String(Int(Date().timeIntervalSince1970), radix: 36))-\(String(UInt32.random(in: 0...0xFFFFF), radix: 36))" }
+
+    /// 存一份：先在旁边写齐，再一次挪进来，不会留下半份
+    @discardableResult static func add(_ card: [String: Any], base: CGImage, height: CGImage) throws -> String {
+        guard Multiverse.materials.filter(\.own).count < most else { throw Parcel.Trouble.full }
+        let id = freshID(), fm = FileManager.default, tmp = fm.temporaryDirectory.appending(path: id)
+        var c = card; c["id"] = id
+        guard let b = Maker.jpeg(base, 0.9), let h = Maker.jpeg(height, 0.85) else { throw Parcel.Trouble.picture }
+        try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmp) }
+        try b.write(to: tmp.appending(path: "base.jpg")); try h.write(to: tmp.appending(path: "height.jpg"))
+        try JSONSerialization.data(withJSONObject: c, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: tmp.appending(path: "material.json"))
+        guard Material(folder: tmp) != nil else { throw Parcel.Trouble.notMaterial }
+        try fm.createDirectory(at: own, withIntermediateDirectories: true)
+        try fm.moveItem(at: tmp, to: own.appending(path: id))
+        Multiverse.reload()
+        return id
+    }
+
+    static func remove(_ id: String) {
+        guard id.hasPrefix("own-"), let m = Multiverse.materials.first(where: { $0.id == id }) else { return }
+        try? FileManager.default.removeItem(at: m.folder)
+        Multiverse.reload()
     }
 }
 
@@ -143,7 +183,8 @@ enum Multiverse {
         Face(id: "marker", name: "霞鹜漫黑", ps: "LXGWMarkerGothic-Regular", scale: 1)
     ]
 
-    static let materials = Library.load()
+    private(set) static var materials = Library.load()
+    static func reload() { materials = Library.load() }
 
     /// 0.4 以前的材料，换成实物里最接近的一种
     static let moved = ["book": "paper-new", "xuan": "paper-new", "gold": "indigo-gold", "stone": "lacquer-shell", "brass": "silk", "lacquer": "lacquer-shell", "diamond": "lacquer-shell",

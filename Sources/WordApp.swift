@@ -38,6 +38,8 @@ struct RootView: View {
             .padding(.bottom, 8)
         }
         .statusBarHidden()
+        .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
+        .onOpenURL { desk.open(file: $0) }
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
@@ -254,13 +256,24 @@ struct UniversePanel: View {
             Text(desk.universe.shape.hint).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(Multiverse.materials) { m in
-                        Button { desk.wear(material: m.id) } label: { swatch(m, on: m.id == now.id) }
-                            .buttonStyle(Press()).accessibilityLabel(m.name).accessibilityIdentifier("材质-\(m.id)")
+                    ForEach(desk.materials.filter { !$0.own }) { piece($0, now) }
+                    ForEach(desk.materials.filter(\.own)) { m in
+                        piece(m, now).contextMenu {
+                            Button("分享这份材质") { desk.give(m) }
+                            Menu("删掉") { Button("删掉，找不回来", role: .destructive) { desk.drop(m) } }
+                        }
                     }
+                    Button { desk.making = true } label: {
+                        VStack(spacing: 6) {
+                            Text("加").font(Kit.font(28)).foregroundStyle(Kit.red).frame(width: 60, height: 84)
+                                .overlay(Rectangle().strokeBorder(Kit.red.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                            Text("自己加").font(Kit.font(14))
+                        }.contentShape(.rect)
+                    }
+                    .buttonStyle(Press()).accessibilityLabel("自己加一种").accessibilityIdentifier("材质-加")
                 }.padding(.horizontal, 16)
             }
-            Text("照片：\(now.work)，\(now.holder)，公版").font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
+            Text(now.credit).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
             ScrollViewReader { r in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -291,10 +304,15 @@ struct UniversePanel: View {
         .sheet()
     }
 
+    private func piece(_ m: Material, _ now: Material) -> some View {
+        Button { desk.wear(material: m.id) } label: { swatch(m, on: m.id == now.id) }
+            .buttonStyle(Press()).accessibilityLabel(m.name).accessibilityIdentifier(m.own ? "材质-自己-\(m.name)" : "材质-\(m.id)")
+    }
+
     /// 实物照片裁下来的一块，上面用这种材料的字色写一个「永」
     private func swatch(_ m: Material, on: Bool) -> some View {
         VStack(spacing: 6) {
-            Rectangle().fill(ImagePaint(image: Image(uiImage: Self.photo(m.id))))
+            Rectangle().fill(ImagePaint(image: Image(uiImage: Self.photo(m))))
                 .frame(width: 60, height: 84)
                 .overlay(Text("永").font(Kit.font(38)).foregroundStyle(Material.color(m.text)))
                 .overlay(Rectangle().strokeBorder(on ? Kit.red : Kit.ink.opacity(0.18), lineWidth: on ? 2 : 0.5))
@@ -303,10 +321,10 @@ struct UniversePanel: View {
     }
 
     private static var made: [String: UIImage] = [:]
-    private static func photo(_ id: String) -> UIImage {
-        if let i = made[id] { return i }
-        let i = Photos.image(Library.folder.appending(path: "\(id)/base.jpg"))?.cropping(to: CGRect(x: 500, y: 700, width: 190, height: 260)).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
-        made[id] = i
+    private static func photo(_ m: Material) -> UIImage {
+        if let i = made[m.id] { return i }
+        let i = Photos.image(m.folder.appending(path: "base.jpg"))?.cropping(to: CGRect(x: 500, y: 700, width: 190, height: 260)).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
+        made[m.id] = i
         return i
     }
 }

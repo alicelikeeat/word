@@ -222,4 +222,35 @@ final class WordUITests: XCTestCase {
         let a = probe[0]; sleep(3)
         XCTAssertEqual(probe[0], a)
     }
+
+    /// 自己加一种材质：圈一块、挑写法、起名、换上
+    func test7OwnMaterial() {
+        app.terminate()
+        app.launchArguments = ["-fresh", "-fakeAI", "-fakePhoto"]
+        app.launch()
+        XCTAssertTrue(app.buttons["宇宙"].waitForExistence(timeout: 60)); sleep(2)
+        app.buttons["宇宙"].tap(); sleep(2)
+        let add = app.buttons["材质-加"]
+        find(add, "材质-"); shot("40-材质库"); add.tap()
+        XCTAssertTrue(app.buttons["就这一块"].waitForExistence(timeout: 20)); sleep(2)
+        shot("41-圈一块")
+        // 退回去看看几条路，再重新来
+        app.buttons["退一步"].tap(); sleep(1)
+        app.buttons["用我的接口"].tap(); sleep(1)
+        shot("45-几条路")
+        app.buttons["退一步"].tap(); sleep(2)
+        find(add, "材质-"); add.tap()
+        XCTAssertTrue(app.buttons["就这一块"].waitForExistence(timeout: 20)); sleep(2)
+        app.buttons["就这一块"].tap()
+        XCTAssertTrue(app.buttons["存进材质库"].waitForExistence(timeout: 60)); sleep(1)
+        app.buttons["写法-gold"].tap()
+        app.textFields["名字"].tap(); app.typeText("Linen")
+        shot("42-挑写法")
+        app.buttons["存进材质库"].tap()
+        XCTAssertTrue(app.buttons["好了"].waitForExistence(timeout: 30)); sleep(4)
+        XCTAssertTrue(probe[3].hasPrefix("own-"))
+        shot("43-换上了")
+        app.buttons["好了"].tap(); sleep(2)
+        shot("44-自己的材质")
+    }
 }

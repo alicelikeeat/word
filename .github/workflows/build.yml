@@ -27,7 +27,7 @@ jobs:
         include:
           - { part: a, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/test1ReadWriteRead" }
           - { part: d, only: "-only-testing:WordUITests/WordUITests/test3WriteOnThePainting" }
-          - { part: e, only: "-only-testing:WordUITests/WordUITests/test6Forms" }
+          - { part: e, only: "-only-testing:WordUITests/WordUITests/test6Forms -only-testing:WordUITests/WordUITests/test7OwnMaterial" }
           - { part: b, only: "-only-testing:WordUITests/WordUITests/test2UpgradeBookAndMine -only-testing:WordUITests/WordUITests/test5WetThenDry" }
           - { part: c, only: "-only-testing:WordUITests/WordUITests/test4Universes" }
     steps:

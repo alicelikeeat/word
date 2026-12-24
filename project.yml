@@ -30,6 +30,17 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        NSCameraUsageDescription: "拍一张纸、一块布或一面墙，做成写字的材质。照片只在手机里处理。"
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.alicelikeeat.wordmaterial
+            UTTypeDescription: "Word 材质"
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification: {public.filename-extension: [wordmaterial], public.mime-type: application/vnd.wordmaterial+json}
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: "Word 材质"
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.alicelikeeat.wordmaterial]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:

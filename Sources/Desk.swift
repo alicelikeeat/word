@@ -16,7 +16,10 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var far = false
     private(set) var universe = Universe()
     private(set) var frames = 0
-    var picking = false { didSet { if picking { hint = false } } }
+    var picking = false { didSet { if picking { hint = false; materials = Multiverse.materials } } }
+    /// 正在台子上做一份新材质
+    var making = false { didSet { if making { stopWriting() } } }
+    private(set) var materials = Multiverse.materials
     var note: String?
     var hint = !UserDefaults.standard.bool(forKey: "hintSeen")
 
@@ -65,6 +68,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func open() {
         guard !opened, view.bounds.width > 0 else { return }
         opened = true
+        view.stock(paper.streams.map(\.universe.material), wait: true)
         view.refresh(paper, animated: false)
         view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }), Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.y)) }))
         if !paper.streams.isEmpty { view.read(paper.streams[min(max(0, start), paper.streams.count - 1)].id, animated: false) }
@@ -361,12 +365,57 @@ final class Desk: NSObject, UITextViewDelegate {
 
     func wear(face: String? = nil, material: String? = nil) {
         if let face { universe.face = face }
-        if let material { universe.material = material }
-        dress()
+        guard let material else { return dress() }
+        // 自己的材质可能还没进显存，备好了再换，不闪一下别的纸
+        let id = view.current
+        view.stock(paper.streams.filter { $0.id != id }.map(\.universe.material) + [material]) { [weak self] in
+            guard let self, self.view.current == id else { return }
+            self.universe.material = material
+            self.dress()
+        }
+    }
+
+    // MARK: 自己的材质
+
+    /// 台子收起来了；做成了就换上看看
+    func gotMaterial(_ id: String?) {
+        making = false
+        materials = Multiverse.materials
+        guard let id else { return }
+        picking = true
+        wear(material: id)
+        say("收进材质库了，长按它能分享")
+    }
+
+    /// 别的 App 递来一个 .wordmaterial
+    func open(file u: URL) {
+        guard let d = Parcel.load(u) else { return say("这个文件打不开") }
+        say("正在打开材质")
+        Task { @MainActor in
+            do {
+                let p = try await Task.detached { try Parcel.open(d) }.value
+                gotMaterial(try Library.add(p.card, base: p.base, height: p.height))
+            } catch { say(error.localizedDescription) }
+        }
+    }
+
+    func give(_ m: Material) {
+        guard let u = Parcel.file(m) else { return say("没写成文件") }
+        view.window?.rootViewController?.present(UIActivityViewController(activityItems: [u], applicationActivities: nil), animated: true)
+    }
+
+    /// 删掉一份，正用着它的卷子换回旧纸
+    func drop(_ m: Material) {
+        for i in paper.streams.indices where paper.streams[i].universe.material == m.id { paper.streams[i].universe.material = Universe().material }
+        Library.remove(m.id)
+        materials = Multiverse.materials
+        if universe.material == m.id { universe.material = Universe().material }
+        refresh(animated: false); save()
+        say("删掉了")
     }
 
     /// 穿越：随便去一个没去过的宇宙
-    func jump() { universe = Multiverse.random(not: universe); dress() }
+    func jump() { let n = Multiverse.random(not: universe); wear(face: n.face, material: n.material) }
 
     private func dress() {
         if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { paper.streams[s].universe = universe }

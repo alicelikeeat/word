@@ -234,7 +234,7 @@ final class WordTests: XCTestCase {
         let want = UnsafeMutableRawBufferPointer.allocate(byteCount: one, alignment: 16)
         defer { want.deallocate() }
         for i in all.indices {
-            Photos.fill(all[i].id, want)
+            Photos.fill(all[i].folder, want)
             XCTAssertEqual(memcmp(want.baseAddress!, back.contents() + i * one, one), 0, all[i].id)
         }
     }
@@ -372,5 +372,102 @@ final class WordTests: XCTestCase {
         let q = Paper(); q.load(try JSONDecoder().decode(SavedPaper.self, from: JSONEncoder().encode(p.snapshot(last: nil))))
         XCTAssertEqual(q.streams[0].universe.shape, .bound); XCTAssertEqual(q.streams[0].y, 77)
         XCTAssertEqual(Multiverse.random(not: p.streams[0].universe).shape, .bound)
+    }
+
+    // MARK: 自己的材质
+
+    /// 一张左亮右暗、有细纹的「照片」
+    private func photo(_ w: Int = 900, _ h: Int = 1200, dark: Bool = false) -> CGImage {
+        var p = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h { for x in 0..<w {
+            let v = (dark ? 50.0 : 200.0) * (1.15 - 0.4 * Double(x) / Double(w)) + Double((x * 7919 + y * 6271) % 23) - 11
+            for (c, k) in [1.0, 0.92, 0.8].enumerated() { p[(y * w + x) * 4 + c] = UInt8(max(0, min(255, v * k))) }
+        } }
+        return p.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()! }
+    }
+    private func shelf(_ work: () throws -> Void) rethrows {
+        let old = Library.own
+        Library.own = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString); Multiverse.reload()
+        defer { try? FileManager.default.removeItem(at: Library.own); Library.own = old; Multiverse.reload() }
+        try work()
+    }
+    private func bytes(_ i: CGImage) -> [UInt8] { let d = i.dataProvider!.data! as Data; return [UInt8](d) }
+
+    /// 照片做成底：左右一样亮，四边接得上，细纹还在
+    func testAPhotoBecomesAnEvenTile() throws {
+        let start = Date(), m = try XCTUnwrap(Maker.make(photo()))
+        print("做一份材质用了 \(Date().timeIntervalSince(start)) 秒")
+        XCTAssertEqual(m.base.width, Photos.width); XCTAssertEqual(m.base.height, Photos.height)
+        let b = bytes(m.base), W = Photos.width, H = Photos.height, row = m.base.bytesPerRow
+        func mean(_ xs: Range<Int>, _ ys: Range<Int>) -> Double {
+            var s = 0.0; for y in ys { for x in xs { s += Double(b[y * row + x * 4]) } }; return s / Double(xs.count * ys.count)
+        }
+        XCTAssertEqual(mean(0..<200, 200..<600), mean(W - 200..<W, 200..<600), accuracy: 16)       // 原来差了七十多
+        XCTAssertEqual(mean(0..<6, 0..<H), mean(W - 6..<W, 0..<H), accuracy: 4)
+        XCTAssertEqual(mean(0..<W, 0..<6), mean(0..<W, H - 6..<H), accuracy: 4)
+        let h = bytes(m.height), some = stride(from: 0, to: h.count, by: 331).map { Double(h[$0]) }, avg = some.reduce(0, +) / Double(some.count)
+        let sd = (some.reduce(0) { $0 + ($1 - avg) * ($1 - avg) } / Double(some.count)).squareRoot()
+        XCTAssertEqual(avg, 128, accuracy: 4); XCTAssertEqual(sd, 42, accuracy: 12)
+    }
+
+    /// 不管底是什么颜色，字都读得清
+    func testOwnMaterialsAreAlwaysReadable() throws {
+        for c in [SIMD3<Float>(240, 235, 220), SIMD3(128, 128, 128), SIMD3(180, 60, 50), SIMD3(30, 40, 70), SIMD3(5, 5, 5), SIMD3(120, 110, 90)] {
+            for craft in [Material.Craft.ink, .gold, .shell, .press] {
+                let look = try XCTUnwrap(Maker.card(id: "x", name: "x", craft: craft, color: c, source: "")["look"] as? [String: Any])
+                func rgb(_ k: String) -> SIMD3<Float> { let v = (look[k] as! [String: Any])["value"] as! [Int]; return SIMD3(Float(v[0]), Float(v[1]), Float(v[2])) / 255 }
+                let b = c / 255
+                for (k, least) in [("text", Float(4)), ("mine", 4), ("note", 3.5)] { XCTAssertGreaterThan(Maker.contrast(b + (rgb(k) - b) * 0.95, b), least, "\(c) \(craft) \(k)") }
+            }
+        }
+    }
+
+    /// 存进库、打成一个文件、别人打开、再删掉
+    func testMaterialTravelsAsOneFile() throws {
+        try shelf {
+            let m = try XCTUnwrap(Maker.make(photo(dark: true))), before = Multiverse.materials.count
+            let id = try Library.add(Maker.card(id: "", name: "旧布", craft: .gold, color: m.color, source: "只在这部手机里"), base: m.base, height: m.height)
+            XCTAssertEqual(Multiverse.materials.count, before + 1)
+            let one = Multiverse.material(id)
+            XCTAssertEqual(one.name, "旧布"); XCTAssertEqual(one.craft, .gold); XCTAssertTrue(one.dark); XCTAssertTrue(one.own)
+            XCTAssertNotNil(Photos.pixels(one.folder.appending(path: "base.jpg"), Photos.width, Photos.height, gray: false))
+            XCTAssertNotNil(Photos.pixels(one.folder.appending(path: "height.jpg"), Photos.width, Photos.height, gray: true))
+            let d = try Parcel.pack(one.folder), back = try Parcel.open(d)
+            XCTAssertEqual(back.base.width, Photos.width); XCTAssertNil(back.card["files"]); XCTAssertNil(back.card["id"])
+            let two = try Library.add(back.card, base: back.base, height: back.height)
+            XCTAssertNotEqual(two, id); XCTAssertEqual(Multiverse.material(two).name, "旧布")
+            XCTAssertNotNil(Poster.png("月色入户，欣然起行。snow", on: one))
+            Library.remove(id); Library.remove(two); Library.remove("paper-old")
+            XCTAssertEqual(Multiverse.materials.count, before)
+        }
+        // 自带的也能打成文件
+        XCTAssertEqual(try Parcel.open(Parcel.pack(Multiverse.material("silk").folder)).card["name"] as? String, "绢")
+    }
+
+    /// 不对的文件都收不进来
+    func testBadFilesAreTurnedAway() throws {
+        XCTAssertThrowsError(try Parcel.open(Data("你好".utf8)))
+        XCTAssertThrowsError(try Parcel.open(Data(#"{"format":"word-material"}"#.utf8)))
+        var j = try XCTUnwrap(JSONSerialization.jsonObject(with: Parcel.pack(Multiverse.material("silk").folder)) as? [String: Any])
+        let good = j["files"]
+        j["files"] = ["base.jpg": "AAAA", "height.jpg": "AAAA", "../../evil": "AAAA"]
+        XCTAssertThrowsError(try Parcel.open(JSONSerialization.data(withJSONObject: j)))
+        j["files"] = good; j["source"] = ["name": "谁"]
+        XCTAssertThrowsError(try Parcel.open(JSONSerialization.data(withJSONObject: j)))
+    }
+
+    /// 发给玩家接口的只有描述；密钥只在请求头里；三种回答都认
+    func testOwnEndpointSendsOnlyTheWords() throws {
+        XCTAssertNil(Outside.url("http://a.com")); XCTAssertNil(Outside.url("a.com")); XCTAssertNil(Outside.url("https://u:p@a.com")); XCTAssertNotNil(Outside.url(" https://a.com/v1/images "))
+        let r = try Outside.request("竹纸", to: XCTUnwrap(Outside.url("https://a.com/v1")), model: "m", key: "k")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(r.httpBody)) as? [String: String])
+        XCTAssertEqual(body, ["prompt": "竹纸", "model": "m"]); XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer k")
+        let pic = try XCTUnwrap(Maker.jpeg(photo(120, 160), 0.9))
+        guard case .here(.picture) = try Outside.read(pic) else { return XCTFail() }
+        guard case .here(.picture) = try Outside.read(Data("{\"data\":[{\"b64_json\":\"\(pic.base64EncodedString())\"}]}".utf8)) else { return XCTFail() }
+        guard case .there(let u) = try Outside.read(Data(#"{"data":[{"url":"https://b.com/x.png"}]}"#.utf8)) else { return XCTFail() }
+        XCTAssertEqual(u.host(), "b.com")
+        guard case .here(.material) = try Outside.read(Parcel.pack(Multiverse.material("silk").folder)) else { return XCTFail() }
+        XCTAssertThrowsError(try Outside.read(Data(#"{"error":"no"}"#.utf8))); XCTAssertThrowsError(try Outside.read(Data(#"{"url":"http://b.com/x.png"}"#.utf8)))
     }
 }
