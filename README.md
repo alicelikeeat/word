@@ -17,6 +17,16 @@
 
 需要 iOS 26。安装包在 [Releases](../../releases)，未签名，用 TrollStore、AltStore 或 Sideloadly 自行签名。
 
+## 放书，排版
+
+「看全部」里的「放一本书」，或者从别的 App 分享过来。TXT（GBK、Big5、UTF-8、UTF-16）、EPUB 2 和 3、DOCX、ODT、RTF、PDF、Markdown、HTML、webarchive，和没上锁的 MOBI、AZW3（PalmDOC 压法）。扫描的 PDF 用系统自带的文字识别。带版权锁的不解。全在手机里读，只有贴网址时会去取那一页。
+
+- **一本书是一卷**，纸上只摊开眼前这一章，太长的章分成几页，所以几十万字的书也不占内存。读到头再拉一下是下一章。
+- 分章先听书自己的目录，没有目录就认「第几回」「卷几」「序」「Chapter 3」这样的行；书前面抄的目录不会当成章。
+- **一键排版**全是规则，只动空格、换行和标点：整本书一起看，折成一样宽的行接回去，诗的分行留着。排之前的样子留一份，随时退回；排完又写过字的那几页不退，免得丢字。
+
+书存在「文件」App 的 `书架` 里，一本一个文件夹。
+
 ## 材料都是真的
 
 纸、绢、漆不是算出来的花纹，是博物馆里实物的照片；字的颜色也从同一件东西上量来。
@@ -65,6 +75,9 @@
 | `Brush.c` | 从字形里算出笔毛的走向：哪里先枯，哪里后枯。每个字只算一次 |
 | `Matter.metal` | 铺卷子、落字：墨顺着纤维咬边，泥金有厚有薄，螺钿一片片拼 |
 | `PaperView.swift` | 镜头、手势、动画 |
+| `Reader.swift` `Zip.swift` `Markup.swift` `Pdf.swift` | 认格式、认编码、取出字、分章 |
+| `Tidy.swift` | 一键排版的规则，和怎么认章名 |
+| `Shelf.swift` | 书架：一章章存取，排版和撤回 |
 | `Maker.swift` `Workshop.swift` | 照片做成材质，和做材质的那张台子 |
 | `Outside.swift` `Shortcuts.swift` | 玩家自己的接口，和快捷指令 |
 | `Desk.swift` | 读、写、圈、升级、换宇宙 |
@@ -84,7 +97,7 @@
 brew install xcodegen && xcodegen generate && open Word.xcodeproj
 ```
 
-不碰苹果界面的部分（存取、旧纸升级、换着篇写、AI 的改动、发给接口的信）不用 Mac，在 Linux 上 `swift test` 就能测；材质库用 `python3 Tests/library.py` 查，笔毛用 `python3 Tests/brush.py` 查。
+不碰苹果界面的部分（存取、旧纸升级、换着篇写、AI 的改动、发给接口的信、读书和排版）不用 Mac，在 Linux 上 `swift test` 就能测；材质库用 `python3 Tests/library.py` 查，笔毛用 `python3 Tests/brush.py` 查。
 
 推送后 GitHub Actions 先在 Linux 上测这些，再在 Mac 上编译未签名 IPA，用模拟器看一遍长相、走一遍手势和键盘。提交说明带 `[发布]` 时，按 `VERSION` 和 `RELEASE_NOTES.md` 建一个 Release。加一种字体：把 `.ttf` 或 `.otf` 放进 `Sources/Fonts`，在 `faces` 里加一行，把许可文本放进 `Sources/Licenses`。只收允许随 App 分发的字体。
 

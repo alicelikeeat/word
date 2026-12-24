@@ -207,7 +207,8 @@ final class BookTests: XCTestCase {
         for n in c.pages.indices { got += Shelf.leaf(c.id, n)!.segs.flatMap { letters($0.text) } }
         let extra = c.pages.indices.contains(0) && c.pages[0].title == "书前" ? letters(c.name).count : 0
         XCTAssertEqual(got.count - extra, all.count)
-        let n = try { var n = Tidy.Count(); for x in b.chapters { _ = Shelf.tidy(Shelf.segs(x.lines), Tidy.Shape(b.chapters.flatMap(\.lines)), &n) }; return n }()
+        var n = Tidy.Count(); let shape = Tidy.Shape(b.chapters.flatMap(\.lines))
+        for x in b.chapters { _ = Shelf.tidy(Shelf.segs(x.lines), shape, &n) }
         print("读 排版：\(n.words)")
     }
 }

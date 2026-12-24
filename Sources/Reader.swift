@@ -75,6 +75,9 @@ enum Reader {
         }
         b.chapters = b.chapters.filter { !$0.lines.allSatisfy(Tidy.blank) || !$0.title.isEmpty }
         guard b.count > 0 else { throw Unreadable.empty }
+        // 有的文件用了自己造的字码，哪种字体都写不出来，先说清楚
+        let odd = b.chapters.reduce(0) { $0 + $1.lines.reduce(0) { $0 + $1.unicodeScalars.filter { (0xE000...0xF8FF).contains($0.value) || $0.value == 0xFFFD }.count } }
+        if odd > 0 { b.notice = "有 \(odd) 个字在原文件里就是坏的，会显示成空格子" }
         return b
     }
 
