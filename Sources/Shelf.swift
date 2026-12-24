@@ -1,0 +1,179 @@
+import Foundation
+
+/// 书架：一本书一个文件夹。纸上只摊开眼前这一页（一章，太长的章分成几页），整本书不进内存
+struct BookCard: Codable, Equatable, Identifiable {
+    struct Page: Codable, Equatable {
+        var title: String
+        var part: String?
+        /// 上一页那一章还没完，接着的
+        var more = false
+        var count = 0
+        /// 你在这一页写了多少字
+        var mine = 0
+    }
+    var id: String
+    var title: String, author: String, kind: String
+    var pages: [Page]
+    var tidied: Bool
+    var name: String { author.isEmpty ? title : "\(title) · \(author)" }
+    var count: Int { pages.reduce(0) { $0 + $1.count } }
+    var chapters: Int { pages.filter { !$0.more }.count }
+}
+
+/// 一页上的字，和上次停在哪里
+struct Leaf: Codable, Equatable {
+    var segs: [SavedSeg]
+    var x = 0.0, y = 0.0
+    var mine: String { segs.filter { $0.ink == .mine && !$0.text.allSatisfy(\.isWhitespace) }.map(\.text).joined(separator: "\n\n") }
+    /// 自己和 AI 添的字；和排版前比一比就知道后来有没有动过笔
+    var added: [String] { segs.filter { $0.ink == .mine || $0.ink == .ai }.map(\.text) }
+}
+
+enum Shelf {
+    /// 一页最多这么多字：排得快，手机不烫
+    static let most = 3600
+    #if canImport(Darwin)
+    static var folder = URL.documentsDirectory.appendingPathComponent("书架", isDirectory: true)
+    #else
+    static var folder = FileManager.default.temporaryDirectory.appendingPathComponent("书架", isDirectory: true)
+    #endif
+    private static let fm = FileManager.default
+    static func home(_ id: String) -> URL { folder.appendingPathComponent(id, isDirectory: true) }
+    private static func file(_ id: String, _ n: Int, before: Bool = false) -> URL { home(id).appendingPathComponent(before ? "原样-\(n).json" : "页-\(n).json") }
+
+    static func card(_ id: String) -> BookCard? { read(home(id).appendingPathComponent("书.json")) }
+    static func leaf(_ id: String, _ n: Int) -> Leaf? { read(file(id, n)) }
+    private static func read<T: Decodable>(_ u: URL) -> T? { (try? Data(contentsOf: u)).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    private static func write(_ v: some Encodable, _ u: URL) throws { try JSONEncoder().encode(v).write(to: u, options: .atomic) }
+    static func save(_ c: BookCard) throws { try write(c, home(c.id).appendingPathComponent("书.json")) }
+
+    /// 存一页；你写了多少字也记到书的目录里
+    static func save(_ l: Leaf, _ n: Int, of id: String) throws {
+        try write(l, file(id, n))
+        guard var c = card(id), c.pages.indices.contains(n) else { return }
+        let m = l.mine.filter { !$0.isWhitespace }.count
+        if c.pages[n].mine != m { c.pages[n].mine = m; try save(c) }
+    }
+
+    static func remove(_ id: String) { try? fm.removeItem(at: home(id)) }
+
+    /// 放一本书上架。tidy：顺手排好；原样的也留着，随时能退回去
+    static func add(_ d: Draft, tidy: Bool) throws -> BookCard {
+        let shape = Tidy.Shape(d.chapters.flatMap(\.lines)), id = UUID().uuidString
+        try fm.createDirectory(at: home(id), withIntermediateDirectories: true)
+        do {
+            var c = BookCard(id: id, title: d.title, author: d.author, kind: d.kind, pages: [], tidied: tidy)
+            for ch in d.chapters {
+                for (i, lines) in cut(ch.lines, shape).enumerated() {
+                    // 书前面没有题目的那一页，写书名
+                    let title = i > 0 ? "" : ch.title.isEmpty ? c.name : ch.title
+                    var raw = Leaf(segs: segs(lines))
+                    if !title.isEmpty { raw.segs.insert(SavedSeg(ink: .title, text: title, cont: false), at: 0) }
+                    let n = c.pages.count
+                    var good = raw, count = Tidy.Count()
+                    if tidy { good.segs = self.tidy(raw.segs, shape, &count); try write(raw, file(id, n, before: true)) }
+                    try write(good, file(id, n))
+                    c.pages.append(.init(title: ch.title.isEmpty ? "书前" : ch.title, part: ch.part, more: i > 0, count: lines.reduce(0) { $0 + $1.filter { !$0.isWhitespace }.count }))
+                }
+            }
+            guard !c.pages.isEmpty else { throw Unreadable.empty }
+            try save(c)
+            return c
+        } catch { remove(id); throw error }
+    }
+
+    /// 一章太长就分几页，只在一段的开头分
+    static func cut(_ lines: [String], _ shape: Tidy.Shape) -> [[String]] {
+        var ls: [String] = []
+        for l in lines {                                       // 整章只有一行的，先在句号那里断开
+            var c = Array(l)[...]
+            while c.count > most { let e = Sentence.end(Array(c), from: most * 2 / 3); guard e < c.count else { break }; ls.append(String(c.prefix(e))); c = c.dropFirst(e) }
+            ls.append(String(c))
+        }
+        guard ls.reduce(0, { $0 + $1.count }) > most * 5 / 4 else { return [ls] }
+        let start = Tidy.starts(ls, shape)
+        var out: [[String]] = [], cur: [String] = [], n = 0
+        for (i, l) in ls.enumerated() {
+            if start[i], !Tidy.blank(l), n + l.count > most, !cur.isEmpty { out.append(cur); cur = []; n = 0 }
+            cur.append(l); n += l.count
+        }
+        // 最后剩一点点，并进前一页
+        if n < most / 5, let l = out.last { out[out.count - 1] = l + cur } else { out.append(cur) }
+        return out
+    }
+
+    // MARK: 一行行的字和纸上的一段段
+
+    /// 空行记成下一段开头的换行；连着好几个也只算一个
+    static func segs(_ lines: [String]) -> [SavedSeg] {
+        var out: [SavedSeg] = [], gap = false
+        for l in lines {
+            if Tidy.blank(l) { gap = !out.isEmpty; continue }
+            out.append(SavedSeg(ink: .print, text: (gap ? "\n" : "") + l, cont: false)); gap = false
+        }
+        return out
+    }
+    static func lines(_ segs: some Sequence<SavedSeg>) -> [String] {
+        segs.flatMap { s -> [String] in s.text.hasPrefix("\n") ? ["", String(s.text.dropFirst())] : [s.text] }
+    }
+
+    /// 排一页：书的字一串串地排，自己写的单独理一理，插在中间的批注不挪地方
+    static func tidy(_ segs: [SavedSeg], _ shape: Tidy.Shape? = nil, _ n: inout Tidy.Count) -> [SavedSeg] {
+        var out: [SavedSeg] = [], run: [SavedSeg] = []
+        func close() {
+            guard !run.isEmpty else { return }
+            let cont = run[0].cont
+            out += Tidy.paragraphs(lines(run), shape, &n).enumerated().map { SavedSeg(ink: .print, text: $1, cont: $0 == 0 && cont) }
+            run = []
+        }
+        for s in segs {
+            switch s.ink {
+            case .print:
+                if s.cont, !run.isEmpty { close() }
+                run.append(s)
+            case .title: close(); out.append(SavedSeg(ink: .title, text: Tidy.clean(s.text, &n), cont: false))
+            case .mine: close(); out.append(SavedSeg(ink: .mine, text: Tidy.paragraphs(s.text.components(separatedBy: "\n"), nil, &n).joined(separator: "\n"), cont: s.cont))
+            case .ai: close(); out.append(s)
+            }
+        }
+        close()
+        return out
+    }
+
+    /// 整本排版。排之前的样子留一份
+    static func tidy(_ id: String) throws -> Tidy.Count {
+        guard var c = card(id) else { throw Unreadable.broken }
+        let all = try c.pages.indices.map { n in guard let l = leaf(id, n) else { throw Unreadable.broken }; return l }
+        let shape = Tidy.Shape(all.flatMap { lines($0.segs.filter { $0.ink == .print && !$0.cont }) })
+        var sum = Tidy.Count()
+        for (n, l) in all.enumerated() {
+            var count = Tidy.Count(), new = l
+            new.segs = tidy(l.segs, shape, &count)
+            if count.total > 0 { try write(l, file(id, n, before: true)); try write(new, file(id, n)) }
+            else { try? fm.removeItem(at: file(id, n, before: true)) }
+            sum = sum + count
+        }
+        c.tidied = true
+        try save(c)
+        return sum
+    }
+
+    /// 退回排版前。排完又写过字的那几页不退，免得把字弄丢；回来的是有几页没退
+    static func untidy(_ id: String) throws -> Int {
+        guard var c = card(id) else { throw Unreadable.broken }
+        var kept = 0
+        for n in c.pages.indices {
+            guard let old: Leaf = read(file(id, n, before: true)), let now = leaf(id, n) else { continue }
+            if old.added == now.added { try write(Leaf(segs: old.segs, x: now.x, y: now.y), file(id, n)); try? fm.removeItem(at: file(id, n, before: true)) } else { kept += 1 }
+        }
+        c.tidied = kept > 0
+        try save(c)
+        return kept
+    }
+
+    /// 你在这本书里写的字，一页页收起来
+    static func manuscript(_ id: String, except: Int) -> [(page: Int, text: String)] {
+        guard let c = card(id) else { return [] }
+        return c.pages.indices.filter { $0 != except && c.pages[$0].mine > 0 }.compactMap { n in leaf(id, n).map { (n, $0.mine) } }
+    }
+}

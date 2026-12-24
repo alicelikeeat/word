@@ -24,11 +24,14 @@ struct Stream: Identifiable {
     var segs: [Seg]
     /// 这一卷属于哪个宇宙：字体 × 材质
     var universe = Universe()
+    /// 是书架上的哪一本，摊开在第几页
+    var book: String?
+    var page = 0
     var mine: Bool { segs.allSatisfy { $0.ink == .mine } }
 }
 
-struct SavedSeg: Codable { var ink: Ink; var text: String; var cont: Bool }
-struct SavedStream: Codable { var title: String; var x: Double; var y: Double; var segs: [SavedSeg]; var universe: Universe? }
+struct SavedSeg: Codable, Equatable { var ink: Ink; var text: String; var cont: Bool }
+struct SavedStream: Codable { var title: String; var x: Double; var y: Double; var segs: [SavedSeg]; var universe: Universe?; var book: String?; var page: Int? }
 /// 第 1 版是一张无边的纸，每栏有自己的位置；第 2 版是一卷卷摞着的手卷，x 是展开到哪里，lastY 是停在第几卷
 struct SavedPaper: Codable { var version = 3; var streams: [SavedStream]; var lastX: Double?; var lastY: Double? }
 
@@ -103,6 +106,34 @@ final class Paper {
         streams.removeAll { $0.segs.isEmpty }
     }
 
+    // MARK: 书
+
+    /// 把书架上的一本摊开放到纸上
+    @discardableResult
+    func addBook(_ c: BookCard, page: Int = 0, at i: Int = 0, universe: Universe) -> Int? {
+        guard c.pages.indices.contains(page), let l = Shelf.leaf(c.id, page) else { return nil }
+        defer { nextSeg += 1 }
+        var s = Stream(id: nextSeg, title: c.name, x: l.x, y: l.y, segs: [], universe: universe)
+        s.book = c.id; s.page = page
+        nextSeg += 1
+        s.segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) }
+        streams.insert(s, at: min(max(0, i), streams.count))
+        return s.id
+    }
+
+    /// 眼前这一页写成能存的样子
+    func leaf(_ s: Int, x: Double, y: Double, pending: (seg: Int, text: String)? = nil) -> Leaf {
+        Leaf(segs: streams[s].segs.map { SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont) }, x: x, y: y)
+    }
+
+    /// 翻到第 n 页。眼前这一页要先存好
+    func turn(_ s: Int, to n: Int) -> Leaf? {
+        guard let id = streams[s].book, let l = Shelf.leaf(id, n) else { return nil }
+        streams[s].page = n
+        streams[s].segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) }
+        return l
+    }
+
     /// 换掉一段的文字；没变的头尾保留原来的编号
     func setText(_ seg: Int, _ new: [Character]) {
         guard let (s, g) = find(seg) else { return }
@@ -145,8 +176,10 @@ final class Paper {
     /// 顺着纸把你写的字收成一篇
     var manuscript: String {
         streams.compactMap { st -> String? in
-            let t = st.segs.filter { $0.ink == .mine }.map(\.text).joined(separator: "\n\n")
-            return t.isEmpty ? nil : t
+            var t = [(page: st.page, text: st.segs.filter { $0.ink == .mine }.map(\.text).joined(separator: "\n\n"))]
+            if let b = st.book { t = (t + Shelf.manuscript(b, except: st.page)).sorted { $0.page < $1.page } }
+            let all = t.map(\.text).filter { !$0.isEmpty }
+            return all.isEmpty ? nil : all.joined(separator: "\n\n")
         }.joined(separator: "\n\n")
     }
 
@@ -160,6 +193,8 @@ final class Paper {
     func snapshot(last: (Double, Double)?, pending: (seg: Int, text: String)? = nil) -> SavedPaper {
         SavedPaper(streams: streams.map { st in
             // 还没决定留不留的改动，存盘时按原文存
+            // 书的字存在书架上，这里只记是哪一本、第几页
+            st.book != nil ? SavedStream(title: st.title, x: st.x, y: st.y, segs: [], universe: st.universe, book: st.book, page: st.page) :
             SavedStream(title: st.title, x: st.x, y: st.y, segs: st.segs.map {
                 SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont)
             }, universe: st.universe)
@@ -172,6 +207,10 @@ final class Paper {
         let old = p.version < 2
         if old, !p.streams.contains(where: { $0.title.hasPrefix("记承天寺夜游") }) { Texts.first(self); Texts.sutra(self) }          // 旧版升上来，也看得到新样子
         for st in p.streams {
+            if let b = st.book {
+                if let c = Shelf.card(b) { addBook(c, page: min(st.page ?? 0, c.pages.count - 1), at: streams.count, universe: st.universe ?? Universe()) }
+                continue
+            }
             addStream(title: st.title, x: old ? 0 : st.x, y: old ? 0 : st.y, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
                       universe: old ? Texts.dress(st.title, st.universe) : p.version < 3 ? Texts.renew(st.title, st.universe) : st.universe ?? Universe())
         }

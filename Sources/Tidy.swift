@@ -54,20 +54,39 @@ enum Tidy {
         }
     }
 
-    /// 一行行的字 → 一段段的字。空行是空字符串
-    static func paragraphs(_ lines: [String], _ shape: Shape? = nil, _ n: inout Count) -> [String] {
-        let shape = shape ?? Shape(lines)
-        var out: [String] = [], before: (w: Int, open: Bool)?, gap = false        // open：上一行能不能往下接
-        for l in lines {
-            if blank(l) { if before != nil { gap = true; n.blanks += 1 }; continue }
+    /// 每一行是不是新一段的开头；不是的，是被折断的，该接回上一行
+    static func starts(_ lines: [String], _ shape: Shape) -> [Bool] {
+        var before: (w: Int, open: Bool)?, gap = false
+        return lines.map { l in
+            if blank(l) { if before != nil { gap = true }; return true }
             let t = trim(l), lead = width(l.prefix { $0.isWhitespace }), w = lead + width(t)
             let alone = heading(t) != nil || t.contains("\n")                     // 自己带着换行的一段是诗，或者本来就分好的
-            if shape.wrapped, let b = before, b.open, b.w >= shape.least, b.w <= shape.most, !alone, !(lead >= 2 && shape.byIndent), !(gap && shape.byGap) {
-                out[out.count - 1] = join(out[out.count - 1], t); n.joined += 1
-            } else { out.append(t) }
-            before = (w, !alone); gap = false
+            defer { before = (w, !alone); gap = false }
+            guard shape.wrapped, let b = before, b.open, b.w >= shape.least, b.w <= shape.most, !alone, !(lead >= 2 && shape.byIndent), !(gap && shape.byGap) else { return true }
+            return false
         }
-        return out.flatMap { split($0) }.map { clean($0, &n) }.filter { !$0.isEmpty }
+    }
+
+    /// 一行行的字 → 一段段的字。空行是空字符串。诗的两节之间留一个空行，写成下一段开头的换行
+    static func paragraphs(_ lines: [String], _ shape: Shape? = nil, _ n: inout Count) -> [String] {
+        let shape = shape ?? Shape(lines), first = starts(lines, shape), full = lines.filter { !blank($0) }
+        let gaps = zip(lines, lines.dropFirst()).filter { blank($0) && !blank($1) }.count
+        let verse = full.count >= 4 && gaps * 10 < full.count * 6 && full.allSatisfy { width(trim($0)) <= 40 }
+        var out: [String] = [], gap = 0
+        for (l, start) in zip(lines, first) {
+            if blank(l) { gap += 1; continue }
+            if start || out.isEmpty {
+                let keep = verse && gap > 0 && !out.isEmpty
+                n.blanks += gap - (keep ? 1 : 0)
+                out.append((keep ? "\n" : "") + trim(l))
+            } else { out[out.count - 1] = join(out[out.count - 1], trim(l)); n.joined += 1; n.blanks += gap }
+            gap = 0
+        }
+        n.blanks += gap
+        return out.flatMap { t -> [String] in
+            let lead = t.hasPrefix("\n") ? "\n" : ""
+            return split(String(t.dropFirst(lead.count))).map { clean($0, &n) }.filter { !$0.isEmpty }.enumerated().map { $0 == 0 ? lead + $1 : $1 }
+        }
     }
 
     /// 是不是被折成一样宽的行。是的话，多宽算满行

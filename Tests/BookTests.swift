@@ -122,4 +122,70 @@ final class BookTests: XCTestCase {
         for (g, w) in zip(b.chapters, want.chapters) { XCTAssertEqual(bare(tidy(g, b).joined()), bare(w.paras.joined())) }
         XCTAssertEqual(tidy(b.chapters[0], b).count, 2)
     }
+
+    // MARK: 书架
+
+    private func shelve(_ f: String, tidy: Bool) throws -> BookCard { try Shelf.add(Reader.open(bytes(f), name: f), tidy: tidy) }
+    override func setUp() { Shelf.folder = FileManager.default.temporaryDirectory.appendingPathComponent("书架-测试-\(UUID().uuidString)", isDirectory: true) }
+    override func tearDown() { try? FileManager.default.removeItem(at: Shelf.folder) }
+
+    func testABookOnThePaper() throws {
+        let c = try shelve("b-gbk.txt", tidy: true), p = Paper()
+        XCTAssertEqual(c.pages.map(\.title), ["第一回　湖心亭看雪", "第二回　桃花源记", "第三回　雪夜访戴"])
+        let id = try XCTUnwrap(p.addBook(c, universe: Universe()))
+        XCTAssertEqual(p.streams[0].id, id); XCTAssertEqual(p.streams[0].segs.count, 3)
+        // 点进书里写一句，翻走再翻回来，还在原处；整本书的字没动
+        let before = Shelf.leaf(c.id, 0)!
+        let new = p.open(after: 3, in: p.streams[0].segs[1].id)!
+        p.setText(new, Array("我也去过")); p.tidy()
+        try Shelf.save(p.leaf(0, x: 12, y: 0), 0, of: c.id)
+        XCTAssertNotNil(p.turn(0, to: 1)); XCTAssertEqual(p.streams[0].segs[0].text, "第二回　桃花源记"); XCTAssertEqual(p.manuscript, "我也去过")
+        let l = try XCTUnwrap(p.turn(0, to: 0))
+        XCTAssertEqual(l.x, 12); XCTAssertEqual(p.streams[0].segs.map(\.ink), [.title, .print, .mine, .print, .print]); XCTAssertEqual(Shelf.card(c.id)?.pages[0].mine, 4)
+        // 存盘再开：纸的文件里不装书，书和停的地方都在
+        let d = try JSONEncoder().encode(p.snapshot(last: nil)), q = Paper()
+        XCTAssertFalse(String(decoding: d, as: UTF8.self).contains("崇祯"))
+        q.load(try JSONDecoder().decode(SavedPaper.self, from: d))
+        XCTAssertEqual(q.streams[0].segs.map(\.text), p.streams[0].segs.map(\.text)); XCTAssertEqual(q.streams[0].x, 12)
+        // 退回排版前：写过字的那一页不动，别的回到一行行
+        XCTAssertEqual(try Shelf.untidy(c.id), 1)
+        XCTAssertGreaterThan(Shelf.leaf(c.id, 1)!.segs.count, 5)
+        XCTAssertEqual(Shelf.leaf(c.id, 0)!.mine, "我也去过")
+        XCTAssertNotEqual(Shelf.leaf(c.id, 0), before)
+    }
+
+    /// 原样放进来，再一键排版，和一放进来就排好，结果一样；撤回以后一字不差
+    func testTidyLaterIsTheSameAsTidyNow() throws {
+        for f in ["b-gbk.txt", "m-gbk.html", "e.md"] {
+            let a = try shelve(f, tidy: true), b = try shelve(f, tidy: false), raw = b.pages.indices.map { Shelf.leaf(b.id, $0) }
+            let n = try Shelf.tidy(b.id)
+            XCTAssertEqual(a.pages.indices.map { Shelf.leaf(a.id, $0) }, b.pages.indices.map { Shelf.leaf(b.id, $0) }, f)
+            if f == "b-gbk.txt" { XCTAssertGreaterThan(n.joined, 5) }
+            XCTAssertEqual(try Shelf.tidy(b.id).total, 0, f)
+            _ = try Shelf.untidy(a.id)
+            XCTAssertEqual(a.pages.indices.map { Shelf.leaf(a.id, $0) }, raw, f)
+        }
+    }
+
+    /// 几十万字、断了行的书：分好页，每页不超过上限，字一个不少，也不慢
+    func testALongBook() throws {
+        let paras = try sample().chapters.flatMap(\.paras).map { $0.replacingOccurrences(of: "\n", with: "") }
+        var ls: [String] = [], want = ""
+        for c in 1...120 {
+            ls += ["", "第\(c)回 山水之间", ""]
+            for i in 0..<40 { let t = Array("　　" + paras[(c + i) % paras.count]); want += t.dropFirst(2); var k = 0; while k < t.count { ls.append(String(t[k..<min(t.count, k + 35)])); k += 35 } }
+        }
+        let t0 = Date(), b = try Reader.open(Array(ls.joined(separator: "\n").utf8), name: "长.txt"), t1 = Date(), c = try Shelf.add(b, tidy: true)
+        print("读 长书：\(b.count) 字，\(c.pages.count) 页，读 \(t1.timeIntervalSince(t0)) 秒，排版上架 \(Date().timeIntervalSince(t1)) 秒")
+        XCTAssertEqual(c.chapters, 120)
+        var got = ""
+        for n in c.pages.indices { let l = Shelf.leaf(c.id, n)!, t = l.segs.filter { $0.ink == .print }.map(\.text).joined(); XCTAssertLessThan(t.count, Shelf.most * 2); got += t }
+        XCTAssertEqual(got, want)
+    }
+
+    func testStanzasStayApart() {
+        let l = ["轻轻的我走了", "正如我轻轻的来", "我轻轻的招手", "作别西天的云彩", "", "", "那河畔的金柳", "是夕阳中的新娘", "波光里的艳影", "在我的心头荡漾"]
+        let r = run(l)
+        XCTAssertEqual(r.0[4], "\n那河畔的金柳"); XCTAssertEqual(r.0.count, 8); XCTAssertEqual(r.1.blanks, 1)
+    }
 }
