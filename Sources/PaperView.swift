@@ -328,7 +328,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let right = bounds.width + (o + r.maxX) * baseK, left = right - min(r.width * baseK, bounds.width * 0.5)
         guard left < 40 || right > bounds.width - 4 || isFar else { return }
         current = id
-        fly(k: baseK, y: top(s, baseK), id: id, off: max(0, -r.maxX - 24), dur: 0.42)
+        fly(k: baseK, y: top(s, baseK), id: id, off: max(0, -r.maxX - (r.width < 200 ? 104 : 24)), dur: 0.42)      // 右边留两行上文
     }
 
     /// 键盘收走了，卷子落回原处

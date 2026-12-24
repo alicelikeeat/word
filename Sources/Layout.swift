@@ -68,7 +68,7 @@ enum Layout {
     static func title(_ chars: [Character], face: Face, small: Face) -> SegLayout {
         let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
         let name = Array(chars[..<dot]).map { $0.isWhitespace ? "　" : $0 }, count = CGFloat(max(1, name.reversed().drop { $0 == "　" }.count))
-        let size = max(38, min(71, (bottom - 64) / count))
+        let size = max(38, min(71, (bottom - 64) / count / max(1, face.scale * 0.96)))
         var out = column(name, font: face.font(size), style: Style(size: size, pitch: size * 1.08, track: 1, top: 0, bottom: bottom - 64))
         let shift = 65 - size * 0.54                               // 第一行的中线离卷首 65
         out.glyphs = out.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x - shift, y: $0.y, char: $0.char, mid: $0.mid) }
@@ -127,7 +127,7 @@ enum Layout {
             case .mark: h = one * 0.92
             case .open, .close: h = min(wide(i), s.size) * 0.86
             case .side: h = wide(i)
-            case .full: h = max(one, wide(i) * s.track * 0.98)
+            case .full: h = max(one, wide(i) * 0.96)
             }
             if k == .side, i == 0 || kinds[i - 1] != .side {       // 一个洋文词不从中间折断
                 var n = h, j = i + 1

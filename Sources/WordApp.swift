@@ -156,8 +156,14 @@ struct Dock: View {
             if phase != .far { Stamp(image: "seal-up", name: "升级", size: 40, caption: desk.hint) { desk.chooseHere() } }
             Spacer(minLength: 0)
             if phase == .far {
-                Stamp(image: "seal-back", name: "回到刚才", size: 32, caption: false) { desk.goBack() }
-                Stamp(image: "seal-new", name: "新的一卷", size: 32, caption: true) { desk.newScroll() }
+                HStack(spacing: 0) {
+                    named("seal-back", "回到刚才") { desk.goBack() }
+                    line
+                    named("seal-new", "新的一卷") { desk.newScroll() }
+                }
+                .fixedSize()
+                .sheet()
+                Spacer(minLength: 0)
             }
             if phase == .idle {
                 Stamp(image: "seal-draft", name: "成稿", size: 32, caption: desk.hint) { desk.share() }
@@ -165,6 +171,18 @@ struct Dock: View {
                 Stamp(image: "seal-all", name: "看全部", size: 32, caption: desk.hint) { desk.overview() }
             }
         }
+    }
+
+    /// 看全部时纸条上的两方印，旁边写着字
+    private func named(_ image: String, _ name: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            HStack(spacing: 8) {
+                Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: 28, height: 28)
+                Text(name).font(Kit.font(18))
+            }
+            .padding(.horizontal, 16).frame(height: 52).contentShape(.rect)
+        }
+        .buttonStyle(Press()).accessibilityLabel(name).accessibilityIdentifier(name)
     }
 
     private var choice: some View {

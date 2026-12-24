@@ -114,7 +114,11 @@ final class WordTests: XCTestCase {
             XCTAssertEqual(l.glyphs[0].x, -65, accuracy: 0.5)
         }
         XCTAssertEqual(Layout.title(Array("没有作者"), face: Multiverse.faces[0], small: Multiverse.faces[0]).glyphs.count, 4)
-        // 很长的题目缩小，不会伸到键盘那里去
+        // 六个字的题目写成一行；很长的缩小，不会伸到键盘那里去
+        for f in Multiverse.faces {
+            let l = Layout.title(Array("记承天寺夜游 · 苏轼"), face: f, small: Multiverse.face("kai"))
+            XCTAssertEqual(Set(l.glyphs.prefix(6).map { $0.x.rounded() }).count, 1, f.name)
+        }
         let long = Layout.title(Array("春江花月夜春江花月夜 · 张若虚"), face: Multiverse.faces[0], small: Multiverse.faces[0])
         XCTAssertLessThanOrEqual(long.height, Layout.bottom - 64 + 1)
     }
