@@ -5,6 +5,8 @@ struct GlyphKey: Hashable {
     let font: String; let size: CGFloat; let glyph: CGGlyph; var turned = false
     /// 竖排的点号按墨迹自己的中心放，和横排的不是同一格字模
     var inked = false
+    /// 补来的字笔画太粗，削掉这么多
+    var thin: CGFloat = 0
 }
 
 struct PlacedGlyph {
@@ -148,7 +150,7 @@ enum Layout {
             for run in CTLineGetGlyphRuns(ct) as? [CTRun] ?? [] {
                 let m = CTRunGetGlyphCount(run)
                 guard m > 0, let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String] else { continue }
-                let font = f as! CTFont, fs = CTFontGetSize(font), name = CTFontCopyPostScriptName(font) as String
+                let given = f as! CTFont, mended = mend(given, main: face.font(s.size).fontName, size: s.size), font = mended.font, fs = CTFontGetSize(font), name = CTFontCopyPostScriptName(font) as String
                 var gs = [CGGlyph](repeating: 0, count: m), ps = [CGPoint](repeating: .zero, count: m), ix = [CFIndex](repeating: 0, count: m), ad = [CGSize](repeating: .zero, count: m)
                 CTRunGetGlyphs(run, CFRange(), &gs); CTRunGetPositions(run, CFRange(), &ps); CTRunGetStringIndices(run, CFRange(), &ix)
                 CTFontGetAdvancesForGlyphs(font, .horizontal, gs, &ad, m)
@@ -156,7 +158,7 @@ enum Layout {
                     let ch = map[min(ix[k], total)]
                     if ch < chars.count, chars[ch].isWhitespace { continue }
                     let mid = CGPoint(x: ad[k].width / 2, y: fs * 0.36)
-                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k]), font: font, x: ps[k].x + mid.x + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
+                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k], thin: mended.thin), font: font, x: ps[k].x + mid.x / mended.scale + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
                 }
             }
             for c in map[at]..<max(map[at], map[last]) { out.carets[c] = CGPoint(x: CTLineGetOffsetForStringIndex(ct, starts[c], nil), y: top) }
@@ -189,7 +191,7 @@ enum Layout {
                 let k = at[i]
                 for p in shape([chars[k]], face.font(size))[0] {
                     let fs = CTFontGetSize(p.font)
-                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: CTFontCopyPostScriptName(p.font) as String, size: fs, glyph: p.glyph), font: p.font,
+                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: CTFontCopyPostScriptName(p.font) as String, size: fs, glyph: p.glyph, thin: p.thin), font: p.font,
                                                   x: x0 + (CGFloat(c) + 0.5) * step, y: y + step / 2, char: k, mid: CGPoint(x: p.adv / 2, y: fs * 0.36)))
                 }
                 out.carets[k] = CGPoint(x: x0 + CGFloat(c) * step, y: y)
@@ -270,11 +272,17 @@ enum Layout {
         return l.glyphs.map { g in
             guard r.contains(g.char), kind(chars[g.char]) == .full, let p = pieces[g.char - r.lowerBound].first, pieces[g.char - r.lowerBound].count == 1 else { return g }
             let fs = CTFontGetSize(p.font)
-            return PlacedGlyph(key: GlyphKey(font: CTFontCopyPostScriptName(p.font) as String, size: fs, glyph: p.glyph), font: p.font, x: g.x, y: g.y, char: g.char, mid: CGPoint(x: p.adv / 2, y: fs * 0.36))
+            return PlacedGlyph(key: GlyphKey(font: CTFontCopyPostScriptName(p.font) as String, size: fs, glyph: p.glyph, thin: p.thin), font: p.font, x: g.x, y: g.y, char: g.char, mid: CGPoint(x: p.adv / 2, y: fs * 0.36))
         }
     }
 
-    private struct Piece { let glyph: CGGlyph, font: CTFont, x: CGFloat, adv: CGFloat }
+    private struct Piece { let glyph: CGGlyph, font: CTFont, x: CGFloat, adv: CGFloat; var thin: CGFloat = 0 }
+
+    /// 这一截字是别的字体补来的：缩到和本来的字一样大
+    private static func mend(_ f: CTFont, main: String, size: CGFloat) -> (font: CTFont, scale: CGFloat, thin: CGFloat) {
+        let m = Multiverse.mend(main, with: CTFontCopyPostScriptName(f) as String)
+        return m.scale == 1 ? (f, 1, 0) : (CTFontCreateCopyWithAttributes(f, CTFontGetSize(f) * m.scale, nil, nil), m.scale, m.thin * size)
+    }
 
     /// 让 CoreText 挑字体、补缺字、合并组合符号，位置我们自己排
     private static func shape(_ chars: [Character], _ font: UIFont) -> [[Piece]] {
@@ -292,7 +300,8 @@ enum Layout {
             var ix = [CFIndex](repeating: 0, count: n), ad = [CGSize](repeating: .zero, count: n)
             CTRunGetGlyphs(run, CFRange(), &gs); CTRunGetPositions(run, CFRange(), &ps)
             CTRunGetStringIndices(run, CFRange(), &ix); CTRunGetAdvances(run, CFRange(), &ad)
-            for k in 0..<n where ix[k] < total { out[map[ix[k]]].append(Piece(glyph: gs[k], font: f as! CTFont, x: ps[k].x, adv: ad[k].width)) }
+            let m = mend(f as! CTFont, main: font.fontName, size: font.pointSize)
+            for k in 0..<n where ix[k] < total { out[map[ix[k]]].append(Piece(glyph: gs[k], font: m.font, x: ps[k].x, adv: ad[k].width * m.scale, thin: m.thin)) }
         }
         return out
     }
@@ -351,7 +360,7 @@ enum Layout {
         for p in ps {
             let fs = CTFontGetSize(p.font), name = CTFontCopyPostScriptName(p.font) as String
             func put(_ x: CGFloat, _ y: CGFloat, _ mid: CGPoint, _ turned: Bool) {
-                out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: p.glyph, turned: turned, inked: k == .point || k == .mark), font: p.font, x: x, y: y, char: i, mid: mid))
+                out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: p.glyph, turned: turned, inked: k == .point || k == .mark, thin: p.thin), font: p.font, x: x, y: y, char: i, mid: mid))
             }
             let heart = CGPoint(x: p.adv / 2, y: fs * 0.36)
             switch k {

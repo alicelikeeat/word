@@ -175,6 +175,18 @@ enum Multiverse {
     /// 这款字体最多枯到几分；补字的也按它自己的来
     static func brush(_ ps: String) -> Double { brushes[ps] ?? 0 }
 
+    /// 量出来的：字面多大，笔画多粗，都按字号 100 算。补字时照着缩放、削细，不跳出来
+    private static let build: [String: (face: CGFloat, stroke: CGFloat)] = [
+        "ChillCalligraphyChunQiu_QiuHong": (76.9, 7.4), "LingfeiQingkai-Bold": (79.8, 4.3), "LXGWWenKaiGB-Medium": (88.2, 7.5), "XuanZongTi-Regular": (92, 9.4), "MaShanZheng-Regular": (82.1, 7.8),
+        "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "ZhiMangXing-Regular": (70.7, 7.2),
+        "LongCang-Regular": (75.4, 5.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "NotoSerifSC-Medium": (91, 6.1)]
+    /// 用 other 的字补 main 的缺：缩放多少，笔画再削掉字号的几分之几
+    static func mend(_ main: String, with other: String) -> (scale: CGFloat, thin: CGFloat) {
+        guard main != other, let a = build[main], let b = build[other] else { return (1, 0) }
+        let k = a.face / b.face, over = b.stroke * k - a.stroke
+        return (k, over > 0.6 ? min(over, b.stroke * k * 0.45) / 100 : 0)
+    }
+
     private(set) static var materials = Library.load()
     static func reload() { materials = Library.load() }
 

@@ -80,6 +80,10 @@ final class Atlas {
             ctx.setFillColor(gray: 1, alpha: 1)
             var glyph = g.key.glyph, p = CGPoint(x: -g.mid.x, y: -g.mid.y)
             CTFontDrawGlyphs(g.font, &glyph, &p, 1, ctx)
+            if g.key.thin > 0, let path = CTFontCreatePathForGlyph(g.font, glyph, nil) {
+                ctx.translateBy(x: p.x, y: p.y); ctx.addPath(path)
+                ctx.setStrokeColor(gray: 0, alpha: 1); ctx.setLineWidth(g.key.thin); ctx.setLineJoin(.round); ctx.strokePath()
+            }
         }
         // 正文那么小的字只分浓淡，不露白，不用算；一开卷就有上千个
         if Multiverse.brush(g.key.font) > 0, !g.key.inked, g.key.size >= 30 { brush_hair(data, Int32(n), UInt32(g.key.glyph), out) }

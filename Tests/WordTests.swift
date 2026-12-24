@@ -523,4 +523,17 @@ final class WordTests: XCTestCase {
         print("扫描认字 passed：\(same) / \(want.count) 个字对，\(b.chapters.count) 章")
         XCTAssertGreaterThan(Double(same), Double(want.count) * 0.85); XCTAssertNotNil(b.notice)
     }
+
+    /// 补来的字和旁边的一样大，不跳出来
+    func testMendedCharactersMatchTheirNeighbours() {
+        for id in ["chun", "qiu", "lingfei", "xia", "youran", "longcang"] {
+            let f = Multiverse.face(id), l = Layout.lines(Array("余拏一小舟"), face: f, style: .page), c = Layout.seg(Array("余拏一小舟"), face: f, style: .print)
+            for l in [l, c] {
+                func box(_ g: PlacedGlyph) -> CGFloat { var k = g.key.glyph; let r = CTFontGetBoundingRectsForGlyphs(g.font, .horizontal, &k, nil, 1); return sqrt(r.width * r.height) }
+                let odd = l.glyphs[1], near = [0, 4].map { box(l.glyphs[$0]) }.reduce(0, +) / 2
+                XCTAssertEqual(l.glyphs.count, 5); XCTAssertNotEqual(odd.key.font, l.glyphs[0].key.font, id)
+                XCTAssertEqual(box(odd) / near, 1, accuracy: 0.22, "\(id) \(odd.key.font)")
+            }
+        }
+    }
 }
