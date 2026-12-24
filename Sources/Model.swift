@@ -152,8 +152,10 @@ final class Paper {
 
     // MARK: 存取
 
+    #if canImport(Darwin)
     static var file: URL { URL.documentsDirectory.appending(path: "纸.json") }
     static var draftFile: URL { URL.documentsDirectory.appending(path: "我写的字.md") }
+    #endif
 
     func snapshot(last: (Double, Double)?, pending: (seg: Int, text: String)? = nil) -> SavedPaper {
         SavedPaper(streams: streams.map { st in

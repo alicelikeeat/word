@@ -35,7 +35,8 @@ for i in ids:
         w, h = size(f / n)
         if min(w, h) < 512: bad.append(f"{i}/{n}: 太小 {w}x{h}")
     c = contrast(look["base"], look["text"])
+    # 正文 20 点，标准要求 3 以上，这里要到 4
     print(i, "字和底的对比", round(c, 1))
-    if c < 4:            # 正文 20 点，标准要求 3 以上 bad.append(f"{i}: 字看不清 {c:.1f}")
+    if c < 4: bad.append(f"{i}: 字看不清 {c:.1f}")
 print("\n".join(bad) or f"{len(ids)} 份都齐")
 sys.exit(bool(bad))
