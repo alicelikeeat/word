@@ -305,4 +305,59 @@ final class WordUITests: XCTestCase {
         app.buttons["好了"].tap(); sleep(2)
         shot("44-自己的材质")
     }
+
+    /// 放一本书：读进来、排好、看目录、翻章、在书里写、走了再回来字还在
+    func test8Book() {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Tests/Books/b-gbk.txt").path
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", file]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1)
+        shot("80-书到了")
+        app.buttons["原样放进去"].tap(); sleep(3)
+        XCTAssertEqual(probe[11], "0"); XCTAssertEqual(probe[8], "page")
+        shot("81-原样")
+        app.buttons["一键排版"].tap()
+        XCTAssertTrue(app.buttons["撤回"].waitForExistence(timeout: 20)); sleep(2)
+        shot("82-排好了")
+        app.buttons["撤回"].tap(); sleep(3)
+        XCTAssertFalse(book("是日更定矣，余拏一小舟，拥毳衣").exists)
+        app.buttons["一键排版"].tap(); XCTAssertTrue(app.buttons["就这样"].waitForExistence(timeout: 20)); app.buttons["就这样"].tap(); sleep(2)
+        XCTAssertTrue(book("是日更定矣，余拏一小舟，拥毳衣").exists)
+        // 目录跳章
+        app.buttons["目录"].tap(); sleep(2)
+        shot("83-目录")
+        app.buttons["章-1"].tap(); sleep(3)
+        XCTAssertEqual(probe[11], "1")
+        shot("84-第二回")
+        // 书里照样点一下就写
+        let f = book("晋太元中").frame
+        tap(f.midX, f.minY + 30); write("我也想去看看")
+        seenAboveKeyboard("我也想去"); shot("85-在书里写")
+        swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(2)
+        // 拉到头，使点劲，翻到下一回
+        for _ in 0..<4 where probe[11] == "1" { swipe(at(0.5, 0.75), at(0.5, 0.15)); sleep(2) }
+        XCTAssertEqual(probe[11], "2"); XCTAssertEqual(probe[5], "0")
+        shot("86-翻到第三回")
+        swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2)
+        XCTAssertEqual(probe[11], "1"); XCTAssertTrue(book("我也想去看看").exists)
+        // 换成手卷，左右拉也能翻章
+        app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-scroll"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(2)
+        shot("87-手卷里的书")
+        swipe(at(0.3, 0.4), at(0.95, 0.4)); sleep(2)
+        for _ in 0..<6 where probe[11] == "1" { swipe(at(0.12, 0.4), at(0.95, 0.4)); sleep(2) }
+        XCTAssertEqual(probe[11], "2")
+        shot("88-手卷翻章")
+        // 关掉再开，停在原处，写的字还在
+        sleep(3); app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch()
+        XCTAssertTrue(app.buttons["目录"].waitForExistence(timeout: 60)); sleep(3)
+        XCTAssertEqual(probe[11], "2")
+        app.buttons["目录"].tap(); sleep(1); app.buttons["章-1"].tap(); sleep(3)
+        XCTAssertTrue(book("我也想去看看").exists)
+        app.buttons["看全部"].tap(); sleep(2)
+        shot("89-书和卷子放在一起")
+        XCTAssertTrue(app.buttons["放一本书"].exists || app.staticTexts["放一本书"].exists)
+        // 收拾干净，别影响后面的测试
+        app.buttons["回到刚才"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(1)
+        app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
+        XCTAssertEqual(probe[11], "-1")
+    }
 }

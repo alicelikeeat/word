@@ -188,4 +188,26 @@ final class BookTests: XCTestCase {
         let r = run(l)
         XCTAssertEqual(r.0[4], "\n那河畔的金柳"); XCTAssertEqual(r.0.count, 8); XCTAssertEqual(r.1.blanks, 1)
     }
+
+    /// 真的长篇：《红楼梦》脂评本八十回。文件不在仓库里，有才测
+    func testRealNovel() throws {
+        let u = URL(fileURLWithPath: "/tmp/hlm/hlm_texts/340-脂砚斋重批红楼梦.txt")
+        guard let d = try? Data(contentsOf: u) else { return }
+        let t0 = Date(), b = try Reader.open([UInt8](d), name: "脂砚斋重批红楼梦.txt"), t1 = Date()
+        let c = try Shelf.add(b, tidy: true), t2 = Date()
+        let hui = b.chapters.filter { $0.title.hasPrefix("第") }
+        print("读 红楼梦：\(b.count) 字，\(b.chapters.count) 章，\(c.pages.count) 页，读 \(t1.timeIntervalSince(t0)) 秒，排版上架 \(t2.timeIntervalSince(t1)) 秒；头尾 \(b.chapters.prefix(3).map(\.title)) \(b.chapters.suffix(2).map(\.title))")
+        print("读 不像回目的：\(b.chapters.map(\.title).filter { !$0.hasPrefix("第") })")
+        print("读 最长一页：\(c.pages.map(\.count).max() ?? 0)；重复或跳号：\(zip(hui, hui.dropFirst()).filter { (Tidy.number(Array($1.title.dropFirst())[...])?.value ?? 0) != (Tidy.number(Array($0.title.dropFirst())[...])?.value ?? 0) + 1 }.map { $0.0.title + "→" + $0.1.title })")
+        XCTAssertEqual(hui.count, 80)
+        // 字一个不多一个不少
+        func letters(_ s: String) -> [Character] { s.filter { $0.isLetter || $0.isNumber } }
+        let all = letters(try Reader.text([UInt8](d)).text)
+        var got: [Character] = []
+        for n in c.pages.indices { got += Shelf.leaf(c.id, n)!.segs.flatMap { letters($0.text) } }
+        let extra = c.pages.indices.contains(0) && c.pages[0].title == "书前" ? letters(c.name).count : 0
+        XCTAssertEqual(got.count - extra, all.count)
+        let n = try { var n = Tidy.Count(); for x in b.chapters { _ = Shelf.tidy(Shelf.segs(x.lines), Tidy.Shape(b.chapters.flatMap(\.lines)), &n) }; return n }()
+        print("读 排版：\(n.words)")
+    }
 }

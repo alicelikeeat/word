@@ -172,7 +172,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     // MARK: 排字
 
     /// 纸上的字变了：没变的字挪到新位置，新写的字是湿的，去掉的字淡下去
-    func refresh(_ paper: Paper, tint: [UInt32: Float] = [:], animated: Bool = true) {
+    /// turning：书翻过一页，旧字不留影子，新字从头洇出来
+    func refresh(_ paper: Paper, tint: [UInt32: Float] = [:], animated: Bool = true, turning: Int? = nil) {
         guard atlas != nil else { return }
         let was = here?.index
         board.build(paper)
@@ -205,7 +206,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     } else {
                         n = Live(from: to, to: to, t0: t + min(0.7, Float(born) * 0.012), dur: animated ? 0.38 : 0, a0: 0, a1: 1,
                                  slot: slot, ink: ink, row: Float(row), born: -1, seed: 0)
-                        if animated, g.ink == .mine || g.ink == .ai || ink == 3 { n.born = n.t0; wetEnd = max(wetEnd, n.t0 + Self.dry) }
+                        if st.id == turning { n.t0 = t + min(0.35, Float(born) * 0.0012) }
+                        else if animated, g.ink == .mine || g.ink == .ai || ink == 3 { n.born = n.t0; wetEnd = max(wetEnd, n.t0 + Self.dry) }
                         born += 1
                     }
                     // 蘸墨的节奏：写下时是第几个字就一直是第几个，前面添了字也不跟着变
@@ -232,7 +234,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if !regenerating { regenerating = true; refresh(paper, tint: tint, animated: false); regenerating = false }
             return
         }
-        if animated {
+        if animated, turning == nil {
             for (key, old) in live where next[key] == nil {
                 var g = old
                 g.from = old.pos(t); g.to = g.from; g.t0 = t; g.dur = 0.34; g.a0 = 1; g.a1 = 0
@@ -325,6 +327,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         current = id
         fly(k: baseK, y: top(s, baseK), id: id, off: min(most(s, baseK), max(0, o ?? off[id] ?? 0)), down: min(deep(s), max(0, down[id] ?? 0)),
             dur: isFar ? 0.62 : 0.46, animated: animated)
+    }
+
+    /// 翻过一页以后停在哪里；end：往回翻的，停在上一页的末尾
+    func land(_ id: Int, x: CGFloat, y: CGFloat, end: Bool) {
+        guard let s = board.scroll(id) else { return }
+        inertia = .zero; flight = nil
+        off[id] = min(most(s, baseK), max(0, end ? .infinity : x)); down[id] = min(deep(s), max(0, end ? .infinity : y))
+        read(id, animated: false)
     }
 
     func restore(_ x: [Int: CGFloat], _ y: [Int: CGFloat]) { off = x; down = y }
@@ -622,6 +632,15 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         if rolling, let s = here, let d = down[current] { return d < -46 / k || d > deep(s) + 46 / k }
         return abs(b.off - (off[current] ?? 0)) * k > 46 || (isFar || k > baseK * 1.02) && abs(b.y - camY) > 46
     }
+    /// 书拉到头又使劲拉：松手就翻到后一章（1）或前一章（-1）
+    private func tug(_ s: Board.Scroll) -> Int {
+        guard !isFar, s.before || s.after else { return 0 }
+        if axis == .roll { return pulled < -34 && s.after ? 1 : pulled > 34 && s.before ? -1 : 0 }
+        guard axis == .along else { return 0 }
+        let o = off[s.id] ?? 0
+        return s.after && (o - most(s, k)) * k > 52 ? 1 : s.before && -o * k > 52 ? -1 : 0
+    }
+
     /// 拉过头了，自己弹回来
     private func tidyUp() {
         guard let b = bound(), let s = here else { return }
@@ -650,15 +669,17 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 down[current] = new
                 let rest = want + (new - old) * k
                 if abs(rest) > 0.01 {
-                    let end = rest > 0 && s.index == 0 || rest < 0 && s.index == board.scrolls.count - 1
+                    let end = rest > 0 && (s.index == 0 || s.before) || rest < 0 && (s.index == board.scrolls.count - 1 || s.after)
                     let pull = rest * (end ? 0.25 : 0.8)
                     pulled += pull; camY += pull
                 }
+                desk?.tugging(tug(s))
                 break
             }
             if axis != .across {
                 let over = abs(b.off - (off[current] ?? 0)) * k
                 off[current, default: 0] += (s.form.flat ? 0 : d.x) / k * (over > 0 ? max(0.12, 0.5 - over / 400) : 1)
+                if axis == .along { desk?.tugging(tug(s)) }
             }
             if axis == .across, !isFar {
                 // 头一卷往上、末一卷往下，拉不动
@@ -669,7 +690,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
         case .ended, .cancelled, .failed:
             dragging = false
+            desk?.tugging(0)
             guard !pinching, flight == nil else { break }
+            if let s = here, case let n = tug(s), n != 0, g.state == .ended { desk?.turn(by: n); break }
             if axis == .across && !isFar || axis == .roll && abs(pulled) > 1 {
                 guard let s = here else { break }
                 let turn = pulled < -bounds.height * 0.16 || v.y < -420 && pulled < 0 ? 1 : pulled > bounds.height * 0.16 || v.y > 420 && pulled > 0 ? -1 : 0

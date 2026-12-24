@@ -457,4 +457,70 @@ final class WordTests: XCTestCase {
         guard case .here(.material) = try Outside.read(Parcel.pack(Multiverse.material("silk").folder)) else { return XCTFail() }
         XCTAssertThrowsError(try Outside.read(Data(#"{"error":"no"}"#.utf8))); XCTAssertThrowsError(try Outside.read(Data(#"{"url":"http://b.com/x.png"}"#.utf8)))
     }
+
+    // MARK: 书
+
+    private static let books = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Books")
+
+    /// 四种样子里的一章书：长章名放得下、不叠字，后面还有一章就先不到画
+    func testAChapterFitsEveryForm() throws {
+        for f in Form.allCases {
+            let p = Paper(), title = "第一回　甄士隐梦幻识通灵　贾雨村风尘怀闺秀"
+            p.addStream(title: "红楼梦 · 曹雪芹", x: 0, y: 0, segs: [p.makeSeg(.title, title)] + (0..<30).map { _ in p.makeSeg(.print, "列位看官：“你道此书从何而来？”说起根由虽近荒唐，细按则深有趣味。") }, universe: f.dress)
+            p.streams[0].book = "x"; p.streams[0].pages = 3
+            var b = Board(); b.build(p)
+            let s = b.scrolls[0], t = try XCTUnwrap(b.box(p.streams[0].segs[0].id)), l = t.layout
+            XCTAssertTrue(s.after); XCTAssertFalse(s.before)
+            XCTAssertEqual(l.glyphs.count, title.filter { !$0.isWhitespace }.count, f.id); XCTAssertEqual(l.carets.count, title.count + 1, f.id)
+            for (i, g) in l.glyphs.enumerated() { for h in l.glyphs[(i + 1)...] { XCTAssertGreaterThan(hypot(g.x - h.x, g.y - h.y), g.key.size * 0.7, "\(f.id) \(title)") } }
+            XCTAssertLessThan(t.rect.maxY, f.flat ? 400 : 860, f.id)
+            if f == .scroll { XCTAssertGreaterThan(s.paint, 1e5); XCTAssertLessThan(s.length, s.text + 400) }
+            // 竖排的引号换成直角的，存着的字没变
+            let body = try XCTUnwrap(b.box(p.streams[0].segs[1].id)), quote = p.streams[0].segs[1].chars.firstIndex(of: "“")!
+            let g = try XCTUnwrap(body.layout.glyphs.first { $0.char == quote })
+            var u: [UniChar] = [f.flat ? 0x201C : 0x300C], want = [CGGlyph(0)]
+            CTFontGetGlyphsForCharacters(g.font, &u, &want, 1)
+            if !f.flat { XCTAssertEqual(g.key.glyph, want[0], f.id) }
+        }
+    }
+
+    private func pdf(scanned: Bool) throws -> Data {
+        let ls = try Reader.text([UInt8](Data(contentsOf: Self.books.appendingPathComponent("b-gbk.txt")))).text.components(separatedBy: "\r\n").dropFirst(8).filter { !$0.isEmpty }
+        let box = CGRect(x: 0, y: 0, width: 420, height: 595), font = UIFont(name: "PingFangSC-Regular", size: 11) ?? .systemFont(ofSize: 11)
+        func page(_ i: Int, _ c: CGContext) {
+            UIGraphicsPushContext(c); defer { UIGraphicsPopContext() }
+            UIColor.white.setFill(); c.fill(box)
+            let a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]
+            ("小品三则" as NSString).draw(at: CGPoint(x: 180, y: 24), withAttributes: a)
+            for (k, l) in ls.dropFirst(i * 8).prefix(8).enumerated() { (l as NSString).draw(at: CGPoint(x: 40, y: 60 + CGFloat(k) * 22), withAttributes: a) }
+            ("\(i + 1)" as NSString).draw(at: CGPoint(x: 205, y: 560), withAttributes: a)
+        }
+        return UIGraphicsPDFRenderer(bounds: box).pdfData { r in
+            for i in 0..<(ls.count + 7) / 8 {
+                r.beginPage()
+                if scanned {
+                    let f = UIGraphicsImageRendererFormat(); f.scale = 4
+                    UIGraphicsImageRenderer(bounds: box, format: f).image { page(i, $0.cgContext) }.draw(in: box)
+                } else { page(i, r.cgContext) }
+            }
+        }
+    }
+
+    func testPDFWithText() async throws {
+        let b = try await Pdf.open(pdf(scanned: false), name: "小品三则.pdf") { _ in }
+        XCTAssertEqual(b.chapters.map { $0.title.filter { !$0.isWhitespace } }, ["第一回湖心亭看雪", "第二回桃花源记", "第三回雪夜访戴"])
+        var n = Tidy.Count()
+        let p = Tidy.paragraphs(b.chapters[0].lines, Tidy.Shape(b.chapters.flatMap(\.lines)), &n)
+        XCTAssertEqual(p.count, 2, "\(b.chapters[0].lines)"); XCTAssertTrue(p[0].hasSuffix("舟中人两三粒而已。"), p[0])
+    }
+
+    /// 扫描的书：从图上认字
+    func testPDFScanned() async throws {
+        let want = try Reader.text([UInt8](Data(contentsOf: Self.books.appendingPathComponent("b-gbk.txt")))).text.components(separatedBy: "\r\n").dropFirst(8).joined().filter { Tidy.han($0) }
+        let b = try await Pdf.open(pdf(scanned: true), name: "扫描.pdf") { _ in }
+        let got = b.chapters.map { $0.title + $0.lines.joined() }.joined().filter { Tidy.han($0) }
+        let r = Revision(from: Array(got), to: Array(want)), same = r.parts.filter(\.same).reduce(0) { $0 + $1.old.count }
+        print("扫描认字 passed：\(same) / \(want.count) 个字对，\(b.chapters.count) 章")
+        XCTAssertGreaterThan(Double(same), Double(want.count) * 0.85); XCTAssertNotNil(b.notice)
+    }
 }

@@ -66,7 +66,7 @@ enum Shelf {
             for ch in d.chapters {
                 for (i, lines) in cut(ch.lines, shape).enumerated() {
                     // 书前面没有题目的那一页，写书名
-                    let title = i > 0 ? "" : ch.title.isEmpty ? c.name : ch.title
+                    let title = i > 0 ? "" : ch.title.isEmpty ? c.name : ch.title.replacingOccurrences(of: "·", with: "・")       // 题目里的 · 留给作者
                     var raw = Leaf(segs: segs(lines))
                     if !title.isEmpty { raw.segs.insert(SavedSeg(ink: .title, text: title, cont: false), at: 0) }
                     let n = c.pages.count

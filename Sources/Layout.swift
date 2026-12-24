@@ -176,6 +176,7 @@ enum Layout {
         out.flat = true; out.pitch = 1; out.size = 60; out.width = measure
         let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
         let at = chars[..<dot].indices.filter { !chars[$0].isWhitespace }, n = at.count
+        if n > 12 { return chapter(chars, face: face) }
         out.carets = Array(repeating: .zero, count: chars.count + 1)
         let rows: [Int] = n <= 1 ? [n] : n <= 4 ? [(n + 1) / 2, n / 2] : n <= 8 ? [(n + 1) / 2, n / 2] : stride(from: 0, to: n, by: 5).map { min(5, n - $0) }
         var y: CGFloat = 0, i = 0, free: CGFloat = 0
@@ -209,15 +210,41 @@ enum Layout {
         return out
     }
 
+    /// 长的章名，像「第一回 甄士隐梦幻识通灵 贾雨村风尘怀闺秀」：在空格处分行，头一行小，后面的大
+    private static func chapter(_ chars: [Character], face: Face) -> SegLayout {
+        var out = SegLayout()
+        out.flat = true; out.pitch = 1; out.size = 34; out.width = measure
+        out.carets = Array(repeating: .zero, count: chars.count + 1)
+        var y: CGFloat = 0, i = 0, row = 0
+        while i < chars.count {
+            if chars[i].isWhitespace { out.carets[i] = CGPoint(x: 0, y: y); i += 1; continue }
+            var j = i
+            while j < chars.count, !chars[j].isWhitespace { j += 1 }
+            let part = Array(chars[i..<j]), lead = row == 0 && part.count <= 8 && j < chars.count
+            let size: CGFloat = lead ? 22 : min(44, max(27, measure / CGFloat(part.count) / max(1, face.scale) * 0.98))
+            let l = lines(part, face: face, style: Style(size: size, pitch: size * 1.32, track: 1))
+            out.glyphs += l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + y, char: $0.char + i, mid: $0.mid) }
+            for (k, c) in l.carets.enumerated() { out.carets[i + k] = CGPoint(x: c.x, y: c.y + y) }
+            y += l.height + (lead ? 8 : 0); i = j; row += 1
+        }
+        out.height = y
+        return out
+    }
+
     /// 题目：一行大字，作者小字写在左边。「题目 · 作者」里的那个点不画
     static func title(_ chars: [Character], face: Face, small: Face) -> SegLayout {
         let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
-        let name = Array(chars[..<dot]).map { $0.isWhitespace ? "　" : $0 }, count = CGFloat(max(1, name.reversed().drop { $0 == "　" }.count))
-        var size = max(38, min(71, (bottom - 64) / count / max(1, face.scale * 0.96))), out = SegLayout()
+        var name = Array(chars[..<dot]).map { $0.isWhitespace ? "　" : $0 }, count = CGFloat(max(1, name.reversed().drop { $0 == "　" }.count)), rows: CGFloat = 1
+        if count > 12, name.contains("　") {                        // 长的章名在空格处分成几行
+            name = name.map { $0 == "　" ? "\n" : $0 }
+            let parts = name.split(separator: "\n")
+            count = CGFloat(parts.map(\.count).max() ?? 1); rows = CGFloat(name.split(separator: "\n", omittingEmptySubsequences: false).count)
+        }
+        var size = max(38, min(rows > 1 ? 52 : 71, (bottom - 64) / count / max(1, face.scale * 0.96))), out = SegLayout()
         while true {
             out = column(name, font: face.font(size), style: Style(size: size, pitch: size * 1.08, track: 1, top: 0, bottom: bottom - 64))
             // 有的字体字身比字号宽，排下来多出一行，就再小一点
-            guard size > 38, out.width > size * 1.08 * 1.5 else { break }
+            guard size > 38, out.width > size * 1.08 * (rows + 0.5) else { break }
             size = max(38, size * 0.95)
         }
         out.height = min(out.height, bottom - 64)                  // 题目后面的空格不算
@@ -270,7 +297,12 @@ enum Layout {
         return out
     }
 
-    private static func column(_ chars: [Character], font: UIFont, style s: Style, from: CGFloat = 0) -> SegLayout {
+    /// 竖排用直角引号。只换样子，存着的字不变
+    private static let upright: [Character: Character] = ["“": "「", "”": "」", "‘": "『", "’": "』"]
+
+    private static func column(_ given: [Character], font: UIFont, style s: Style, from: CGFloat = 0) -> SegLayout {
+        // 洋文词里的 ’ 是撇号，不是引号
+        let chars = given.indices.map { i in given[i] == "’" && i > 0 && given[i - 1].isASCII && given[i - 1].isLetter ? given[i] : upright[given[i]] ?? given[i] }
         var out = SegLayout()
         out.pitch = s.pitch; out.size = s.size
         let pieces = shape(chars, font), kinds = chars.map(kind), room = s.bottom - s.top, one = s.size * s.track

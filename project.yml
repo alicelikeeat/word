@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.7"
+    MARKETING_VERSION: "0.8"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGNING_ALLOWED: "NO"
   configs:
@@ -41,6 +41,19 @@ targets:
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
             LSItemContentTypes: [com.alicelikeeat.wordmaterial]
+          - CFBundleTypeName: "书"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.plain-text, org.idpf.epub-container, com.adobe.pdf, org.openxmlformats.wordprocessingml.document, public.rtf, public.html, com.apple.webarchive, net.daringfireball.markdown, org.oasis-open.opendocument.text, com.alicelikeeat.kindle]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: "Markdown"
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification: {public.filename-extension: [md, markdown]}
+          - UTTypeIdentifier: com.alicelikeeat.kindle
+            UTTypeDescription: "Kindle 书"
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: {public.filename-extension: [mobi, azw, azw3, prc]}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:
@@ -51,7 +64,7 @@ targets:
   WordTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources: [{path: Tests, excludes: [Books, "*.py"]}]
     dependencies: [{target: Word}]
     settings:
       base:

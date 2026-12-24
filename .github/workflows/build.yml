@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - run: git clone -q --depth 1 https://github.com/ffreemt/hlm-texts /tmp/hlm || true      # 拿一部真的长篇来试；取不到就少测一项
       - run: swift --version && swift test 2>&1 | grep -v "unhandled\|found .* file(s)\|^    /" | tail -300; exit ${PIPESTATUS[0]}
       - run: python3 Tests/library.py
       - run: python3 Tests/brush.py

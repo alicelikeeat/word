@@ -20,10 +20,26 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 正在台子上做一份新材质
     var making = false { didSet { if making { stopWriting() } } }
     private(set) var materials = Multiverse.materials
+    /// 眼前这一卷是哪本书；不是书就是空的
+    private(set) var book: BookCard?
+    private(set) var page = 0
+    /// 正在放进来的书
+    private(set) var arrival: Arrival?
+    /// 排版完，等你看一眼
+    private(set) var tidied: Tidied?
+    /// 拉到头了，松手会怎样
+    private(set) var tug: String?
+    var contents = false { didSet { if contents { hint = false; stopWriting(); clearChoice() } } }
+    var fetching = false
     var note: String?
     var hint = !UserDefaults.standard.bool(forKey: "hintSeen")
 
     struct Choice: Equatable { var seg: Int; var range: Range<Int>; var whole: Bool; var own: Bool; var done = false }
+    enum Arrival {
+        case reading(String)
+        case ready(Draft, Tidy.Count)
+    }
+    struct Tidied { var stream: Int, book: String?, count: Tidy.Count; var before: [Seg] = []; var after: [String] = [] }
     enum Pending {
         case rewrite(seg: Int, rev: Revision)
         case insert(seg: Int)
@@ -36,6 +52,9 @@ final class Desk: NSObject, UITextViewDelegate {
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var saver: Task<Void, Never>?
     @ObservationIgnored private var noteTimer: Task<Void, Never>?
+    @ObservationIgnored private var reader: Task<Void, Never>?
+    /// 每本书摊开的那一页，上次存的是什么样
+    @ObservationIgnored private var stored: [String: Leaf] = [:]
 
     override init() {
         super.init()
@@ -55,6 +74,10 @@ final class Desk: NSObject, UITextViewDelegate {
             paper.streams[0].universe = Universe(face: args[i + 1], material: args[i + 2], form: i + 3 < args.count ? Form(rawValue: args[i + 3])?.rawValue : nil)
         }
         if args.contains("-dark") { view.overrideUserInterfaceStyle = .dark }
+        #endif
+        for i in paper.streams.indices { if let b = paper.streams[i].book { stored[b] = paper.leaf(i, x: paper.streams[i].x, y: paper.streams[i].y) } }
+        #if DEBUG
+        if let i = args.firstIndex(of: "-book"), i + 1 < args.count { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.open(file: URL(fileURLWithPath: args[i + 1])) } }
         #endif
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -83,14 +106,15 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 手指一划就是在读：键盘自己退下，没写字的口子自己合上
     func startedReading() {
         seen()
-        picking = false
+        picking = false; contents = false; tidied = nil
         stopWriting()
     }
 
     private func seen() { if hint { hint = false; UserDefaults.standard.set(true, forKey: "hintSeen") } }
 
     func tapped(_ p: CGPoint, in id: Int) {
-        if picking { picking = false; return }
+        if picking || contents || tidied != nil { picking = false; contents = false; tidied = nil; return }
+        guard arrival == nil else { return }
         if choice != nil, working == nil { clearChoice(); return }
         seen()
         var hit = view.board.hit(p, in: id)
@@ -403,8 +427,9 @@ final class Desk: NSObject, UITextViewDelegate {
         say("收进材质库了，长按它能分享")
     }
 
-    /// 别的 App 递来一个 .wordmaterial
+    /// 别的 App 递来的，或者自己挑的一个文件：.wordmaterial 是材质，别的都当书
     func open(file u: URL) {
+        guard u.pathExtension.lowercased() == "wordmaterial" else { return bring(u) }
         guard let d = Parcel.load(u) else { return say("这个文件打不开") }
         say("正在打开材质")
         Task { @MainActor in
@@ -441,8 +466,209 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     private func syncUniverse() {
+        if let st = paper.streams.first(where: { $0.id == view.current }) {
+            if st.book != book?.id { book = st.book.flatMap(Shelf.card) }
+            if st.page != page { page = st.page }
+        }
         guard !writing, let c = view.here, c.universe != universe else { return }
         universe = c.universe
+    }
+
+    // MARK: 书
+
+    /// 读一个文件。大的书要一会儿，在后台读
+    func bring(_ u: URL) {
+        let name = u.lastPathComponent
+        take("正在打开《\(Reader.stem(name))》") { tell in
+            let open = u.startAccessingSecurityScopedResource()
+            defer { if open { u.stopAccessingSecurityScopedResource() } }
+            var got: Data?, trouble: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: u, options: .withoutChanges, error: &trouble) { got = try? Data(contentsOf: $0, options: .mappedIfSafe) }     // 云盘里的先取下来
+            guard let d = got else { throw Unreadable("这个文件读不到，先存到手机里再试") }
+            guard d.count < 400 << 20 else { throw Unreadable.huge }
+            return try await Desk.read(d, name, tell)
+        }
+    }
+
+    /// 剪贴板里的：是网址就取那一页，不然就当文字
+    func bringPasted() {
+        guard let s = UIPasteboard.general.string.map({ Tidy.trim($0) }), !s.isEmpty else { return say("剪贴板里没有文字") }
+        guard s.count < 2000, !s.contains(where: \.isWhitespace), let u = URL(string: s), let h = u.host(), ["http", "https"].contains(u.scheme?.lowercased()) else {
+            return take("正在读剪贴板") { _ in
+                var b = try Reader.open(Array(s.utf8), name: "")
+                b.kind = "剪贴板"
+                if b.title == "未题", let f = s.split(whereSeparator: \.isNewline).first { b.title = String(Tidy.trim(f).prefix(12)) }
+                return b
+            }
+        }
+        take("正在取 \(h)") { tell in
+            let (d, r) = try await URLSession.shared.data(from: u)
+            guard (r as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { throw Unreadable("这个网页打不开") }
+            guard d.count < 40 << 20 else { throw Unreadable.huge }
+            let last = r.suggestedFilename ?? u.lastPathComponent
+            return try await Desk.read(d, last.isEmpty ? h : last, tell)
+        }
+    }
+
+    private static func read(_ d: Data, _ name: String, _ tell: @escaping @Sendable (String) -> Void) async throws -> Draft {
+        let b = [UInt8](d)
+        return try Reader.kind(b, name: name) == .pdf ? await Pdf.open(d, name: name, tell) : Reader.open(b, name: name)
+    }
+
+    private func take(_ what: String, _ work: @escaping @Sendable (@escaping @Sendable (String) -> Void) async throws -> Draft) {
+        seen(); stopWriting(); clearChoice(); picking = false; contents = false; tidied = nil
+        reader?.cancel()
+        arrival = .reading(what)
+        reader = Task { @MainActor [weak self] in
+            let tell: @Sendable (String) -> Void = { t in Task { @MainActor in if case .reading = self?.arrival { self?.arrival = .reading(t) } } }
+            let job = Task.detached(priority: .userInitiated) {
+                let b = try await work(tell), shape = Tidy.Shape(b.chapters.flatMap(\.lines))
+                var n = Tidy.Count()
+                for c in b.chapters { _ = Shelf.tidy(Shelf.segs(c.lines), shape, &n) }
+                return (b, n)
+            }
+            do {
+                let (b, n) = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+                guard !Task.isCancelled, let self else { return }
+                self.arrival = .ready(b, n); self.buzz()
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.arrival = nil
+                self.say((error as? Unreadable)?.text ?? (error is URLError ? "网页取不到，看看网络" : "这个文件打不开"))
+            }
+        }
+    }
+
+    func refuse() { reader?.cancel(); reader = nil; arrival = nil }
+
+    /// 放上纸：在眼前这一卷的上面添一卷
+    func accept(tidy: Bool) {
+        guard case .ready(let b, _) = arrival else { return }
+        arrival = .reading("正在放上纸")
+        reader = Task { @MainActor [weak self] in
+            let c = try? await Task.detached(priority: .userInitiated) { try Shelf.add(b, tidy: tidy) }.value
+            guard let self else { return }
+            self.arrival = nil
+            guard let c, let id = self.paper.addBook(c, at: self.view.here?.index ?? 0, universe: Form.page.dress) else { return self.say("没放成，看看手机还有没有空间") }
+            self.stored[c.id] = Shelf.leaf(c.id, 0)
+            self.view.stock(self.paper.streams.map(\.universe.material)) { [weak self] in
+                guard let self else { return }
+                self.refresh(animated: false)
+                self.view.read(id, at: 0, animated: false)
+                self.syncUniverse(); self.save(); self.buzz()
+            }
+        }
+    }
+
+    /// 手上正拉着：n 是松手会翻去哪边
+    func tugging(_ n: Int) {
+        guard n != 0, let c = book else { if tug != nil { tug = nil }; return }
+        let p = c.pages[min(max(0, page + n), c.pages.count - 1)], t = p.more && n > 0 || n < 0 && c.pages[page].more ? "松手，接着读" : "松手，\(n > 0 ? "翻到" : "回到")\(p.title.prefix(16))"
+        if tug != t { tug = t; buzz() }
+    }
+
+    func turn(by n: Int) { turn(to: page + n, end: n < 0) }
+
+    /// 翻到第 n 页
+    func turn(to n: Int, end: Bool = false) {
+        contents = false
+        if pending != nil { keep() }
+        stopWriting(); clearChoice(); tidied = nil
+        guard let s = paper.streams.firstIndex(where: { $0.id == view.current }), let b = paper.streams[s].book, n >= 0, n < paper.streams[s].pages else { return }
+        guard n != paper.streams[s].page else { return view.read(view.current, at: 0) }
+        writeLeaf(s)
+        guard let l = paper.turn(s, to: n) else { return say("这一章打不开") }
+        stored[b] = l
+        refresh(turning: paper.streams[s].id)
+        view.land(paper.streams[s].id, x: 0, y: 0, end: end)
+        syncUniverse(); buzz(); save()
+    }
+
+    /// 把眼前这一页存回书架。没变就不写
+    private func writeLeaf(_ i: Int) {
+        guard let b = paper.streams[i].book else { return }
+        let id = paper.streams[i].id
+        var p: (Int, String)?
+        if case .rewrite(let seg, let rev) = pending { p = (seg, String(rev.original)) }
+        let l = paper.leaf(i, x: Double(view.off[id] ?? 0), y: Double(view.down[id] ?? 0), pending: p)
+        guard l != stored[b] else { return }
+        do { try Shelf.save(l, paper.streams[i].page, of: b); stored[b] = l } catch { say("没存上，看看手机还有没有空间") }
+        if book?.id == b { book = Shelf.card(b) }
+    }
+
+    /// 从纸上取下一本书
+    func takeDown() {
+        guard let b = book, let s = paper.streams.firstIndex(where: { $0.book == b.id }) else { return }
+        contents = false; tidied = nil
+        stopWriting()
+        paper.streams.remove(at: s)
+        stored[b.id] = nil; book = nil
+        if paper.streams.isEmpty { Texts.first(paper) }
+        refresh(animated: false)
+        Shelf.remove(b.id)
+        syncUniverse(); save(); say("取下来了")
+    }
+
+    // MARK: 一键排版
+
+    /// 眼前是书就排整本，是自己写的就排这一卷。只动空格、换行和标点
+    func tidy() {
+        contents = false
+        if pending != nil { keep() }
+        stopWriting(); clearChoice()
+        guard let s = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
+        let id = paper.streams[s].id
+        if let b = paper.streams[s].book {
+            writeLeaf(s)
+            arrival = .reading("正在排版")
+            reader = Task { @MainActor [weak self] in
+                let n = try? await Task.detached(priority: .userInitiated) { try Shelf.tidy(b) }.value
+                guard let self else { return }
+                self.arrival = nil
+                guard let n else { return self.say("没排成，书还是原来的样子") }
+                self.reload(b)
+                if n.total > 0 { self.tidied = Tidied(stream: id, book: b, count: n) } else { self.say(n.words) }
+            }
+            return
+        }
+        var n = Tidy.Count()
+        let old = paper.streams[s].segs, new = Shelf.tidy(old.map { SavedSeg(ink: $0.ink, text: $0.text, cont: $0.cont) }, nil, &n)
+        guard n.total > 0 else { return say(n.words) }
+        if new.count == old.count { for (g, w) in zip(old, new) where g.text != w.text { paper.setText(g.id, Array(w.text)) } }          // 没动的字留在原处，动了的游过去
+        else { paper.streams[s].segs = new.map { paper.makeSeg($0.ink, $0.text, cont: $0.cont) } }
+        paper.streams[s].segs.removeAll { $0.chars.isEmpty }
+        tidied = Tidied(stream: id, book: nil, count: n, before: old, after: paper.streams[s].segs.map(\.text))
+        refresh(); save(); buzz()
+    }
+
+    /// 撤回排版
+    func untidy() {
+        guard let t = tidied else { return untidyBook() }
+        tidied = nil
+        if t.book != nil { return untidyBook() }
+        guard let s = paper.streams.firstIndex(where: { $0.id == t.stream }), paper.streams[s].segs.map(\.text) == t.after else { return say("排完又写过字了，这一卷不退") }
+        paper.streams[s].segs = t.before
+        refresh(); save(); buzz()
+    }
+
+    func untidyBook() {
+        contents = false
+        guard let s = paper.streams.firstIndex(where: { $0.id == view.current }), let b = paper.streams[s].book else { return }
+        stopWriting(); writeLeaf(s)
+        guard let kept = try? Shelf.untidy(b) else { return say("没退成") }
+        reload(b)
+        say(kept > 0 ? "退回原样了；排完又写过字的 \(kept) 页没动" : "退回原样了")
+    }
+
+    func settleTidy() { tidied = nil }
+
+    private func reload(_ b: String) {
+        guard let s = paper.streams.firstIndex(where: { $0.book == b }), let l = paper.turn(s, to: paper.streams[s].page) else { return }
+        stored[b] = l; book = Shelf.card(b)
+        let id = paper.streams[s].id
+        refresh(turning: id)
+        view.land(id, x: view.off[id] ?? 0, y: view.down[id] ?? 0, end: false)
+        save(); buzz()
     }
 
     // MARK: 去哪
@@ -477,7 +703,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     // MARK: 杂
 
-    private func refresh(animated: Bool = true) {
+    private func refresh(animated: Bool = true, turning: Int? = nil) {
         var tint: [UInt32: Float] = [:]
         if case .rewrite(let seg, let rev) = pending {
             // AI 那段字本来就是青色，改动就换成朱色，免得看不出来
@@ -488,7 +714,7 @@ final class Desk: NSObject, UITextViewDelegate {
             let ids = paper.streams[s].segs[g].ids
             for i in charIndex(r.location)..<max(charIndex(r.location), min(ids.count, charIndex(r.location + r.length))) { tint[ids[i]] = 5 }
         }
-        view.refresh(paper, tint: tint, animated: animated)
+        view.refresh(paper, tint: tint, animated: animated, turning: turning)
         placePen()
     }
 
@@ -518,6 +744,7 @@ final class Desk: NSObject, UITextViewDelegate {
         for i in paper.streams.indices {
             paper.streams[i].x = Double(view.off[paper.streams[i].id] ?? 0); paper.streams[i].y = Double(view.down[paper.streams[i].id] ?? 0)
         }
+        for i in paper.streams.indices { writeLeaf(i) }
         var p: (Int, String)?
         if case .rewrite(let seg, let rev) = pending { p = (seg, String(rev.original)) }
         let snap = paper.snapshot(last: (0, Double(view.here?.index ?? 0)), pending: p), md = paper.manuscript

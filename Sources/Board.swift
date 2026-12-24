@@ -27,6 +27,8 @@ struct Board {
         var paint: CGFloat = 1e6, hills: CGFloat = 0
         /// 栏线画到哪里为止
         var frame: CGFloat = 0
+        /// 书的前面、后面还有没有一页
+        var before = false, after = false
     }
     /// 卷与卷之间隔多远，画有多宽
     static let gap: CGFloat = 190, picture: CGFloat = 937
@@ -38,6 +40,9 @@ struct Board {
     private(set) var scrolls: [Scroll] = []
     private var cache: [Int: (ids: [UInt32], key: String, layout: SegLayout)] = [:]
 
+    /// 段落编号 → 在 boxes 里的下标。一章书有上百段，挨个找太慢
+    private var place: [Int: Int] = [:]
+
     mutating func build(_ paper: Paper) {
         boxes = []; scrolls = []
         let old = cache
@@ -45,6 +50,7 @@ struct Board {
         for (n, st) in paper.streams.enumerated() {
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix { !$0.isNewline }.prefix(7)) } ?? ""
             var s = Scroll(id: st.id, title: st.title.isEmpty ? first : st.title, index: n, universe: st.universe)
+            s.before = st.book != nil && st.page > 0; s.after = st.book != nil && st.page + 1 < st.pages
             switch s.form {
             case .scroll: hand(st, &s, old)
             case .page: page(st, &s, old)
@@ -52,6 +58,7 @@ struct Board {
             }
             scrolls.append(s)
         }
+        place = Dictionary(uniqueKeysWithValues: boxes.enumerated().map { ($1.seg, $0) })
     }
 
     private typealias Cache = [Int: (ids: [UInt32], key: String, layout: SegLayout)]
@@ -60,7 +67,7 @@ struct Board {
     /// 手卷：正文，后面是画，字可以写在画的空水面上
     private mutating func hand(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
         let own = st.mine
-        var d: CGFloat = own ? 26 : 0, tail: CGFloat?, body: CGFloat = 0, last: Ink?
+        var d: CGFloat = own || st.segs.first?.ink != .title ? 26 : 0, tail: CGFloat?, body: CGFloat = 0, last: Ink?
         for (i, g) in st.segs.enumerated() {
             let end = Self.ends(st, i), style = Self.style(g, .scroll, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
             if end { body = d; d += 86; tail = d }
@@ -72,6 +79,7 @@ struct Board {
         s.tail = own ? 26 : tail ?? d + 86
         s.paint = s.tail - 26 + max(0, (own || tail != nil ? d - s.tail : 0) - Self.water)      // 写长了，画自己往左让
         s.length = s.paint + Self.picture
+        if s.after { s.paint = 1e6; s.length = max(d, s.tail) + 170 }                            // 书没读完，先不到画
         s.hills = own ? 0 : (tail == nil ? d : body) + 146
     }
 
@@ -106,7 +114,7 @@ struct Board {
     /// 白页：横排，往下翻
     private mutating func page(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
         let own = st.mine
-        var y: CGFloat = own ? 92 : 58, last: Ink?
+        var y: CGFloat = own || st.segs.first?.ink != .title ? 92 : 58, last: Ink?
         for (i, g) in st.segs.enumerated() {
             let end = Self.ends(st, i), style = Self.style(g, .page, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
             if let last { y += end ? 64 : last == .title ? 34 : last != g.ink ? 16 : 10 }
@@ -152,7 +160,7 @@ struct Board {
         return l
     }
 
-    func box(_ seg: Int) -> Box? { boxes.first { $0.seg == seg } }
+    func box(_ seg: Int) -> Box? { place[seg].map { boxes[$0] } }
     func scroll(_ id: Int) -> Scroll? { scrolls.first { $0.id == id } }
 
     enum Hit: Equatable {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main
 struct WordApp: App {
@@ -30,7 +31,7 @@ struct RootView: View {
         ZStack {
             PaperHost(desk: desk).ignoresSafeArea().ignoresSafeArea(.keyboard)
             VStack(spacing: 12) {
-                Banner(text: desk.note)
+                Banner(text: desk.tug ?? desk.note)
                 Spacer(minLength: 0)
                 // 第一次的提示放在下面，不压住题目
                 Banner(text: desk.hint && desk.note == nil && !desk.picking && !desk.writing ? "左右滑是读，点一下就写，上下滑换一篇" : nil).padding(.bottom, 12)
@@ -41,11 +42,12 @@ struct RootView: View {
         }
         .statusBarHidden()
         .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
+        .fileImporter(isPresented: $desk.fetching, allowedContentTypes: [.item]) { if case .success(let u) = $0 { desk.open(file: u) } }
         .onOpenURL { desk.open(file: $0) }
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))")
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif
@@ -125,8 +127,11 @@ struct Banner: View {
 struct Dock: View {
     let desk: Desk
 
-    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking }
+    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking, arriving, contents, tidied }
     private var phase: Phase {
+        if desk.arrival != nil { return .arriving }
+        if desk.contents { return .contents }
+        if desk.tidied != nil { return .tidied }
         if desk.working != nil { return .working }
         if desk.picking { return .picking }
         if desk.choice?.done == true { return .choice }
@@ -143,6 +148,9 @@ struct Dock: View {
             case .working: working.transition(slide)
             case .pending: pending.transition(slide)
             case .picking: UniversePanel(desk: desk).transition(slide)
+            case .arriving: ArrivalPanel(desk: desk).transition(slide)
+            case .contents: ContentsPanel(desk: desk).transition(slide)
+            case .tidied: tidied.transition(slide)
             }
         }
         .animation(.easeOut(duration: 0.24), value: phase)
@@ -159,12 +167,20 @@ struct Dock: View {
                     named("seal-back", "回到刚才") { desk.goBack() }
                     line
                     named("seal-new", "新的一卷") { desk.newScroll() }
+                    line
+                    Menu {
+                        Button("从文件里挑", systemImage: "folder") { desk.fetching = true }
+                        Button("剪贴板里的文字或网址", systemImage: "doc.on.clipboard") { desk.bringPasted() }
+                    } label: { tag("seal-book", "放一本书") }
+                        .accessibilityLabel("放一本书").accessibilityIdentifier("放一本书")
                 }
                 .fixedSize()
                 .sheet()
                 Spacer(minLength: 0)
             }
             if phase == .idle {
+                if desk.book != nil { Stamp(image: "seal-toc", name: "目录", size: 32, caption: desk.hint) { desk.contents = true } }
+                Stamp(image: "seal-tidy", name: "一键排版", size: 32, caption: false) { desk.tidy() }
                 Stamp(image: "seal-draft", name: "成稿", size: 32, caption: desk.hint) { desk.share() }
                 Stamp(image: "seal-face", name: "换字换纸", size: 32, caption: desk.hint, id: "宇宙") { desk.picking = true }
                 Stamp(image: "seal-all", name: "看全部", size: 32, caption: desk.hint) { desk.overview() }
@@ -174,14 +190,30 @@ struct Dock: View {
 
     /// 看全部时纸条上的两方印，旁边写着字
     private func named(_ image: String, _ name: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            HStack(spacing: 8) {
-                Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: 28, height: 28)
-                Text(name).font(Kit.font(18))
-            }
-            .padding(.horizontal, 16).frame(height: 52).contentShape(.rect)
-        }
+        Button(action: act) { tag(image, name) }
         .buttonStyle(Press()).accessibilityLabel(name).accessibilityIdentifier(name)
+    }
+
+    private func tag(_ image: String, _ name: String) -> some View {
+        HStack(spacing: 6) {
+            Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: 26, height: 26)
+            Text(name).font(Kit.font(16)).foregroundStyle(Kit.ink).fixedSize()
+        }
+        .padding(.horizontal, 10).frame(height: 52).contentShape(.rect)
+    }
+
+    /// 排版完：说清楚动了什么，不满意就撤回
+    private var tidied: some View {
+        VStack(spacing: 0) {
+            Text(desk.tidied?.count.words ?? "").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.75)).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 12).padding(.horizontal, 16).accessibilityIdentifier("排版说明")
+            HStack(spacing: 0) {
+                word("撤回", Kit.ink) { desk.untidy() }
+                line
+                word("就这样", Kit.red) { desk.settleTidy() }
+            }.fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 6).sheet()
     }
 
     private var choice: some View {
@@ -360,5 +392,116 @@ struct FaceShelf: View {
             .contentShape(.rect)
         }
         .buttonStyle(Press()).id(f.id).accessibilityLabel(f.name).accessibilityIdentifier("字体-\(f.id)")
+    }
+}
+
+/// 书到了：先说清楚是什么，再问要不要顺手排好
+struct ArrivalPanel: View {
+    let desk: Desk
+
+    var body: some View {
+        switch desk.arrival {
+        case .reading(let t):
+            HStack(spacing: 6) {
+                Text(t).font(Kit.font(17)).lineLimit(1).monospacedDigit().padding(.leading, 20)
+                Button { desk.refuse() } label: { Text("停下").font(Kit.font(17)).foregroundStyle(Kit.red).padding(.horizontal, 16).frame(height: 50).contentShape(.rect) }.buttonStyle(Press())
+            }.sheet()
+        case .ready(let b, let n):
+            VStack(alignment: .leading, spacing: 8) {
+                Text(b.title).font(Kit.font(24)).lineLimit(2)
+                Text(([b.author].filter { !$0.isEmpty } + ["\(b.chapters.count) 章", Self.size(b.count), b.kind]).joined(separator: "，")).font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).accessibilityIdentifier("书的大小")
+                if let w = b.notice { Text(w).font(Kit.font(14)).foregroundStyle(Kit.red) }
+                Text(n.total > 0 ? "一键排版会\(n.words)。字一个不改，随时能撤回。" : "\(n.words)。").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 0) {
+                    act("算了", Kit.ink) { desk.refuse() }
+                    if n.total > 0 {
+                        act("原样放进去", Kit.ink) { desk.accept(tidy: false) }
+                        act("排好放进去", Kit.red) { desk.accept(tidy: true) }
+                    } else { act("放进去", Kit.red) { desk.accept(tidy: false) } }
+                }.padding(.horizontal, -8)
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheet()
+        case nil: EmptyView()
+        }
+    }
+
+    static func size(_ n: Int) -> String { n < 10000 ? "\(n) 字" : String(format: "%.1f 万字", Double(n) / 10000) }
+
+    private func act(_ t: String, _ c: Color, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Text(t).font(Kit.font(18)).foregroundStyle(c).fixedSize().frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityIdentifier(t)
+    }
+}
+
+/// 目录：跳到哪一章；整本书的事也在这里
+struct ContentsPanel: View {
+    let desk: Desk
+    @State private var sure = false
+
+    var body: some View {
+        if let b = desk.book {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(b.title).font(Kit.font(22)).lineLimit(1)
+                    Text(([b.author].filter { !$0.isEmpty } + ["\(b.chapters) 章", ArrivalPanel.size(b.count), "读到 \(Self.percent(b, desk.page))"]).joined(separator: "，")).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68))
+                }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 10)
+                rule
+                ScrollViewReader { r in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Self.rows(b), id: \.page) { row($0, b) }
+                        }.padding(.vertical, 6)
+                    }
+                    .frame(height: min(380, CGFloat(b.chapters) * 44 + 40))
+                    .onAppear { r.scrollTo(Self.start(b, desk.page), anchor: .center) }
+                }
+                rule
+                HStack(spacing: 0) {
+                    small(sure ? "真的取下" : "取下这本书", Kit.ink) { if sure { desk.takeDown() } else { sure = true } }
+                    small(b.tidied ? "退回原样" : "一键排版", Kit.ink) { b.tidied ? desk.untidyBook() : desk.tidy() }
+                    small("合上", Kit.red) { desk.contents = false }
+                }
+                if sure { Text("书和写在书里的字都会删掉，找不回来").font(Kit.font(12)).foregroundStyle(Kit.red).frame(maxWidth: .infinity).padding(.bottom, 10) }
+            }
+            .sheet()
+        }
+    }
+
+    private struct Row { let page: Int, title: String, part: String?, mine: Int }
+    /// 一章分成几页的，只列一次
+    private static func rows(_ b: BookCard) -> [Row] {
+        var out: [Row] = [], part: String?
+        for (i, p) in b.pages.enumerated() {
+            if p.more, let l = out.last { out[out.count - 1] = Row(page: l.page, title: l.title, part: l.part, mine: l.mine + p.mine); continue }
+            out.append(Row(page: i, title: p.title, part: p.part != part ? p.part : nil, mine: p.mine)); part = p.part
+        }
+        return out
+    }
+    private static func start(_ b: BookCard, _ page: Int) -> Int { var i = min(page, b.pages.count - 1); while i > 0, b.pages[i].more { i -= 1 }; return i }
+    private static func percent(_ b: BookCard, _ page: Int) -> String {
+        let done = b.pages.prefix(page).reduce(0) { $0 + $1.count }
+        return "\(Int(Double(done) / Double(max(1, b.count)) * 100))%"
+    }
+
+    private func row(_ r: Row, _ b: BookCard) -> some View {
+        let on = Self.start(b, desk.page) == r.page
+        return VStack(alignment: .leading, spacing: 0) {
+            if let p = r.part { Text(p).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 20).padding(.top, 12) }
+            Button { desk.turn(to: r.page) } label: {
+                HStack {
+                    Text(r.title).font(Kit.font(17)).lineLimit(1).foregroundStyle(on ? Kit.red : Kit.ink)
+                    Spacer(minLength: 8)
+                    if r.mine > 0 { Text("写了 \(r.mine) 字").font(Kit.font(12)).foregroundStyle(Kit.red.opacity(0.8)) }
+                }.padding(.horizontal, 20).frame(height: 44).contentShape(.rect)
+            }.buttonStyle(Press()).accessibilityIdentifier("章-\(r.page)").accessibilityAddTraits(on ? .isSelected : [])
+        }.id(r.page)
+    }
+
+    private var rule: some View { Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5) }
+    private func small(_ t: String, _ c: Color, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Text(t).font(Kit.font(17)).foregroundStyle(c).frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityIdentifier(t)
     }
 }

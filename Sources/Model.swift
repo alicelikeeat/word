@@ -26,7 +26,7 @@ struct Stream: Identifiable {
     var universe = Universe()
     /// 是书架上的哪一本，摊开在第几页
     var book: String?
-    var page = 0
+    var page = 0, pages = 0
     var mine: Bool { segs.allSatisfy { $0.ink == .mine } }
 }
 
@@ -114,7 +114,7 @@ final class Paper {
         guard c.pages.indices.contains(page), let l = Shelf.leaf(c.id, page) else { return nil }
         defer { nextSeg += 1 }
         var s = Stream(id: nextSeg, title: c.name, x: l.x, y: l.y, segs: [], universe: universe)
-        s.book = c.id; s.page = page
+        s.book = c.id; s.page = page; s.pages = c.pages.count
         nextSeg += 1
         s.segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) }
         streams.insert(s, at: min(max(0, i), streams.count))
