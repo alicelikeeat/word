@@ -1,0 +1,124 @@
+import Foundation
+import XCTest
+@testable import Word
+
+/// 读书和排版。样书在 Tests/Books，同一本小书写成了各种格式，内容该一字不差
+final class BookTests: XCTestCase {
+    private struct Sample: Decodable { struct C: Decodable { let title: String, paras: [String] }; let title: String, author: String, chapters: [C] }
+    private static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Books")
+    private func bytes(_ n: String) throws -> [UInt8] { [UInt8](try Data(contentsOf: Self.folder.appendingPathComponent(n))) }
+    private func sample() throws -> Sample { try JSONDecoder().decode(Sample.self, from: Data(contentsOf: Self.folder.appendingPathComponent("样书.json"))) }
+    private func bare(_ s: String) -> String { String(s.filter { !$0.isWhitespace }) }
+
+    private func tidy(_ c: Chapter) -> [String] { var n = Tidy.Count(); return Tidy.paragraphs(c.lines, &n) }
+
+    func testEveryFormatReadsTheSameBook() throws {
+        let want = try sample()
+        for f in ["a-utf8.txt", "b-gbk.txt", "c-utf16.txt", "e.md", "f-epub3.epub", "g-epub2.epub", "h-pandoc.docx", "i-pandoc.odt", "j-page.html", "k-office.docx", "k-office.odt", "k-office.rtf", "l-gbk.rtf", "m-gbk.html", "n.webarchive", "o.mobi", "q-anchor.epub"] {
+            do {
+                let b = try Reader.open(bytes(f), name: f), cs = b.chapters.filter { Tidy.heading($0.title) == 2 }
+                XCTAssertEqual(cs.map { bare($0.title) }, want.chapters.map { bare($0.title) }, "\(f) 章名，读到 \(b.chapters.map(\.title))")
+                for (g, w) in zip(cs, want.chapters) {
+                    XCTAssertEqual(bare(tidy(g).joined()), bare(w.paras.joined()), "\(f) \(w.title)")
+                }
+                // 折断的行接回去以后，段落数也对
+                if f != "a-utf8.txt" || true, let g = cs.first { XCTAssertEqual(tidy(g).count, 2, "\(f) 段落 \(tidy(g).map { $0.prefix(12) })") }
+                if f.hasSuffix("epub") || f == "o.mobi" || f.hasSuffix("txt") { XCTAssertEqual(b.title, want.title, f); XCTAssertEqual(b.author, want.author, f) }
+                print("读 \(f)：\(b.kind)《\(b.title)》\(b.author)，\(b.chapters.count) 章，\(b.count) 字")
+            } catch { XCTFail("\(f)：\(error)") }
+        }
+    }
+
+    func testBig5() throws {
+        let b = try Reader.open(bytes("d-big5.txt"), name: "東坡.txt")
+        XCTAssertEqual(b.chapters.map(\.title), ["第一回　夜遊", "第二回　水中"])
+        XCTAssertTrue(b.chapters[0].lines.joined().contains("解衣欲睡，月色入戶"))
+        XCTAssertEqual(b.kind, "TXT（Big5）")
+    }
+
+    func testLockedBooksSayWhy() {
+        for f in ["p-locked.mobi", "r-locked.epub"] { XCTAssertThrowsError(try Reader.open(bytes(f), name: f)) { XCTAssertEqual($0 as? Unreadable, .locked, f) } }
+        for (d, n) in [(Array("PK\u{3}\u{4}junkjunkjunkjunkjunkjunk".utf8), "x.epub"), ([0xD0, 0xCF, 0x11, 0xE0, 0, 0], "x.doc"), ([], "x.txt"), (Array("  \n\n ".utf8), "x.txt"), ([UInt8](repeating: 0, count: 400), "x.bin")] {
+            XCTAssertThrowsError(try Reader.open(d, name: n), n) { XCTAssertTrue($0 is Unreadable, "\(n) \($0)") }
+        }
+    }
+
+    /// 从中间截断、随手改坏的文件，可以说打不开，不能闪退
+    func testBrokenFilesDoNotCrash() throws {
+        var r = SystemRandomNumberGenerator()
+        for f in ["b-gbk.txt", "f-epub3.epub", "k-office.docx", "k-office.rtf", "m-gbk.html", "o.mobi", "e.md", "n.webarchive"] {
+            let d = try bytes(f)
+            for i in 0..<60 {
+                var x = i % 2 == 0 ? Array(d.prefix(Int.random(in: 0..<d.count, using: &r))) : d
+                if !x.isEmpty { for _ in 0..<(i % 7) { x[Int.random(in: 0..<x.count, using: &r)] = UInt8.random(in: 0...255, using: &r) } }
+                _ = try? Reader.open(x, name: f)
+            }
+        }
+    }
+
+    // MARK: 排版
+
+    private func run(_ l: [String]) -> ([String], Tidy.Count) { var n = Tidy.Count(); return (Tidy.paragraphs(l, &n), n) }
+
+    func testMarksAndSpaces() {
+        for (a, b) in [("他说:\"你好,世界!\"然后走了.", "他说：“你好，世界！”然后走了。"), ("今天是3.14号,见 https://a.cn/x,y 吧", "今天是3.14号，见 https://a.cn/x,y 吧"),
+                       ("等等...算了。。。好吧", "等等……算了……好吧"), ("我--不去", "我——不去"), ("一(二)三(four)", "一（二）三(four)"), ("我 们 今 天 去 山 里 看 雪", "我们今天去山里看雪"),
+                       ("Hello, world. It's 3 (three).", "Hello, world. It's 3 (three)."), ("时间是 10:30 开始", "时间是 10:30 开始"), ("他来了 ， 又走了 。", "他来了，又走了。"), ("第一　第二", "第一　第二"), ("用 iPhone 看书", "用 iPhone 看书"),
+                       ("“真的?”他问.", "“真的？”他问。"), ("好……好的", "好……好的")] {
+            var n = Tidy.Count()
+            XCTAssertEqual(Tidy.clean(a, &n), b)
+            XCTAssertEqual(n.total == 0, a == b, "\(a) 数到 \(n)")
+        }
+    }
+
+    /// 排过一遍的再排一遍，什么都不变
+    func testTidyTwiceIsTidyOnce() throws {
+        for f in ["b-gbk.txt", "e.md", "m-gbk.html"] {
+            for c in try Reader.open(bytes(f), name: f).chapters {
+                let once = run(c.lines).0, twice = run(once)
+                XCTAssertEqual(once, twice.0); XCTAssertEqual(twice.1.total, 0, "\(f) \(c.title)")
+            }
+        }
+    }
+
+    func testPoemsKeepTheirLines() {
+        let a = ["春江潮水连海平，海上明月共潮生。", "滟滟随波千万里，何处春江无月明。", "江流宛转绕芳甸，月照花林皆似霰。", "空里流霜不觉飞，汀上白沙看不见。"]
+        XCTAssertEqual(run(a).0, a)
+        let b = "千山鸟飞绝，\n万径人踪灭。\n孤舟蓑笠翁，\n独钓寒江雪。"
+        XCTAssertEqual(run([b]).0, [b])
+        let c = ["我说你啊", "别走得太快", "天黑以前", "还有一段路"]
+        XCTAssertEqual(run(c).0, c)
+    }
+
+    func testEnglishWrap() {
+        let l = ["It was the best of times, it was the worst of times, it was the age", "of wisdom, it was the age of foolishness, it was the epoch of belief,", "it was the epoch of incredulity, it was the season of Light, it was the", "season of Darkness, it was the spring of hope, it was the winter of des-", "pair.", "", "We had everything before us, we had nothing before us, we were all going", "direct to Heaven, we were all going direct the other way."]
+        let r = run(l)
+        XCTAssertEqual(r.0.count, 2)
+        XCTAssertTrue(r.0[0].hasSuffix("the winter of despair."), r.0[0])
+        XCTAssertEqual(r.1.joined, 5)
+    }
+
+    func testHeadings() {
+        for (s, h) in [("第一章", 2), ("第十二回　贾宝玉神游太虚境 警幻仙曲演红楼梦", 2), ("第 3 章 出发", 2), ("第一百零八章：终局", 2), ("卷一", 1), ("第二部 归途", 1), ("第三部分", 1), ("序", 2), ("后记", 2), ("番外三", 2), ("Chapter 12", 2), ("CHAPTER ONE: The Boy", 2), ("第一章山雨欲来", 2), ("正文 第五章 雪", 2)] { XCTAssertEqual(Tidy.heading(s), h, s) }
+        for s in ["第一章的内容很长", "第二天，他走了。", "第三节课开始了", "序幕拉开了，大家都来看", "他翻到第一章", "第一次见到他", "卷起袖子", "Chapter and verse", "附录里写着", "第一回合"] { XCTAssertNil(Tidy.heading(s), s) }
+        XCTAssertEqual(Tidy.number(Array("一百二十三")[...])?.value, 123); XCTAssertEqual(Tidy.number(Array("十")[...])?.value, 10); XCTAssertEqual(Tidy.number(Array("二〇")[...])?.value, 20)
+    }
+
+    func testNumberedPieces() {
+        let c = Tidy.chapters(["前面的话", "一、起", "雪下了。", "二、承", "雪停了。", "三、合", "天亮了。"])
+        XCTAssertEqual(c.map(\.title), ["", "一、起", "二、承", "三、合"])
+    }
+
+    /// 页眉、页码去掉，跨页的一段接得上
+    func testPagesOfAPDF() throws {
+        let want = try sample()
+        let hard = try Reader.text(bytes("b-gbk.txt")).text.components(separatedBy: "\r\n").dropFirst(8)
+        var pages: [[String]] = [], cur: [String] = []
+        for l in hard { cur.append(l); if cur.count == 5 { pages.append(["小品三则"] + cur + ["— \(pages.count + 1) —"]); cur = [] } }
+        pages.append(["小品三则"] + cur + ["— \(pages.count + 1) —"])
+        let b = Reader.pages(pages, "小品三则")
+        XCTAssertEqual(b.chapters.map { bare($0.title) }, want.chapters.map { bare($0.title) })
+        for (g, w) in zip(b.chapters, want.chapters) { XCTAssertEqual(bare(tidy(g).joined()), bare(w.paras.joined())) }
+        XCTAssertEqual(tidy(b.chapters[0]).count, 2)
+    }
+}
