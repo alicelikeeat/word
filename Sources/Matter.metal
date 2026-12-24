@@ -15,8 +15,9 @@ struct Inst {
 
 // u[0] 视图宽高、缩放、每点多少像素；u[1] 时间、AI 扫光（-1 是没有）、远看几分、一共几卷
 // u[2] 光、夜里、几块圈选；u[3] 字模每点多少像素、每卷多高、卷与卷隔多远
-// u[4..6] 圈选；u[7...] 卷子，两格一卷：右上角在屏幕哪里、多长、画从哪里开始；材料、远山到哪里为止
-constant int SEL = 4, ROW = 7, ST = 5;
+// u[4..6] 圈选；u[7...] 卷子，三格一卷：右上角在屏幕哪里、多长、画从哪里开始；
+// 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸
+constant int SEL = 4, ROW = 7, EACH = 3, ST = 5;
 constant float PXPT = 2.975, DRY = 5.;                                  // 照片里 2600 像素 = 画心 874 点
 
 static float hash1(float x) { return fract(abs(sin(x * 127.1 + 3.7)) * 437.585453); }
@@ -46,9 +47,9 @@ vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device I
     float k = u[0].z, now = u[1].x;
     float t = g.dur <= 0 ? 1 : clamp((now - g.t0) / g.dur, 0., 1.), e = 1 - pow(1 - t, 3.);
     float s = g.a0 < g.a1 ? mix(.92, 1., e) : 1., a = mix(g.a0, g.a1, e);
-    int ink = int(g.ink + .5), r = ROW + int(g.row + .5) * 2;
-    if (ink == 2) a *= 1 - u[1].z;                                      // 远看时题目写在题签上
-    float2 c = float2(vid & 1, vid >> 1), lp = mix(g.from, g.to, e) + (c - .5) * g.span * s, p = u[r].xy + lp * k;
+    int ink = int(g.ink + .5), r = ROW + int(g.row + .5) * EACH;
+    if (ink == 2 && u[r + 1].z != 1) a *= 1 - u[1].z;                   // 远看时题目写在题签上；白页的题目够大，不用题签
+    float2 c = float2(vid & 1, vid >> 1), lp = mix(g.from, g.to, e) + (c - .5) * g.span * s, p = u[r].xy + (lp - float2(0, u[r + 1].w)) * k;
     V o;
     o.pos = float4(p / u[0].xy * float2(2, -2) + float2(-1, 1), 0, 1);
     o.uv = g.uv + c * g.cell; o.lp = lp; o.page = g.page; o.alpha = a; o.seed = g.seed; o.row = g.row;
@@ -109,7 +110,8 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     }
     if (i.ink == 5) a *= .55;
     if (i.ink == 4) a *= .5;
-    a = saturate(a) * i.alpha; float n = night(u, q);
+    float y = i.lp.y - u[ROW + int(i.row + .5) * EACH + 1].w;          // 翻出这一卷上下边的不画
+    a = saturate(a) * i.alpha * step(0., y) * step(y, u[3].y); shine *= step(0., y) * step(y, u[3].y); float n = night(u, q);
     return float4(col * n * a + shine * i.alpha, a);
 }
 
@@ -144,6 +146,24 @@ static float scene(float2 lp, constant float4 *r, texture2d_array<float> land, t
     return o;
 }
 
+// 一条线：离它多远、半宽多少（点），s 是一点等于多少像素。太细就画淡，不画断
+static float line1(float d, float hw, float s) { float w = max(hw * s, .5); return saturate(w + .5 - abs(d) * s) * min(1., hw * s * 2.); }
+
+// 栏线：经纸上是银栏，浅色纸上是朱丝栏；书是木板刻的，外粗里细，墨有断口
+static float3 rules(float3 v, float2 lp, constant float4 *r, bool dark, float s, constant float4 *u) {
+    float d = -lp.x, g0 = r[2].x, gp = r[2].y, end = r[2].z; bool book = r[1].z > 2.5;
+    float y0 = book ? 186.7 : 83., y1 = book ? 770. : 777., q = (d - g0) / gp, n = floor(q + .5), a = 0.;
+    if (lp.y > y0 && lp.y < y1 && d > g0 - 1. && d < end + 1. && !(n == 1. && !book)) a = line1((q - n) * gp, book ? .5 : .42, s);
+    if (d < end) { a = max(a, line1(lp.y - y0, book ? .5 : .55, s)); a = max(a, line1(lp.y - y1, book ? .5 : .55, s)); }
+    float w = vnoise(lp * 1.1) * .5 + vnoise(lp * .31) * .5;
+    if (!book) return mix(v, dark ? float3(.375, .375, .395) : float3(.70, .36, .28), a * saturate(.72 + .28 * w));
+    if (d < end + 8.6) { a = max(a, line1(lp.y - (y0 - 6.7), 2., s)); a = max(a, line1(lp.y - (y1 + 6.7), 2., s)); }
+    if (lp.y > y0 - 8.6 && lp.y < y1 + 8.6) a = max(a, line1(d - end - 6.7, 2., s));
+    a *= saturate(1.02 + .55 * w - .35 * smoothstep(.55, .8, vnoise(lp * .47 + 40.)));
+    v = mix(v, dark ? float3(.62, .56, .44) : float3(.19, .165, .14), a * .84);
+    return v * (1. - (.32 * exp(-d / 11.) + .13 * exp(-d / 50.)) * (1. - u[1].z * .5));   // 书脊那边暗下去
+}
+
 fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> land [[texture(3)]], texture2d_array<float> hill [[texture(4)]],
                        constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]]) {
     float k = u[0].z, px = u[0].w, H = u[3].y, P = H + u[3].z; float2 p = i.p; int n = int(u[1].w);
@@ -151,17 +171,18 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
     // 桌面：一张浅灰的毡
     float3 col = mix(float3(.871, .851, .820), float3(.125, .118, .110), u[2].z) * (1.02 - .06 * p.y / u[0].y) + (vnoise(p * 1.7) * .006);
     for (int j = max(0, at - 1); j <= min(n - 1, at + 1); j++) {
-        constant float4 *r = u + ROW + j * 2; float4 b = float4(r[0].x - r[0].z * k, r[0].y, r[0].z * k, H * k);
+        constant float4 *r = u + ROW + j * EACH; float4 b = float4(r[0].x - r[0].z * k, r[0].y, (r[0].z + r[2].w) * k, H * k);
         float s1 = 1 - smoothstep(-2., 5., box(p - float2(0, 2), b, 1.)), s2 = 1 - smoothstep(-9., 20., box(p - float2(0, 7), b, 2.));
         col *= (1 - .24 * s1) * (1 - .26 * s2);
     }
-    constant float4 *r = u + ROW + at * 2; float2 lp = (p - r[0].xy) / k; int mat = int(r[1].x + .5);
-    float4 b = float4(r[0].x - r[0].z * k, r[0].y, r[0].z * k, H * k); float in = n > 0 ? saturate(.5 - box(p, b, 0.) * px) : 0.;
+    constant float4 *r = u + ROW + at * EACH; float2 lp = (p - r[0].xy) / k + float2(0, r[1].w); int mat = int(r[1].x + .5);
+    float4 b = float4(r[0].x - r[0].z * k, r[0].y, (r[0].z + r[2].w) * k, H * k); float in = n > 0 ? saturate(.5 - box(p, b, 0.) * px) : 0.;
     if (in > 0) {
         constant float4 *q = m + mat * ST; float4 c = photo(tex, mat, lp, float(at), u); bool dark = q[3].w > .5;
         float d = scene(lp, r, land, hill, u) * q[4].w;
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));
-        float e = min(lp.y, H - lp.y); v *= 1 - u[1].z * (.20 * (1 - smoothstep(5., 9., e)));   // 远看时上下的镶边
+        if (r[1].z > 1.5) v = rules(v, lp, r, dark, k * px, u);
+        float yy = lp.y - r[1].w, e = min(yy, H - yy); v *= 1 - u[1].z * (.20 * (1 - smoothstep(5., 9., e)));   // 远看时上下的镶边
         // 圈起来的字：纸上润了一片；AI 在想的时候，一道光从右往左走过去
         int sel = int(u[2].w);
         if (sel > 0) {

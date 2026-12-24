@@ -184,9 +184,9 @@ final class WordTests: XCTestCase {
 
     /// 材质库里的每一份都读得出来，照片、颜色、出处齐全
     func testLibraryIsComplete() {
-        XCTAssertEqual(Multiverse.materials.map(\.id), ["paper-old", "indigo-gold", "silk", "lacquer-shell", "paper-new"])
-        XCTAssertEqual(Multiverse.materials.map(\.craft), [.ink, .gold, .silk, .shell, .press])
-        XCTAssertEqual(Multiverse.materials.map(\.dark), [false, true, false, true, false])
+        XCTAssertEqual(Multiverse.materials.map(\.id), ["paper-old", "indigo-gold", "silk", "lacquer-shell", "paper-new", "paper-book"])
+        XCTAssertEqual(Multiverse.materials.map(\.craft), [.ink, .gold, .silk, .shell, .press, .ink])
+        XCTAssertEqual(Multiverse.materials.map(\.dark), [false, true, false, true, false, false])
         for m in Multiverse.materials {
             XCTAssertFalse(m.work.isEmpty, m.id); XCTAssertEqual(m.license, "CC0-1.0", m.id)
             let f = Library.folder.appending(path: m.id)
@@ -300,5 +300,77 @@ final class WordTests: XCTestCase {
         for _ in 0..<50 { let n = Multiverse.random(not: u); XCTAssertNotEqual(n.face, u.face); XCTAssertNotEqual(n.material, u.material); u = n }
         XCTAssertEqual(Set(Multiverse.materials.map(\.id)).count, Multiverse.materials.count)
         XCTAssertEqual(Set(Multiverse.faces.map(\.id)).count, Multiverse.faces.count)
+    }
+
+    // MARK: 四种样子
+
+    private func paper(_ form: Form, _ segs: [(Ink, String)]) -> (Paper, Board) {
+        let p = Paper(), d = form.dress
+        p.addStream(title: "书", x: 0, y: 0, segs: segs.map { p.makeSeg($0.0, $0.1) }, universe: Universe(face: d.face, material: d.material, form: form.rawValue))
+        var b = Board(); b.build(p)
+        return (p, b)
+    }
+
+    /// 每种样子里，点哪个字就是哪个字，圈选的方块盖得住字，字都在纸上
+    func testEveryFormFindsTheCharacterUnderTheFinger() {
+        let text = String(repeating: "见余大喜曰：「湖中焉得更有此人！」拉余同饮。", count: 6)
+        for form in Form.allCases {
+            let (p, b) = paper(form, [(.title, "湖心亭看雪 · 张岱"), (.print, text), (.ai, "他等的是一个懂他的人。"), (.mine, "我也去过")])
+            let id = p.streams[0].id, box = b.boxes[1], l = box.layout
+            for i in stride(from: 1, to: box.count - 1, by: 3) {
+                let c = l.carets[i], at = l.flat ? CGPoint(x: box.x + c.x + 1, y: box.y + c.y + l.pitch / 2) : CGPoint(x: box.x + c.x, y: box.y + c.y + 1)
+                XCTAssertEqual(b.hit(at, in: id), .char(seg: box.seg, index: i), "\(form) 第 \(i) 个")
+                XCTAssertTrue(b.rects(box, i..<i + 1)[0].insetBy(dx: -1, dy: -1).contains(at), "\(form)")
+            }
+            XCTAssertEqual(b.rects(box, 1..<box.count - 1).count, 3, "\(form)")
+            let s = b.scrolls[0]
+            XCTAssertEqual(b.hit(form.flat ? CGPoint(x: -200, y: s.text + 60) : CGPoint(x: -s.text - 20, y: 400), in: id), .below(stream: id), "\(form)")
+            // 有字的块彼此不压着
+            for (n, a) in b.boxes.enumerated() { for c in b.boxes[(n + 1)...] {
+                XCTAssertFalse(a.rect.insetBy(dx: 1, dy: 1).intersects(c.rect.insetBy(dx: 1, dy: 1)), "\(form) \(a.ink) \(c.ink)")
+            } }
+        }
+    }
+
+    /// 线装书：批在书眉上，正文一个字都不挪
+    func testNotesInTheMarginLeaveTheBookAlone() {
+        let a = "乘兴而行，兴尽而返。", t = "王子猷居山阴，夜大雪，眠觉，开室，命酌酒。四望皎然，因起彷徨，咏左思招隐诗。忽忆戴安道，时戴在剡，即便夜乘小船就之。"
+        let (p, b) = paper(.bound, [(.print, t)])
+        func spots(_ b: Board) -> [CGPoint] { b.boxes.filter { $0.ink == .print }.flatMap { x in x.layout.glyphs.map { CGPoint(x: ($0.x + x.x).rounded(), y: ($0.y + x.y).rounded()) } } }
+        let before = spots(b), new = p.open(after: 8, in: p.streams[0].segs[0].id)!
+        p.setText(new, Array(a))
+        var c = Board(); c.build(p)
+        XCTAssertEqual(p.streams[0].segs.count, 3)
+        XCTAssertEqual(spots(c), before)
+        let note = c.box(new)!
+        XCTAssertTrue(note.brow); XCTAssertLessThan(note.rect.maxY, Layout.Grid.bound.top)
+        XCTAssertEqual(c.hit(CGPoint(x: note.x - 10, y: note.y + 2), in: p.streams[0].id), .char(seg: new, index: 0))
+    }
+
+    /// 白页：标点不起头，一行不出边；题目再长也不出纸
+    func testPageKeepsItsMargins() {
+        let c = Array(String(repeating: "见余大喜曰：「湖中焉得更有此人！」拉余同饮。", count: 9))
+        for style in [Layout.Style.page, .pageMine, .pageGrand, .pageNote] { for f in Multiverse.faces {
+            let l = Layout.lines(c, face: f, style: style)
+            XCTAssertEqual(l.carets.count, c.count + 1)
+            for i in 1..<c.count where l.carets[i].y > l.carets[i - 1].y { XCTAssertFalse("，。：！」".contains(c[i]), "\(f.name) \(c[i]) 起头了") }
+            XCTAssertTrue(l.glyphs.allSatisfy { $0.x > 0 && $0.x < Layout.measure + 2 }, f.name)
+        } }
+        for t in ["雪", "夜游", "陋室铭", "春江花月夜", "记承天寺夜游", "春江花月夜春江花月夜"] { for f in Multiverse.faces {
+            let l = Layout.poster(Array(t + " · 苏轼"), face: f, small: Multiverse.face("kai"))
+            XCTAssertEqual(l.carets.count, t.count + 6)
+            XCTAssertTrue(l.glyphs.allSatisfy { $0.x > 0 && $0.x < Layout.measure && $0.y < l.height + 1 }, "\(t) \(f.name)")
+        } }
+        XCTAssertEqual(Layout.lines(Array("字\n"), face: Multiverse.faces[0], style: .page).carets.last, CGPoint(x: 0, y: Layout.Style.page.pitch))
+    }
+
+    /// 存下来的纸记得自己是哪种样子；以前没有这一项的当手卷
+    func testFormIsRememberedAndOldPapersAreScrolls() throws {
+        XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: Data(#"{"face":"kai","material":"silk"}"#.utf8)).shape, .scroll)
+        let (p, _) = paper(.bound, [(.print, "字")])
+        p.streams[0].y = 77
+        let q = Paper(); q.load(try JSONDecoder().decode(SavedPaper.self, from: JSONEncoder().encode(p.snapshot(last: nil))))
+        XCTAssertEqual(q.streams[0].universe.shape, .bound); XCTAssertEqual(q.streams[0].y, 77)
+        XCTAssertEqual(Multiverse.random(not: p.streams[0].universe).shape, .bound)
     }
 }

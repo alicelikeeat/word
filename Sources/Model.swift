@@ -15,7 +15,7 @@ struct Seg: Identifiable {
     var text: String { String(chars) }
 }
 
-/// 一卷：一篇书，或者你自己写的一篇。x 记着这一卷展开到哪里（离卷首多远）
+/// 一卷：一篇书，或者你自己写的一篇。x 记着展开到哪里（离卷首多远），y 记着白页翻到多低
 struct Stream: Identifiable {
     let id: Int
     var title: String
@@ -170,7 +170,7 @@ final class Paper {
         let old = p.version < 2
         if old, !p.streams.contains(where: { $0.title.hasPrefix("记承天寺夜游") }) { Texts.first(self) }
         for st in p.streams {
-            addStream(title: st.title, x: old ? 0 : st.x, y: 0, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
+            addStream(title: st.title, x: old ? 0 : st.x, y: old ? 0 : st.y, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
                       universe: st.universe ?? Universe())
         }
     }

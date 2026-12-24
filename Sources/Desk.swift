@@ -66,7 +66,7 @@ final class Desk: NSObject, UITextViewDelegate {
         guard !opened, view.bounds.width > 0 else { return }
         opened = true
         view.refresh(paper, animated: false)
-        view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }))
+        view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }), Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.y)) }))
         if !paper.streams.isEmpty { view.read(paper.streams[min(max(0, start), paper.streams.count - 1)].id, animated: false) }
         syncUniverse()
         Task { AI.warmUp() }
@@ -186,7 +186,7 @@ final class Desk: NSObject, UITextViewDelegate {
         } else {
             stopWriting()
             guard let (sc, c) = view.place(CGPoint(x: view.bounds.midX, y: view.bounds.height * 0.3)) else { return }
-            func d(_ r: CGRect) -> CGFloat { max(r.minX - c.x, 0, c.x - r.maxX) }
+            func d(_ r: CGRect) -> CGFloat { sc.form.flat ? max(r.minY - c.y, 0, c.y - r.maxY) : max(r.minX - c.x, 0, c.x - r.maxX) }
             guard let b = view.board.boxes.filter({ $0.stream == sc.id && $0.ink != .title && $0.count > 0 }).min(by: { d($0.rect) < d($1.rect) }) else { say("这一卷还没有字"); return }
             seg = b.seg; at = view.board.index(in: b, at: c)
         }
@@ -227,7 +227,7 @@ final class Desk: NSObject, UITextViewDelegate {
         pen.selectedRange = NSRange(location: String(sg.chars[..<at]).utf16.count, length: 0)
         if !pen.isFirstResponder { pen.becomeFirstResponder() }
         // 头一次写在书后面：把画的空水面展开到眼前
-        if sg.chars.isEmpty, let b = view.board.box(seg), let sc = view.board.scroll(b.stream), sc.tail > 30, abs(sc.tail + b.x) < 1 { view.read(sc.id, at: sc.tail - 26) }
+        if sg.chars.isEmpty, let b = view.board.box(seg), let sc = view.board.scroll(b.stream), !sc.form.flat, sc.tail > 30, abs(sc.tail + b.x) < 1 { view.read(sc.id, at: sc.tail - (sc.form == .scroll ? 26 : 112)) }
         moveCaret()
     }
 
@@ -271,7 +271,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private func moveCaret() {
         guard let seg = penSeg, let b = view.board.box(seg) else { return }
         let r = pen.selectedRange, l = b.layout, c = l.carets[min(charIndex(r.location + r.length), l.carets.count - 1)]
-        view.showCaret(b.stream, CGPoint(x: b.x + c.x, y: b.y + c.y), width: l.size, color: UIColor(red: 0.76, green: 0.29, blue: 0.22, alpha: 1))
+        view.showCaret(b.stream, CGPoint(x: b.x + c.x, y: b.y + c.y + (l.flat ? l.pitch / 2 : 0)), size: l.size, flat: l.flat, color: UIColor(red: 0.76, green: 0.29, blue: 0.22, alpha: 1))
         view.revealCaret()
     }
 
@@ -349,6 +349,15 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     // MARK: 宇宙
+
+    /// 换一种样子：先配上最合适的字和纸，之后还能各自换
+    func wear(form: Form) {
+        guard form != universe.shape else { return }
+        let d = form.dress
+        universe = Universe(face: d.face, material: d.material, form: form.rawValue)
+        dress()
+        view.read(view.current, at: 0)
+    }
 
     func wear(face: String? = nil, material: String? = nil) {
         if let face { universe.face = face }
@@ -441,7 +450,9 @@ final class Desk: NSObject, UITextViewDelegate {
 
     private func writeOut() {
         guard opened else { return }
-        for i in paper.streams.indices { paper.streams[i].x = Double(view.off[paper.streams[i].id] ?? 0) }
+        for i in paper.streams.indices {
+            paper.streams[i].x = Double(view.off[paper.streams[i].id] ?? 0); paper.streams[i].y = Double(view.down[paper.streams[i].id] ?? 0)
+        }
         var p: (Int, String)?
         if case .rewrite(let seg, let rev) = pending { p = (seg, String(rev.original)) }
         let snap = paper.snapshot(last: (0, Double(view.here?.index ?? 0)), pending: p), md = paper.manuscript

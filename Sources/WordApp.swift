@@ -41,7 +41,7 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int(desk.view.off[desk.view.current] ?? 0))|\(desk.far ? "far" : "near")")
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int(desk.view.off[desk.view.current] ?? 0))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int(desk.view.down[desk.view.current] ?? 0))")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif
@@ -103,7 +103,7 @@ struct Banner: View {
     let desk: Desk
     private var text: String? {
         if let n = desk.note { return n }
-        if desk.hint, !desk.picking { return "左右滑是读，点一下就写，上下滑换一卷" }
+        if desk.hint, !desk.picking { return "左右滑是读，点一下就写，上下滑换一篇" }
         return nil
     }
     var body: some View {
@@ -233,13 +233,25 @@ struct Dock: View {
     }
 }
 
-/// 换字换纸：上面一排是材质库里的实物，下面一排是字体
+/// 换字换纸：先挑样子，再挑材质库里的实物，最后是字体
 struct UniversePanel: View {
     let desk: Desk
 
     var body: some View {
         let now = Multiverse.material(desk.universe.material)
         VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 0) {
+                ForEach(Form.allCases) { f in
+                    let on = desk.universe.shape == f
+                    Button { desk.wear(form: f) } label: {
+                        Text(f.name).font(Kit.font(18)).foregroundStyle(on ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 40)
+                            .overlay(alignment: .bottom) { Rectangle().fill(Kit.red.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 14) }
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(Press()).accessibilityIdentifier("样子-\(f.id)")
+                }
+            }.padding(.horizontal, 8)
+            Text(desk.universe.shape.hint).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(Multiverse.materials) { m in
@@ -275,7 +287,7 @@ struct UniversePanel: View {
                     .buttonStyle(Press()).accessibilityLabel("好了").accessibilityIdentifier("好了")
             }
         }
-        .padding(.top, 16).padding(.bottom, 4)
+        .padding(.top, 10).padding(.bottom, 4)
         .sheet()
     }
 

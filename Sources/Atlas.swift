@@ -3,12 +3,12 @@ import CoreText
 import UIKit
 
 /// 字模：每个字只画一次，存进显存，之后不管怎么动都不用重画。
-/// 一张贴图里三种格子：正文住小格，自己写的大字住中格，题目住大格
+/// 一张贴图里四种格子：正文住小格，自己写的大字住中格，题目住大格，白页的题目住特大格
 final class Atlas {
     /// cell：字格占贴图的几分之几；span：放到纸上有多大
     struct Slot { let u: Float; let v: Float; let page: Float; let cell: Float; let span: Float }
-    static let side = 2048, pages = 11
-    static let spans: [CGFloat] = [38, 57, 114]
+    static let side = 2048, pages = 12
+    static let spans: [CGFloat] = [38, 57, 114, 300]
 
     let texture: MTLTexture
     private let scale: CGFloat
@@ -35,7 +35,7 @@ final class Atlas {
         self.scale = scale
     }
 
-    static func kind(_ size: CGFloat) -> Int { size <= 25 ? 0 : size <= 47 ? 1 : 2 }
+    static func kind(_ size: CGFloat) -> Int { size <= 25 ? 0 : size <= 47 ? 1 : size <= 92 ? 2 : 3 }
     private func cell(_ kind: Int) -> Int { Int((Self.spans[kind] * scale).rounded()) }
 
     /// 给这种格子找一个空位；没有空页了返回 nil

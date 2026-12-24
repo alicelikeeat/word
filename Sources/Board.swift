@@ -1,25 +1,32 @@
 import UIKit
 
 /// 每一卷有多长、每一段落在哪里。只管位置，不管怎么画。
-/// 坐标从卷首（右上角）量起，往左是负的。
+/// 坐标从右上角量起，往左是负的，往下是正的。
 struct Board {
     struct Box {
         let stream: Int, seg: Int       // 编号，不是下标
         let ink: Ink
-        /// 这一段右边缘和字头的位置
+        /// 竖排是右上角，横排是左上角
         let x: CGFloat, y: CGFloat
         let layout: SegLayout
         let count: Int
-        var rect: CGRect { CGRect(x: x - layout.width, y: y, width: layout.width, height: max(layout.size, layout.height)) }
+        /// 批在书眉上的
+        var brow = false
+        var rect: CGRect { CGRect(x: layout.flat ? x : x - layout.width, y: y, width: layout.width, height: max(layout.size, layout.height)) }
     }
     struct Scroll {
         let id: Int, title: String, index: Int, universe: Universe
-        /// 字写到哪里（离卷首多远）；从哪里开始是画；一共多长
-        let text: CGFloat, paint: CGFloat, length: CGFloat
-        /// 远山铺到哪里为止；自己的卷子不铺
-        let hills: CGFloat
+        var form: Form { universe.shape }
+        /// 字写到哪里：竖排是离卷首多远，白页是多低
+        var text: CGFloat = 0
         /// 接着写的话从哪里开始
-        let tail: CGFloat
+        var tail: CGFloat = 0
+        /// 一共多长，多高
+        var length: CGFloat = 0, height: CGFloat = Layout.height
+        /// 从哪里开始是画；远山铺到哪里为止。没有画的，画在很远的地方
+        var paint: CGFloat = 1e6, hills: CGFloat = 0
+        /// 栏线画到哪里为止
+        var frame: CGFloat = 0
     }
     /// 卷与卷之间隔多远，画有多宽
     static let gap: CGFloat = 190, picture: CGFloat = 937
@@ -33,42 +40,114 @@ struct Board {
 
     mutating func build(_ paper: Paper) {
         boxes = []; scrolls = []
-        var kept: [Int: (ids: [UInt32], key: String, layout: SegLayout)] = [:]
+        let old = cache
+        cache = [:]
         for (n, st) in paper.streams.enumerated() {
-            let own = st.mine
-            var d: CGFloat = own ? 26 : 0, tail: CGFloat?, body: CGFloat = 0, last: Ink?
-            for (i, g) in st.segs.enumerated() {
-                let end = !own && i == st.segs.count - 1 && g.ink == .mine
-                let style = Self.style(g, own: own, tail: end)
-                let l = layout(of: g, in: st, style)
-                kept[g.id] = cache[g.id]
-                if end { body = d; d += 86; tail = d }                         // 写在书后面：落在画的空水面上
-                else if let last, last != .title, last != g.ink { d += 13 }
-                boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? 64 : style.top, layout: l, count: g.chars.count))
-                d += l.width; last = g.ink
-            }
-            let from = own ? 26 : tail ?? d + 86, wide = own || tail != nil ? d - from : 0
-            let paint = from - 26 + max(0, wide - Self.water)                  // 写长了，画自己往左让
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix { !$0.isNewline }.prefix(7)) } ?? ""
-            scrolls.append(Scroll(id: st.id, title: st.title.isEmpty ? first : st.title, index: n, universe: st.universe,
-                                  text: d, paint: paint, length: paint + Self.picture, hills: own ? 0 : (tail == nil ? d : body) + 146, tail: from))
-        }
-        cache = kept
-    }
-
-    /// 自己写的：在书里是中字，写在画上是大字；写多了，字自己小一号
-    static func style(_ g: Seg, own: Bool, tail: Bool) -> Layout.Style {
-        switch g.ink {
-        case .title, .print: return .print
-        case .ai: return .note
-        case .mine: return (own || tail) && g.chars.count <= 64 ? .grand : .mine
+            var s = Scroll(id: st.id, title: st.title.isEmpty ? first : st.title, index: n, universe: st.universe)
+            switch s.form {
+            case .scroll: hand(st, &s, old)
+            case .page: page(st, &s, old)
+            case .sutra, .bound: grid(st, &s, old, s.form == .sutra ? .sutra : .bound)
+            }
+            scrolls.append(s)
         }
     }
 
-    private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style) -> SegLayout {
-        let face = Multiverse.face(for: g.ink, in: st), key = "\(face.id)\(style.size)\(g.ink.rawValue)"
-        if let c = cache[g.id], c.key == key, c.ids == g.ids { return c.layout }
-        let l = g.ink == .title ? Layout.title(g.chars, face: face, small: Multiverse.face(for: .print, in: st)) : Layout.seg(g.chars, face: face, style: style)
+    private typealias Cache = [Int: (ids: [UInt32], key: String, layout: SegLayout)]
+    private static func ends(_ st: Stream, _ i: Int) -> Bool { !st.mine && i == st.segs.count - 1 && st.segs[i].ink == .mine }
+
+    /// 手卷：正文，后面是画，字可以写在画的空水面上
+    private mutating func hand(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
+        let own = st.mine
+        var d: CGFloat = own ? 26 : 0, tail: CGFloat?, body: CGFloat = 0, last: Ink?
+        for (i, g) in st.segs.enumerated() {
+            let end = Self.ends(st, i), style = Self.style(g, .scroll, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
+            if end { body = d; d += 86; tail = d }
+            else if let last, last != .title, last != g.ink { d += 13 }
+            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? 64 : style.top, layout: l, count: g.chars.count))
+            d += l.width; last = g.ink
+        }
+        s.text = d
+        s.tail = own ? 26 : tail ?? d + 86
+        s.paint = s.tail - 26 + max(0, (own || tail != nil ? d - s.tail : 0) - Self.water)      // 写长了，画自己往左让
+        s.length = s.paint + Self.picture
+        s.hills = own ? 0 : (tail == nil ? d : body) + 146
+    }
+
+    /// 磁青经和线装书：字站在一格格的栏里。线装书里自己的话批在书眉上，正文不断开
+    private mutating func grid(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ grid: Layout.Grid) {
+        let own = st.mine, form = s.form
+        var d = grid.start, free: CGFloat = 0, tailed = false
+        var carry: (d: CGFloat, y: CGFloat)?                                    // 上一段正文停在哪一栏、多低
+        for (i, g) in st.segs.enumerated() {
+            let end = Self.ends(st, i), style = Self.style(g, form, own: own, tail: end)
+            if form == .bound, g.ink == .mine, !own, !end {
+                let l = layout(of: g, in: st, .brow, 0, old), x = max(free, carry?.d ?? max(grid.start, d - grid.pitch))
+                boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -x, y: Layout.Style.brow.top, layout: l, count: g.chars.count, brow: true))
+                free = x + l.width + 10
+                continue
+            }
+            var from: CGFloat = 0
+            if form == .bound, g.cont, let c = carry { d = c.d; from = c.y }
+            if end { d += grid.pitch; tailed = true; s.tail = d }
+            let l = layout(of: g, in: st, style, from, old)
+            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? (form == .sutra ? 104 : 198) : style.top, layout: l, count: g.chars.count))
+            d += l.width
+            carry = g.ink == .print ? (d - grid.pitch, l.carets.last?.y ?? 0) : nil
+        }
+        s.text = d
+        if !tailed { s.tail = own ? grid.start : d + grid.pitch }
+        let columns = max(9, ((d - grid.start) / grid.pitch).rounded(.up) + (tailed || own ? 3 : 6))
+        s.frame = grid.start + columns * grid.pitch
+        s.length = max(s.frame, free) + 30
+    }
+
+    /// 白页：横排，往下翻
+    private mutating func page(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
+        let own = st.mine
+        var y: CGFloat = own ? 92 : 58, last: Ink?
+        for (i, g) in st.segs.enumerated() {
+            let end = Self.ends(st, i), style = Self.style(g, .page, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
+            if let last { y += end ? 64 : last == .title ? 34 : last != g.ink ? 16 : 10 }
+            if end { s.tail = y }
+            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -(Layout.pageWidth - Layout.margin), y: y, layout: l, count: g.chars.count))
+            y += l.height; last = g.ink
+        }
+        if s.tail == 0 { s.tail = own ? 92 : y + 64 }
+        s.text = y; s.length = Layout.pageWidth; s.height = max(Layout.height, y + 260)
+    }
+
+    /// 自己写的：在书里是中字，写在画上、空页上是大字；写多了，字自己小一号
+    static func style(_ g: Seg, _ form: Form, own: Bool, tail: Bool) -> Layout.Style {
+        let grand = (own || tail) && g.chars.count <= 64
+        switch (form, g.ink) {
+        case (.scroll, .title), (.scroll, .print): return .print
+        case (.scroll, .ai): return .note
+        case (.scroll, .mine): return grand ? .grand : .mine
+        case (.page, .title), (.page, .print): return .page
+        case (.page, .ai): return .pageNote
+        case (.page, .mine): return grand ? .pageGrand : .pageMine
+        case (.sutra, .title), (.sutra, .print): return .sutra
+        case (.sutra, .ai): return .sutraNote
+        case (.sutra, .mine): return .sutraMine
+        case (.bound, .title), (.bound, .print): return .bound
+        case (.bound, .ai): return .boundNote
+        case (.bound, .mine): return .boundMine
+        }
+    }
+
+    private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache) -> SegLayout {
+        let face = Multiverse.face(for: g.ink, in: st), form = st.universe.shape, key = "\(form)\(face.id)\(style.size)\(style.pitch)\(g.ink.rawValue)\(from)"
+        if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
+        let small = Multiverse.face(for: .print, in: st), l: SegLayout
+        switch (g.ink, form) {
+        case (.title, .scroll): l = Layout.title(g.chars, face: face, small: small)
+        case (.title, .page): l = Layout.poster(g.chars, face: face, small: small)
+        case (.title, _): l = Layout.heading(g.chars, face: face, small: small, form: form)
+        case (_, .page): l = Layout.lines(g.chars, face: face, style: style)
+        default: l = Layout.seg(g.chars, face: face, style: style, from: from)
+        }
         cache[g.id] = (g.ids, key, l)
         return l
     }
@@ -83,24 +162,41 @@ struct Board {
         case blank
     }
 
-    /// 点在哪一卷的哪里。上下随便点哪里都算那一行
+    /// 点在哪一卷的哪里。竖排上下随便点哪里都算那一行，白页左右随便点哪里都算那一行
     func hit(_ p: CGPoint, in stream: Int) -> Hit {
         guard let s = scroll(stream) else { return .blank }
         let mine = boxes.filter { $0.stream == stream }
-        for b in mine where p.x <= b.x + 14 && p.x > b.x - b.layout.width { return .char(seg: b.seg, index: index(in: b, at: p)) }
-        if -p.x >= s.text || mine.isEmpty { return .below(stream: stream) }
-        guard let b = mine.min(by: { abs($0.rect.midX - p.x) - $0.layout.width / 2 < abs($1.rect.midX - p.x) - $1.layout.width / 2 }) else { return .blank }
+        guard !mine.isEmpty else { return .below(stream: stream) }
+        if s.form.flat {
+            if p.y > s.text + 18 { return .below(stream: stream) }
+            guard let b = mine.min(by: { max($0.rect.minY - p.y, p.y - $0.rect.maxY) < max($1.rect.minY - p.y, p.y - $1.rect.maxY) }) else { return .blank }
+            return .char(seg: b.seg, index: index(in: b, at: p))
+        }
+        func on(_ b: Box) -> Bool { p.x <= b.x + (b.brow ? 0 : 14) && p.x > b.x - b.layout.width }
+        if s.form == .bound, p.y < Layout.Grid.bound.top, let b = mine.first(where: { $0.brow && on($0) }) { return .char(seg: b.seg, index: index(in: b, at: p)) }
+        let body = mine.filter { !$0.brow }, over = body.filter(on)
+        // 同一栏里可能前半截是一段，后半截是接着的另一段
+        if let b = over.min(by: { away($0, p) < away($1, p) }) { return .char(seg: b.seg, index: index(in: b, at: p)) }
+        if -p.x >= s.text { return .below(stream: stream) }
+        guard let b = body.min(by: { abs($0.rect.midX - p.x) - $0.layout.width / 2 < abs($1.rect.midX - p.x) - $1.layout.width / 2 }) else { return .blank }
         return .char(seg: b.seg, index: index(in: b, at: p))
     }
 
-    /// 离这个点最近的字的下标。caret：落在字的下半边算后一个
+    private func away(_ b: Box, _ p: CGPoint) -> CGFloat {
+        let i = index(in: b, at: p)
+        return i < b.layout.carets.count ? abs(b.layout.carets[i].y + b.y - p.y) : .infinity
+    }
+
+    /// 离这个点最近的字的下标。caret：落在字的后半边算后一个
     func index(in b: Box, at p: CGPoint, caret: Bool = true) -> Int {
-        let cs = b.layout.carets
-        guard let near = cs.min(by: { abs($0.x + b.x - p.x) < abs($1.x + b.x - p.x) })?.x else { return 0 }
-        let y = p.y - b.y
+        let cs = b.layout.carets, flat = b.layout.flat
+        let x = p.x - b.x, y = p.y - b.y + (flat ? -b.layout.pitch / 2 : 0)
+        func across(_ c: CGPoint) -> CGFloat { flat ? c.y : c.x }
+        func along(_ c: CGPoint) -> CGFloat { flat ? c.x : c.y }
+        guard let near = cs.min(by: { abs(across($0) - (flat ? y : x)) < abs(across($1) - (flat ? y : x)) }).map(across) else { return 0 }
         var best = b.count, dist = CGFloat.infinity
-        for (i, c) in cs.enumerated() where abs(c.x - near) < 1 {
-            let d = caret ? abs(c.y - y) : abs(c.y + b.layout.size * 0.5 - y)
+        for (i, c) in cs.enumerated() where abs(across(c) - near) < 1 {
+            let d = abs(along(c) + (caret ? 0 : b.layout.size * 0.5) - (flat ? x : y))
             if d < dist { dist = d; best = i }
         }
         return best
@@ -111,13 +207,22 @@ struct Board {
         let l = b.layout, cs = l.carets
         guard !r.isEmpty, r.upperBound < cs.count else { return [] }
         let a = cs[r.lowerBound], z = cs[r.upperBound - 1], next = cs[r.upperBound], half = l.pitch / 2
-        let end = abs(next.x - z.x) < 1 && next.y > z.y ? next.y : z.y + l.size
+        if l.flat {
+            let end = abs(next.y - z.y) < 1 && next.x > z.x ? next.x : z.x + l.size
+            func R(_ x0: CGFloat, _ x1: CGFloat, _ y0: CGFloat, _ y1: CGFloat) -> CGRect { CGRect(x: b.x + x0 - 5, y: b.y + y0, width: x1 - x0 + 10, height: y1 - y0) }
+            if abs(a.y - z.y) < 1 { return [R(a.x, end, a.y, a.y + l.pitch)] }
+            var out = [R(a.x, l.width, a.y, a.y + l.pitch)]
+            if z.y - a.y > l.pitch * 1.5 { out.append(R(0, l.width, a.y + l.pitch, z.y)) }
+            out.append(R(0, end, z.y, z.y + l.pitch))
+            return out
+        }
+        let end = abs(next.x - z.x) < 1 && next.y > z.y ? next.y : z.y + l.size, low = max(l.height, end)
         func R(_ x0: CGFloat, _ x1: CGFloat, _ y0: CGFloat, _ y1: CGFloat) -> CGRect {
             CGRect(x: b.x + x0, y: b.y + y0 - 5, width: x1 - x0, height: y1 - y0 + 9)
         }
         if abs(a.x - z.x) < 1 { return [R(a.x - half, a.x + half, a.y, end)] }
-        var out = [R(a.x - half, a.x + half, a.y, l.height)]
-        if a.x - z.x > l.pitch * 1.5 { out.append(R(z.x + half, a.x - half, 0, l.height)) }
+        var out = [R(a.x - half, a.x + half, a.y, low)]
+        if a.x - z.x > l.pitch * 1.5 { out.append(R(z.x + half, a.x - half, 0, low)) }
         out.append(R(z.x - half, z.x + half, 0, end))
         return out
     }

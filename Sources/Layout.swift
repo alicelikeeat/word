@@ -22,9 +22,11 @@ struct SegLayout {
     var pitch: CGFloat = 1
     var size: CGFloat = 0
     var height: CGFloat = 0
+    /// 横排：坐标从左上角量，往右是正的；光标是竖的
+    var flat = false
 }
 
-/// 竖排，从右往左
+/// 竖排，从右往左；白页是横排
 enum Layout {
     /// 一卷有多高：和原画的画心一样高，读的时候正好一屏
     static let height: CGFloat = 874
@@ -39,6 +41,20 @@ enum Layout {
         static let mine = Style(size: 28, pitch: 46, track: 1.06)
         /// 写在画里的大字
         static let grand = Style(size: 39, pitch: 56.7, track: 1.06, top: 83, bottom: 428)
+        // 磁青经：字都在银栏里
+        static let sutra = Style(size: 26, pitch: Grid.sutra.pitch, track: 1.34, top: 95, bottom: 762)
+        static let sutraMine = Style(size: 33, pitch: Grid.sutra.pitch, track: 1.22, top: 95, bottom: 500)
+        static let sutraNote = Style(size: 20, pitch: Grid.sutra.pitch, track: 1.16, top: 95, bottom: 762)
+        // 线装书：正文在边栏里，自己的批在书眉上
+        static let bound = Style(size: 25, pitch: Grid.bound.pitch, track: 1.16, top: 198, bottom: 758)
+        static let boundMine = Style(size: 32, pitch: Grid.bound.pitch, track: 1.10, top: 198, bottom: 518)
+        static let boundNote = Style(size: 18, pitch: Grid.bound.pitch, track: 1.16, top: 198, bottom: 758)
+        static let brow = Style(size: 24, pitch: 31, track: 1.0, top: 26, bottom: 168)
+        // 白页
+        static let page = Style(size: 19.5, pitch: 34.5, track: 1)
+        static let pageMine = Style(size: 24, pitch: 41, track: 1)
+        static let pageGrand = Style(size: 33, pitch: 54, track: 1)
+        static let pageNote = Style(size: 17, pitch: 30, track: 1)
     }
 
     private enum Kind { case full, point, mark, open, close, side, space, newline }
@@ -60,8 +76,119 @@ enum Layout {
         return v < 0x2000 && c != "·" && c != "‸" ? .side : .full
     }
 
-    static func seg(_ chars: [Character], face: Face, style: Style) -> SegLayout {
-        column(chars, font: face.font(style.size), style: style)
+    /// 一格格的栏：第一条栏线离卷首多远，栏多宽，上下边框在哪里
+    struct Grid {
+        let start: CGFloat, pitch: CGFloat, top: CGFloat, bottom: CGFloat
+        static let sutra = Grid(start: 20, pitch: 44.7, top: 83, bottom: 777)
+        static let bound = Grid(start: 8.7, pitch: 44, top: 186.7, bottom: 770)
+    }
+
+    /// from：第一行从多低的地方接着写（书被批注隔开，正文还是连着的）
+    static func seg(_ chars: [Character], face: Face, style: Style, from: CGFloat = 0) -> SegLayout {
+        column(chars, font: face.font(style.size), style: style, from: from)
+    }
+
+    /// 磁青经和线装书的题目：和正文一样站在栏里，作者在同一行的下面
+    static func heading(_ chars: [Character], face: Face, small: Face, form: Form) -> SegLayout {
+        let sutra = form == .sutra, grid = sutra ? Grid.sutra : Grid.bound, wide = grid.pitch * (sutra ? 2 : 1), top: CGFloat = sutra ? 104 : 198
+        let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
+        let name = Array(chars[..<dot]), count = CGFloat(max(1, name.reversed().drop { $0.isWhitespace }.count)), room: CGFloat = sutra ? 470 : 440
+        let size = min(sutra ? 74 : 33, room / count / max(1, face.scale * 0.96))
+        var out = column(name, font: face.font(size), style: Style(size: size, pitch: wide, track: sutra ? 1.06 : 1.08, top: 0, bottom: 9999))
+        if dot < chars.count {
+            let who = Array(chars[(dot + 1)...]), lead = who.prefix { $0.isWhitespace }.count, fs: CGFloat = sutra ? 21 : 23
+            let w = column(Array(who.dropFirst(lead)), font: small.font(fs), style: Style(size: fs, pitch: wide, track: 1.12, top: 0, bottom: 9999))
+            let y = max(out.height + 24, (sutra ? 735 : 742) - top - w.height)
+            out.glyphs += w.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + y, char: $0.char + dot + 1 + lead, mid: $0.mid) }
+            out.carets += Array(repeating: CGPoint(x: -wide / 2, y: y), count: lead) + w.carets.map { CGPoint(x: $0.x, y: $0.y + y) }
+            out.height = y + w.height
+        }
+        return out
+    }
+
+    // MARK: 横排
+
+    static let pageWidth: CGFloat = 402, margin: CGFloat = 30
+    static var measure: CGFloat { pageWidth - margin * 2 }
+
+    static func lines(_ chars: [Character], face: Face, style s: Style) -> SegLayout {
+        var out = SegLayout()
+        out.flat = true; out.pitch = s.pitch; out.size = s.size; out.width = measure
+        let str = String(chars), total = (str as NSString).length
+        var map = [Int](), starts = [Int]()
+        for (i, c) in chars.enumerated() { starts.append(map.count); for _ in 0..<c.utf16.count { map.append(i) } }
+        map.append(chars.count)
+        out.carets = Array(repeating: .zero, count: chars.count + 1)
+        guard total > 0 else { out.height = s.pitch; return out }
+        let setter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: str, attributes: [.font: face.font(s.size)]))
+        var at = 0, line = 0
+        while at < total {
+            let n = max(1, CTTypesetterSuggestLineBreak(setter, at, Double(measure))), last = min(at + n, total), top = CGFloat(line) * s.pitch
+            var ct = CTTypesetterCreateLine(setter, CFRange(location: at, length: n))
+            // 占满的一行两头对齐，段末不动
+            if last < total, !chars[map[last - 1]].isNewline, let j = CTLineCreateJustifiedLine(ct, 1, Double(measure)) { ct = j }
+            for run in CTLineGetGlyphRuns(ct) as? [CTRun] ?? [] {
+                let m = CTRunGetGlyphCount(run)
+                guard m > 0, let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String] else { continue }
+                let font = f as! CTFont, fs = CTFontGetSize(font), name = CTFontCopyPostScriptName(font) as String
+                var gs = [CGGlyph](repeating: 0, count: m), ps = [CGPoint](repeating: .zero, count: m), ix = [CFIndex](repeating: 0, count: m), ad = [CGSize](repeating: .zero, count: m)
+                CTRunGetGlyphs(run, CFRange(), &gs); CTRunGetPositions(run, CFRange(), &ps); CTRunGetStringIndices(run, CFRange(), &ix)
+                CTFontGetAdvancesForGlyphs(font, .horizontal, gs, &ad, m)
+                for k in 0..<m {
+                    let ch = map[min(ix[k], total)]
+                    if ch < chars.count, chars[ch].isWhitespace { continue }
+                    let mid = CGPoint(x: ad[k].width / 2, y: fs * 0.36)
+                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k]), font: font, x: ps[k].x + mid.x, y: top + s.pitch * 0.5, char: ch, mid: mid))
+                }
+            }
+            for c in map[at]..<max(map[at], map[last]) { out.carets[c] = CGPoint(x: CTLineGetOffsetForStringIndex(ct, starts[c], nil), y: top) }
+            if last >= total {
+                if chars.last?.isNewline == true { line += 1; out.carets[chars.count] = CGPoint(x: 0, y: CGFloat(line) * s.pitch) }
+                else { out.carets[chars.count] = CGPoint(x: CTLineGetOffsetForStringIndex(ct, total, nil), y: top) }
+            }
+            at = last; line += 1
+        }
+        out.height = CGFloat(line) * s.pitch
+        return out
+    }
+
+    /// 白页的题目：几个字占去半页，一行靠左，一行靠右，错开
+    static func poster(_ chars: [Character], face: Face, small: Face) -> SegLayout {
+        var out = SegLayout()
+        out.flat = true; out.pitch = 1; out.size = 60; out.width = measure
+        let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
+        let at = chars[..<dot].indices.filter { !chars[$0].isWhitespace }, n = at.count
+        out.carets = Array(repeating: .zero, count: chars.count + 1)
+        let rows: [Int] = n <= 1 ? [n] : n <= 4 ? [(n + 1) / 2, n / 2] : n <= 8 ? [(n + 1) / 2, n / 2] : stride(from: 0, to: n, by: 5).map { min(5, n - $0) }
+        var y: CGFloat = 0, i = 0, free: CGFloat = 0
+        for (r, count) in rows.enumerated() where count > 0 {
+            let most: CGFloat = n == 2 ? (r == 0 ? 270 : 196) : n == 1 ? 280 : 190
+            let size = min(most, (measure + 22) / CGFloat(count)) / max(1, face.scale), step = size * max(1, face.scale), wide = step * CGFloat(count)
+            let x0 = r % 2 == 0 ? -11 : measure + 11 - wide
+            if n == 2, r == 1 { y -= step * 0.20 }                       // 两个字的题目，下面那个往上咬一口
+            for c in 0..<count {
+                let k = at[i]
+                for p in shape([chars[k]], face.font(size))[0] {
+                    let fs = CTFontGetSize(p.font)
+                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: CTFontCopyPostScriptName(p.font) as String, size: fs, glyph: p.glyph), font: p.font,
+                                                  x: x0 + (CGFloat(c) + 0.5) * step, y: y + step / 2, char: k, mid: CGPoint(x: p.adv / 2, y: fs * 0.36)))
+                }
+                out.carets[k] = CGPoint(x: x0 + CGFloat(c) * step, y: y)
+                i += 1
+            }
+            free = r % 2 == 0 ? 0 : x0
+            y += step * 0.98
+        }
+        if dot < chars.count {
+            let who = Array(chars[(dot + 1)...]), lead = who.prefix { $0.isWhitespace }.count
+            let l = lines(Array(who.dropFirst(lead)), face: small, style: Style(size: 15, pitch: 22, track: 1))
+            let need = l.glyphs.map(\.x).max() ?? 0, beside = free > need + 24, top = beside ? y - 30 : y + 10     // 下面那行左边空着，就写在那里
+            out.glyphs += l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + top, char: $0.char + dot + 1 + lead, mid: $0.mid) }
+            for (j, c) in l.carets.enumerated() where dot + 1 + lead + j < out.carets.count { out.carets[dot + 1 + lead + j] = CGPoint(x: c.x, y: c.y + top) }
+            if !beside { y = top + 22 }
+        }
+        out.height = y
+        return out
     }
 
     /// 题目：一行大字，作者小字写在左边。「题目 · 作者」里的那个点不画
@@ -107,12 +234,12 @@ enum Layout {
         return out
     }
 
-    private static func column(_ chars: [Character], font: UIFont, style s: Style) -> SegLayout {
+    private static func column(_ chars: [Character], font: UIFont, style s: Style, from: CGFloat = 0) -> SegLayout {
         var out = SegLayout()
         out.pitch = s.pitch; out.size = s.size
         let pieces = shape(chars, font), kinds = chars.map(kind), room = s.bottom - s.top, one = s.size * s.track
         out.carets.reserveCapacity(chars.count + 1)
-        var col = 0, y: CGFloat = 0
+        var col = 0, y = from
         var cx: CGFloat { -(CGFloat(col) + 0.5) * s.pitch }
         func wide(_ i: Int) -> CGFloat { pieces[i].reduce(0) { $0 + $1.adv } }
         func next() { out.height = max(out.height, y); col += 1; y = 0 }

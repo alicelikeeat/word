@@ -85,7 +85,7 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(book("崇祯五年").exists)
         // 自己的字：改写，单独退回，再整体退回
         let end = book("（测试）天冷").frame
-        tap(end.minX + 12, end.maxY + 30)
+        tap(end.midX, end.maxY - 8)
         sleep(2)
         app.typeText("非常冷，非常静。"); sleep(2)
         app.buttons["升级"].tap(); sleep(2)
@@ -168,5 +168,58 @@ final class WordUITests: XCTestCase {
         swipe(at(0.4, 0.42), at(0.6, 0.42)); sleep(2)
         app.buttons["看全部"].tap(); sleep(2)
         shot("18-夜里看全部")
+    }
+
+    /// 磁青经、白页、线装书：各读一遍、写一遍，再当场换样子
+    func test6Forms() {
+        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
+        XCTAssertEqual(probe[8], "sutra")
+        shot("20-磁青经")
+        swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(1); swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(2)
+        tap(24, 300); sleep(2)
+        XCTAssertEqual(probe[1], "w")
+        app.typeText("今天只想安静地坐一会儿"); sleep(2)
+        seenAboveKeyboard("今天只想")
+        shot("21-写在银栏里")
+        swipe(at(0.8, 0.3), at(0.78, 0.3)); sleep(2)
+        // 白页：上下滑着读，点一下就写，翻到底再拉才换篇
+        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
+        XCTAssertEqual(probe[8], "page"); XCTAssertEqual(probe[5], "2")
+        shot("22-白页")
+        swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(2)
+        XCTAssertEqual(probe[5], "2"); XCTAssertGreaterThan(Int(probe[9]) ?? 0, 80)
+        shot("23-白页往下读")
+        let p = book("到亭上").frame
+        tap(p.midX, p.maxY - 8); sleep(2)
+        XCTAssertEqual(probe[1], "w")
+        app.typeText("痴人都在下雪天出门。"); sleep(2)
+        seenAboveKeyboard("痴人都在")
+        shot("24-写在白页里")
+        swipe(at(0.5, 0.2), at(0.5, 0.18)); sleep(2)
+        XCTAssertEqual(probe[1], "r")
+        for _ in 0..<8 where probe[5] == "2" { swipe(at(0.5, 0.8), at(0.5, 0.25)); sleep(2) }
+        XCTAssertEqual(probe[5], "3"); XCTAssertEqual(probe[8], "bound")
+        shot("25-线装书")
+        let b = book("王子猷").frame
+        tap(b.maxX - 18, b.minY + 60); sleep(2)
+        XCTAssertEqual(probe[1], "w")
+        app.typeText("乘兴而行，何必见戴"); sleep(2)
+        seenAboveKeyboard("乘兴而行，何")
+        shot("26-批在书眉上")
+        swipe(at(0.4, 0.4), at(0.42, 0.4)); sleep(2)
+        app.buttons["宇宙"].tap(); sleep(2)
+        shot("27-挑样子")
+        for (f, n) in [("page", "28-换成白页"), ("sutra", "29-换成磁青"), ("scroll", "30-换成手卷"), ("bound", "31-换回线装书")] {
+            app.buttons["样子-" + f].tap(); sleep(2)
+            XCTAssertEqual(probe[8], f)
+            app.buttons["好了"].tap(); sleep(2)
+            shot(n)
+            app.buttons["宇宙"].tap(); sleep(2)
+        }
+        app.buttons["好了"].tap(); sleep(1)
+        app.buttons["看全部"].tap(); sleep(2)
+        shot("32-四种样子放在一起")
+        let a = probe[0]; sleep(3)
+        XCTAssertEqual(probe[0], a)
     }
 }
