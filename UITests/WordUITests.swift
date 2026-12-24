@@ -86,7 +86,17 @@ final class WordUITests: XCTestCase {
         shot("54-草书-读")
         app.buttons["宇宙"].tap(); sleep(2)
         shot("55-挑字体")
+        // 一本书在四种样子里：长回目放得下，正文读得清
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "红楼梦-头两回.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); app.buttons["排好放进去"].tap(); sleep(4)
+        shot("60-书-page")
+        for n in ["scroll", "sutra", "bound"] {
+            app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-\(n)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+            shot("60-书-\(n)")
+        }
+        app.buttons["目录"].tap(); sleep(2); shot("61-目录")
     }
+    private static let books = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Tests/Books").path + "/"
 
     func test1ReadWriteRead() {
         shot("01-打开")
@@ -309,8 +319,7 @@ final class WordUITests: XCTestCase {
 
     /// 放一本书：读进来、排好、看目录、翻章、在书里写、走了再回来字还在
     func test8Book() {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Tests/Books/b-gbk.txt").path
-        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", file]; app.launch()
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "b-gbk.txt"]; app.launch()
         XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1)
         shot("80-书到了")
         app.buttons["原样放进去"].tap(); sleep(3)
