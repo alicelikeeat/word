@@ -180,7 +180,7 @@ struct Dock: View {
             }
             if phase == .idle {
                 if desk.book != nil { Stamp(image: "seal-toc", name: "目录", size: 32, caption: desk.hint) { desk.contents = true } }
-                Stamp(image: "seal-tidy", name: "一键排版", size: 32, caption: false) { desk.tidy() }
+                Stamp(image: "seal-tidy", name: "排版", size: 32, caption: desk.hint, id: "一键排版") { desk.tidy() }
                 Stamp(image: "seal-draft", name: "成稿", size: 32, caption: desk.hint) { desk.share() }
                 Stamp(image: "seal-face", name: "换字换纸", size: 32, caption: desk.hint, id: "宇宙") { desk.picking = true }
                 Stamp(image: "seal-all", name: "看全部", size: 32, caption: desk.hint) { desk.overview() }
