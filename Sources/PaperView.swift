@@ -71,10 +71,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var level: SIMD2<Float>?      // 手机平常拿着的角度
     /// 画过多少帧。静下来之后这个数不该再涨。
     private(set) var frames = 0
-    #if DEBUG
-    /// 最慢的一张在显卡上花了多少毫秒，给测试看
+    /// 一张在显卡上大约花多少秒；最慢的一张花了多少毫秒，给测试看
+    private var gpuTime = 0.0
     private(set) var gpuMost = 0.0
-    #endif
 
     /// 圈起来的字：在哪一卷，哪几块
     var selection: (id: Int, rects: [CGRect]) = (0, []) { didSet { wake() } }
@@ -477,11 +476,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
         // 只是在等墨干，或者 AI 在想，一秒画三十张就够；手上在动才用足
         let slow = !busy && (t < wetEnd || working)
-        #if targetEnvironment(simulator)
-        let fps = 20                                          // 模拟器没有真显卡，画慢点，别把机器拖死
-        #else
-        let fps = slow ? 30 : hot || ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : 120
-        #endif
+        var fps = slow ? 30 : hot || ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : 120
+        // 显卡画不过来就少画几张，让出地方给键盘和别的 App。只降到整除的档位，不会一顿一顿
+        fps = min(fps, gpuTime < 0.007 ? 120 : gpuTime < 0.014 ? 60 : gpuTime < 0.030 ? 30 : max(4, Int(0.5 / gpuTime)))
         if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
         busy = busy || slow
 
@@ -541,12 +538,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
         }
         enc.endEncoding()
-        #if DEBUG
         cb.addCompletedHandler { [weak self] b in
-            let ms = (b.gpuEndTime - b.gpuStartTime) * 1000
-            DispatchQueue.main.async { if let self { self.gpuMost = max(self.gpuMost, ms) } }
+            let t = b.gpuEndTime - b.gpuStartTime
+            DispatchQueue.main.async { if let self, t > 0 { self.gpuTime += (t - self.gpuTime) * 0.3; self.gpuMost = max(self.gpuMost, t * 1000) } }
         }
-        #endif
         cb.present(drawable)
         cb.commit()
         return true

@@ -286,9 +286,8 @@ final class WordUITests: XCTestCase {
             app.typeText("月色入户"); sleep(1)
             var k = 0
             while n() < 1, k < 6 { sleep(1); k += 1 }
-            say("\(a) \(i) 打字后 \(k) 秒 \(pen)")
+            say("\(a) \(i) 打字后 \(k) 秒 \(pen) 毫秒 \(probe.last ?? "")")
             if n() < 1 {
-                shot("99-卡住-\(i)")
                 for key in ["Q", "q"] { let b = app.keyboards.keys[key]; if b.exists, b.isHittable { b.tap(); sleep(2); say("\(a) \(i) 按屏幕键 \(pen)"); break } }
                 app.typeText("再来"); sleep(3); say("\(a) \(i) 再打 \(pen)")
             }

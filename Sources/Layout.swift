@@ -1,7 +1,11 @@
 import UIKit
 import CoreText
 
-struct GlyphKey: Hashable { let font: String; let size: CGFloat; let glyph: CGGlyph; var turned = false }
+struct GlyphKey: Hashable {
+    let font: String; let size: CGFloat; let glyph: CGGlyph; var turned = false
+    /// 竖排的点号按墨迹自己的中心放，和横排的不是同一格字模
+    var inked = false
+}
 
 struct PlacedGlyph {
     let key: GlyphKey
@@ -294,7 +298,7 @@ enum Layout {
         for p in ps {
             let fs = CTFontGetSize(p.font), name = CTFontCopyPostScriptName(p.font) as String
             func put(_ x: CGFloat, _ y: CGFloat, _ mid: CGPoint, _ turned: Bool) {
-                out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: p.glyph, turned: turned), font: p.font, x: x, y: y, char: i, mid: mid))
+                out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: p.glyph, turned: turned, inked: k == .point || k == .mark), font: p.font, x: x, y: y, char: i, mid: mid))
             }
             let heart = CGPoint(x: p.adv / 2, y: fs * 0.36)
             switch k {

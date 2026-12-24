@@ -26,7 +26,7 @@ jobs:
       matrix:
         include:
           - { part: x, only: "-only-testing:WordUITests/WordUITests/test9Diag" }
-          - { part: y, only: "-only-testing:WordUITests/WordUITests/test9DiagFixed" }
+          - { part: d, only: "-only-testing:WordUITests/WordUITests/test6Forms" }
     steps:
       - uses: actions/checkout@v4
       - name: Newest Xcode 26

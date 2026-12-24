@@ -347,6 +347,12 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(c.hit(CGPoint(x: note.x - 10, y: note.y + 2), in: p.streams[0].id), .char(seg: new, index: 0))
     }
 
+    /// 同一个逗号，竖排和横排放的地方不一样，不能共用一格字模
+    func testPunctuationIsNotSharedAcrossForms() {
+        let f = Multiverse.face("song"), a = Layout.seg(["，"], face: f, style: .brow).glyphs[0], b = Layout.lines(["，"], face: f, style: .pageMine).glyphs[0]
+        XCTAssertEqual(a.key.size, b.key.size); XCTAssertNotEqual(a.mid, b.mid); XCTAssertNotEqual(a.key, b.key)
+    }
+
     /// 白页：标点不起头，一行不出边；题目再长也不出纸
     func testPageKeepsItsMargins() {
         let c = Array(String(repeating: "见余大喜曰：「湖中焉得更有此人！」拉余同饮。", count: 9))
