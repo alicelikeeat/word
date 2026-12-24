@@ -79,9 +79,9 @@ struct Material: Identifiable {
         let want: Craft = switch value("write_style") as? String { case "gold": .gold; case "shell": .shell; case "press": .press; default: value("wear") == nil ? .ink : .silk }
         craft = light && (want == .gold || want == .shell) ? .ink : want              // 金和贝壳在浅底上看不清
         depth = (value("depth") as? NSNumber)?.floatValue ?? 0.95
-        let d = depth, own = id.hasPrefix("own-")
+        let solid = depth, mineOwn = id.hasPrefix("own-")
         // 别人做的材质字色可能太淡，读进来时补到看得清
-        func ink(_ k: String, _ other: SIMD3<Float>, _ least: Float) -> SIMD3<Float> { let c = rgb(k) ?? other; return own ? Maker.clear(c, on: base, least, depth: d) : c }
+        func ink(_ k: String, _ other: SIMD3<Float>, _ least: Float) -> SIMD3<Float> { let c = rgb(k) ?? other; return mineOwn ? Maker.clear(c, on: base, least, depth: solid) : c }
         text = ink("text", light ? SIMD3(0.14, 0.13, 0.12) : SIMD3(0.80, 0.78, 0.72), 4.5)
         mine = ink("mine", light ? SIMD3(0.14, 0.13, 0.12) : SIMD3(0.80, 0.78, 0.72), 4.5)
         note = ink("note", light ? SIMD3(0.60, 0.16, 0.12) : SIMD3(0.80, 0.42, 0.34), 3.2)
