@@ -406,6 +406,7 @@ struct ArrivalPanel: View {
                 Text(t).font(Kit.font(17)).lineLimit(1).monospacedDigit().padding(.leading, 20)
                 Button { desk.refuse() } label: { Text("停下").font(Kit.font(17)).foregroundStyle(Kit.red).padding(.horizontal, 16).frame(height: 50).contentShape(.rect) }.buttonStyle(Press())
             }.sheet()
+        case .busy(let t): Text(t).font(Kit.font(17)).padding(.horizontal, 20).frame(height: 50).sheet()
         case .ready(let b, let n):
             VStack(alignment: .leading, spacing: 8) {
                 Text(b.title).font(Kit.font(24)).lineLimit(2)

@@ -37,6 +37,8 @@ final class Desk: NSObject, UITextViewDelegate {
     struct Choice: Equatable { var seg: Int; var range: Range<Int>; var whole: Bool; var own: Bool; var done = false }
     enum Arrival {
         case reading(String)
+        /// 正在写进手机，不能半路停
+        case busy(String)
         case ready(Draft, Tidy.Count)
     }
     struct Tidied { var stream: Int, book: String?, count: Tidy.Count; var before: [Seg] = []; var after: [String] = [] }
@@ -544,7 +546,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 放上纸：在眼前这一卷的上面添一卷
     func accept(tidy: Bool) {
         guard case .ready(let b, _) = arrival else { return }
-        arrival = .reading("正在放上纸")
+        arrival = .busy("正在放上纸")
         reader = Task { @MainActor [weak self] in
             let c = try? await Task.detached(priority: .userInitiated) { try Shelf.add(b, tidy: tidy) }.value
             guard let self else { return }
@@ -620,7 +622,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let id = paper.streams[s].id
         if let b = paper.streams[s].book {
             writeLeaf(s)
-            arrival = .reading("正在排版")
+            arrival = .busy("正在排版")
             reader = Task { @MainActor [weak self] in
                 let n = try? await Task.detached(priority: .userInitiated) { try Shelf.tidy(b) }.value
                 guard let self else { return }
