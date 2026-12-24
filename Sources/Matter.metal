@@ -106,7 +106,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         if (kind == 2) d *= .96 + .05 * clamp(fb, -2., 1.);             // 绢：墨留在丝线高处
         a = mix(cov, e, near) * d; col = tone * (.65 + .35 * rel);
     }
-    if (i.dry > 0) {                                                    // 毛笔：越写越枯。毛一根根干掉，露出纸；字小的只变淡，不断开
+    if (i.dry > 0 && kind != 3) {                                       // 毛笔：越写越枯。毛一根根干掉，露出纸；字小的只变淡，不断开。螺钿是拼的，没有枯笔
         float grain = clamp(fb, -2., 2.) * .13 + vnoise(px / 1.7) * .05;
         float keep = smoothstep(i.dry - .13, i.dry + .13, two.y + grain * (.35 + i.dry));
         a *= mix(1., keep, saturate(i.dry * 9.) * near);
