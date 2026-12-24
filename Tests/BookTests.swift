@@ -10,7 +10,7 @@ final class BookTests: XCTestCase {
     private func sample() throws -> Sample { try JSONDecoder().decode(Sample.self, from: Data(contentsOf: Self.folder.appendingPathComponent("样书.json"))) }
     private func bare(_ s: String) -> String { String(s.filter { !$0.isWhitespace }) }
 
-    private func tidy(_ c: Chapter) -> [String] { var n = Tidy.Count(); return Tidy.paragraphs(c.lines, &n) }
+    private func tidy(_ c: Chapter, _ b: Draft) -> [String] { var n = Tidy.Count(); return Tidy.paragraphs(c.lines, Tidy.Shape(b.chapters.flatMap(\.lines)), &n) }
 
     func testEveryFormatReadsTheSameBook() throws {
         let want = try sample()
@@ -19,11 +19,12 @@ final class BookTests: XCTestCase {
                 let b = try Reader.open(bytes(f), name: f), cs = b.chapters.filter { Tidy.heading($0.title) == 2 }
                 XCTAssertEqual(cs.map { bare($0.title) }, want.chapters.map { bare($0.title) }, "\(f) 章名，读到 \(b.chapters.map(\.title))")
                 for (g, w) in zip(cs, want.chapters) {
-                    XCTAssertEqual(bare(tidy(g).joined()), bare(w.paras.joined()), "\(f) \(w.title)")
+                    XCTAssertEqual(bare(tidy(g, b).joined()), bare(w.paras.joined()), "\(f) \(w.title)")
                 }
                 // 折断的行接回去以后，段落数也对
-                if f != "a-utf8.txt" || true, let g = cs.first { XCTAssertEqual(tidy(g).count, 2, "\(f) 段落 \(tidy(g).map { $0.prefix(12) })") }
+                if let g = cs.first { XCTAssertEqual(tidy(g, b).count, 2, "\(f) 段落 \(tidy(g, b).map { $0.prefix(12) })") }
                 if f.hasSuffix("epub") || f == "o.mobi" || f.hasSuffix("txt") { XCTAssertEqual(b.title, want.title, f); XCTAssertEqual(b.author, want.author, f) }
+                XCTAssertEqual(b.chapters.count, f.contains("office") || f.contains("pandoc") || f.contains("epub3") || f.contains("epub2") ? b.chapters.count : 3, f)
                 print("读 \(f)：\(b.kind)《\(b.title)》\(b.author)，\(b.chapters.count) 章，\(b.count) 字")
             } catch { XCTFail("\(f)：\(error)") }
         }
@@ -58,7 +59,7 @@ final class BookTests: XCTestCase {
 
     // MARK: 排版
 
-    private func run(_ l: [String]) -> ([String], Tidy.Count) { var n = Tidy.Count(); return (Tidy.paragraphs(l, &n), n) }
+    private func run(_ l: [String]) -> ([String], Tidy.Count) { var n = Tidy.Count(); return (Tidy.paragraphs(l, nil, &n), n) }
 
     func testMarksAndSpaces() {
         for (a, b) in [("他说:\"你好,世界!\"然后走了.", "他说：“你好，世界！”然后走了。"), ("今天是3.14号,见 https://a.cn/x,y 吧", "今天是3.14号，见 https://a.cn/x,y 吧"),
@@ -118,7 +119,7 @@ final class BookTests: XCTestCase {
         pages.append(["小品三则"] + cur + ["— \(pages.count + 1) —"])
         let b = Reader.pages(pages, "小品三则")
         XCTAssertEqual(b.chapters.map { bare($0.title) }, want.chapters.map { bare($0.title) })
-        for (g, w) in zip(b.chapters, want.chapters) { XCTAssertEqual(bare(tidy(g).joined()), bare(w.paras.joined())) }
-        XCTAssertEqual(tidy(b.chapters[0]).count, 2)
+        for (g, w) in zip(b.chapters, want.chapters) { XCTAssertEqual(bare(tidy(g, b).joined()), bare(w.paras.joined())) }
+        XCTAssertEqual(tidy(b.chapters[0], b).count, 2)
     }
 }

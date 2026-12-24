@@ -47,7 +47,13 @@ enum Reader {
         var b: Draft
         switch k {
         case .text: b = try plain(d, stem)
-        case .markdown: b = divide(markdown(try text(d).text), stem)
+        case .markdown:
+            let s = try text(d).text
+            b = divide(markdown(s), stem)
+            for l in s.components(separatedBy: "\n").prefix(20) where s.hasPrefix("---") {      // 文件头上写着书名和作者
+                let v = Tidy.trim(l.drop { $0 != ":" }.dropFirst()).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                if l.hasPrefix("title:"), !v.isEmpty { b.title = v } else if l.hasPrefix("author:") { b.author = v }
+            }
         case .html: b = try page(d, stem)
         case .archive: b = try archive(d, stem)
         case .epub: b = try epub(try Zip(d), stem)
@@ -61,6 +67,12 @@ enum Reader {
         }
         b.kind = k == .text ? b.kind : k.rawValue
         if b.title.isEmpty { b.title = stem.isEmpty ? "未题" : stem }
+        // 最前面只写着书名、作者、目录的一页，不单独算一章
+        if b.chapters.count > 1, let f = b.chapters.first, f.title.isEmpty {
+            func key(_ s: String) -> String { String(s.filter { $0.isLetter || $0.isNumber }) }
+            let known = Set(b.chapters.map { key($0.title) } + b.chapters.compactMap { $0.part.map(key) } + [b.title, b.author, "作者" + b.author, b.title + b.author, "目录", "目錄"].map(key))
+            if f.lines.filter({ !Tidy.blank($0) }).allSatisfy({ known.contains(key($0)) }) { b.chapters.removeFirst() }
+        }
         b.chapters = b.chapters.filter { !$0.lines.allSatisfy(Tidy.blank) || !$0.title.isEmpty }
         guard b.count > 0 else { throw Unreadable.empty }
         return b

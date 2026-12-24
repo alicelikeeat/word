@@ -34,32 +34,44 @@ enum Tidy {
 
     // MARK: 断行
 
-    /// 一行行的字 → 一段段的字。空行是空字符串。整篇一起看，才分得清是折断的还是本来就短
-    static func paragraphs(_ lines: [String], _ n: inout Count) -> [String] {
-        var ls: [(text: String, w: Int, indent: Bool, gap: Bool, head: Bool)] = [], gap = false, blanks = 0
-        for l in lines {
-            if blank(l) { if !ls.isEmpty { gap = true; blanks += 1 }; continue }
-            let t = trim(l), lead = l.prefix { $0.isWhitespace }
-            // 自己带着换行的一段是诗，或者本来就分好的，不拿来判断断行
-            ls.append((t, width(lead) + width(t), width(lead) >= 2, gap, heading(t) != nil))
-            gap = false
+    /// 一整本书的脾气：折成多宽的行，段落靠缩进还是靠空行分开。整本一起看才看得准
+    struct Shape: Equatable, Codable {
+        var least = 0, most = 0, byIndent = false, byGap = false
+        var wrapped: Bool { most > 0 }
+
+        init(_ lines: [String]) {
+            var ls: [(text: String, w: Int)] = [], indents = 0, gaps = 0, gap = false
+            for l in lines {
+                if blank(l) { gap = !ls.isEmpty; continue }
+                let t = trim(l), lead = width(l.prefix { $0.isWhitespace })
+                if lead >= 2 { indents += 1 }
+                if gap { gaps += 1; gap = false }
+                ls.append((t, lead + width(t)))
+            }
+            let n = Double(max(1, ls.count)), i = Double(indents) / n, g = Double(gaps) / n
+            byIndent = i > 0.02 && i < 0.75; byGap = g > 0.01 && g < 0.75
+            if let w = Tidy.wrapped(ls) { (least, most) = w }
         }
-        n.blanks += blanks
-        let wrap = wrapped(ls.map { ($0.text, $0.w) })
-        let many = Double(max(1, ls.count))
-        let indents = Double(ls.filter(\.indent).count) / many, byIndent = indents > 0.02 && indents < 0.75
-        let gaps = Double(ls.filter(\.gap).count) / many, byGap = gaps > 0.01 && gaps < 0.75
-        var out: [String] = []
-        for (i, l) in ls.enumerated() {
-            if i > 0, let wrap, ls[i - 1].w >= wrap.least, ls[i - 1].w <= wrap.most, !l.head, !ls[i - 1].head, !(l.indent && byIndent), !(l.gap && byGap), !l.text.contains("\n"), !ls[i - 1].text.contains("\n") {
-                out[out.count - 1] = join(out[out.count - 1], l.text); n.joined += 1
-            } else { out.append(l.text) }
+    }
+
+    /// 一行行的字 → 一段段的字。空行是空字符串
+    static func paragraphs(_ lines: [String], _ shape: Shape? = nil, _ n: inout Count) -> [String] {
+        let shape = shape ?? Shape(lines)
+        var out: [String] = [], before: (w: Int, open: Bool)?, gap = false        // open：上一行能不能往下接
+        for l in lines {
+            if blank(l) { if before != nil { gap = true; n.blanks += 1 }; continue }
+            let t = trim(l), lead = width(l.prefix { $0.isWhitespace }), w = lead + width(t)
+            let alone = heading(t) != nil || t.contains("\n")                     // 自己带着换行的一段是诗，或者本来就分好的
+            if shape.wrapped, let b = before, b.open, b.w >= shape.least, b.w <= shape.most, !alone, !(lead >= 2 && shape.byIndent), !(gap && shape.byGap) {
+                out[out.count - 1] = join(out[out.count - 1], t); n.joined += 1
+            } else { out.append(t) }
+            before = (w, !alone); gap = false
         }
         return out.flatMap { split($0) }.map { clean($0, &n) }.filter { !$0.isEmpty }
     }
 
     /// 是不是被折成一样宽的行。是的话，多宽算满行
-    private static func wrapped(_ ls: [(text: String, w: Int)]) -> (least: Int, most: Int)? {
+    fileprivate static func wrapped(_ ls: [(text: String, w: Int)]) -> (least: Int, most: Int)? {
         let ls = ls.filter { !$0.text.contains("\n") }
         guard ls.count >= 3 else { return nil }
         let cjk = ls.prefix(400).reduce(0) { $0 + $1.text.unicodeScalars.filter(han).count } * 3 > ls.prefix(400).reduce(0) { $0 + $1.text.unicodeScalars.count }
@@ -77,7 +89,7 @@ enum Tidy {
         let full = ls.filter { $0.w >= best.w - slack && $0.w <= best.w + 2 }
         // 每行都停在标点上，那是诗
         let stops = full.filter { ends.contains($0.text.last!) || pauses.contains($0.text.last!) }.count
-        guard Double(stops) < Double(full.count) * (cjk ? 0.5 : 0.7) else { return nil }
+        guard Double(stops) < Double(full.count) * 0.8 else { return nil }
         return (best.w - slack, best.w + 2)
     }
 
@@ -241,7 +253,7 @@ enum Tidy {
         var later: [String: Int] = [:]
         for i in heads.keys { later[key(i)] = max(later[key(i)] ?? 0, i) }
         var run: [Int] = []
-        func close() { if run.filter({ later[key($0)]! > $0 }).count >= max(2, run.count / 2) { for i in run { heads[i] = nil } }; run = [] }
+        func close() { let twice = run.filter { later[key($0)]! > $0 }; if twice.count >= 2 { for i in twice { heads[i] = nil } }; run = [] }
         for i in lines.indices where !blank(lines[i]) { if heads[i] != nil { run.append(i) } else { close() } }
         close()
 
