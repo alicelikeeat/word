@@ -172,15 +172,14 @@ final class WordTests: XCTestCase {
         """
         let saved = try JSONDecoder().decode(SavedPaper.self, from: Data(json.utf8)), p = Paper()
         p.load(saved)
-        XCTAssertEqual(p.streams.count, 3)
-        XCTAssertEqual(p.streams[2].universe.shape, .bound); XCTAssertEqual(p.streams[1].universe.shape, .scroll)
+        XCTAssertEqual(p.streams.map(\.universe.shape), [.scroll, .sutra, .scroll, .bound])
         XCTAssertTrue(p.streams[0].title.hasPrefix("记承天寺夜游"))
-        XCTAssertEqual(p.streams[1].segs[0].text, "我以前写的字")
-        XCTAssertEqual(p.streams[1].x, 0)
+        XCTAssertEqual(p.streams[2].segs[0].text, "我以前写的字")
+        XCTAssertEqual(p.streams[2].x, 0)
         // 新版存了再读，一样多，展开到哪里也记得
-        p.streams[1].x = 321
+        p.streams[2].x = 321
         let q = Paper(); q.load(try JSONDecoder().decode(SavedPaper.self, from: JSONEncoder().encode(p.snapshot(last: (0, 1)))))
-        XCTAssertEqual(q.streams.count, 3); XCTAssertEqual(q.streams[1].x, 321)
+        XCTAssertEqual(q.streams.count, 4); XCTAssertEqual(q.streams[2].x, 321)
     }
 
     /// 材质库里的每一份都读得出来，照片、颜色、出处齐全
