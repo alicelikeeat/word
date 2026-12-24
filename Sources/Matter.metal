@@ -14,7 +14,7 @@ struct Inst {
 // ink：0 书，1 你写的，2 题目，3 AI 新写的，4 退回的改动，5 还没上屏的拼音
 
 // u[0] 视图宽高、缩放、每点多少像素；u[1] 时间、AI 扫光（-1 是没有）、远看几分、一共几卷
-// u[2] 光、夜里、几块圈选；u[3] 字模每点多少像素、每卷多高、卷与卷隔多远
+// u[2] 光、夜里、几块圈选；u[3] 字模每点多少像素、每卷多高、卷与卷隔多远、键盘把印章抬高了多少
 // u[4..6] 圈选；u[7...] 卷子，三格一卷：右上角在屏幕哪里、多长、画从哪里开始；
 // 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸
 constant int SEL = 4, ROW = 7, EACH = 3, ST = 5;
@@ -111,7 +111,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     if (i.ink == 5) a *= .55;
     if (i.ink == 4) a *= .5;
     float4 page = u[ROW + int(i.row + .5) * EACH + 1]; float y = i.lp.y - page.w;          // 翻出这一卷上下边的不画
-    if (page.z == 1) a *= 1 - (1 - u[1].z) * smoothstep(744., 784., y);      // 白页的字到了印章那里就淡进纸里，不压着印章
+    if (page.z == 1) a *= 1 - (1 - u[1].z) * smoothstep(744., 784., y + u[3].w);      // 白页的字到了印章那里就淡进纸里，不压着印章；键盘起来，印章抬高多少它也抬高多少
     a = saturate(a) * i.alpha * step(0., y) * step(y, u[3].y); shine *= step(0., y) * step(y, u[3].y); float n = night(u, q);
     return float4(col * n * a + shine * i.alpha, a);
 }

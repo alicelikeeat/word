@@ -82,7 +82,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var slips: [Int: SlipView] = [:]
     let caret = UIView()
     private var caretAt: (id: Int, point: CGPoint, size: CGFloat, flat: Bool)?
-    var keyboard: CGFloat = 0
+    var keyboard: CGFloat = 0 { didSet { if keyboard != oldValue { wake() } } }
+    /// 印章跟着键盘抬高了多少
+    private var lifted: CGFloat = 0
     private var dragging = false
 
     var now: Float { Float(CACurrentMediaTime() - epoch) }
@@ -348,7 +350,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let nk = baseK, o = flight?.id == c.id ? flight!.o1 : off[c.id] ?? 0
         if c.flat {
             // 白页：上下翻到键盘上面、屏幕中间偏上
-            let d = flight?.id == c.id ? flight!.d1 : down[c.id] ?? 0, y = (c.point.y - d) * nk, low = bounds.height - keyboard - 86
+            let d = flight?.id == c.id ? flight!.d1 : down[c.id] ?? 0, y = (c.point.y - d) * nk, low = bounds.height - keyboard - 110
             let want = y > low ? c.point.y - (low - 60) / nk : y < 70 ? max(0, c.point.y - 150 / nk) : d
             guard abs(want - d) > 0.5 || abs((flight?.y1 ?? camY) - top(s, nk)) > 0.5 || abs((flight?.k1 ?? k) - nk) > 0.001 else { return }
             current = c.id
@@ -470,6 +472,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             busy = true
             if hypot(inertia.x, inertia.y) <= 8 || outside() { inertia = .zero; tidyUp() }
         }
+        let up = max(0, keyboard - safeAreaInsets.bottom)
+        lifted += (up - lifted) * CGFloat(1 - exp(-Double(dt) * 14))
+        if abs(up - lifted) < 0.5 { lifted = up } else { busy = true }
         light += (lightGoal - light) * Float(1 - exp(-Double(dt) * 7))
         if simd_distance(light, lightGoal) < 0.004 { light = lightGoal } else { busy = true }
         busy = busy || t < animEnd || flight != nil
@@ -526,7 +531,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
         }
         u[2] = SIMD4(light.x, light.y, dark ? 1 : 0, Float(sel))
-        u[3] = SIMD4(f(glyphScale), f(Layout.height), f(Board.gap), 0)
+        u[3] = SIMD4(f(glyphScale), f(Layout.height), f(Board.gap), f(lifted / k))
         for s in board.scrolls {
             // 左边总是伸到屏幕外；白页远看是一张单页，走近了才铺满
             let o = origin(s), long = s.form.flat ? Layout.pageWidth + bounds.width / k * e : max(s.length + 30, bounds.width / k + (off[s.id] ?? 0) * e + 40)
