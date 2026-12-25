@@ -254,7 +254,7 @@ final class Desk: NSObject, UITextViewDelegate {
             seg = b.seg; at = view.board.index(in: b, at: c)
         }
         // 先收键盘：没落定的拼音这时才变成字，之后再量这一段有多长
-        pen.resignFirstResponder()
+        letGo()
         guard let (s, g) = paper.find(seg) else { return }
         let sg = paper.streams[s].segs[g]
         choice = Choice(seg: seg, range: Board.paragraph(sg.chars, at: at), whole: true, own: sg.ink != .print, done: true)
@@ -293,7 +293,7 @@ final class Desk: NSObject, UITextViewDelegate {
         placePen()
         let at = min(index, sg.chars.count)
         pen.selectedRange = NSRange(location: String(sg.chars[..<at]).utf16.count, length: 0)
-        if !pen.isFirstResponder { pen.becomeFirstResponder() }
+        if !pen.isFirstResponder { took = Date(); pen.becomeFirstResponder() }
         // 头一次写在书后面：把画的空水面展开到眼前
         if sg.chars.isEmpty, let b = view.board.box(seg), let sc = view.board.scroll(b.stream), !sc.form.flat, sc.tail > 30, abs(sc.tail + b.x) < 1 { view.read(sc.id, at: sc.tail - (sc.form == .scroll ? 26 : 112)) }
         moveCaret()
@@ -317,7 +317,7 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     private func stopWriting(keepKeyboard: Bool = false) {
-        if keepKeyboard { pen.unmarkText() } else if pen.isFirstResponder { pen.resignFirstResponder() }
+        if keepKeyboard { pen.unmarkText() } else { letGo() }
         guard penSeg != nil else { return }
         penSeg = nil; writing = false; view.clear = nil
         view.hideCaret()
@@ -325,7 +325,25 @@ final class Desk: NSObject, UITextViewDelegate {
         refresh(); save()
     }
 
+    /// 我们自己收键盘
+    private func letGo() {
+        guard pen.isFirstResponder else { return }
+        took = .distantPast; pen.resignFirstResponder()
+    }
+    private var took = Date.distantPast
+
     func textViewDidEndEditing(_ t: UITextView) {
+        // 刚点下去写字，键盘就被系统收走：多半是细看的图、目录这些盖在上面的刚退场，顺手带走的。再要回来一次
+        if let seg = penSeg, Date().timeIntervalSince(took) < 3 {
+            took = .distantPast
+            DispatchQueue.main.async { [self] in
+                guard penSeg == seg, !pen.isFirstResponder else { return }
+                let over = view.window?.rootViewController?.presentedViewController
+                if over == nil || over!.isBeingDismissed, UIApplication.shared.applicationState == .active, pen.becomeFirstResponder() { return }
+                textViewDidEndEditing(pen)
+            }
+            return
+        }
         // 键盘被系统收走时也一样收尾；圈选时段落还在，不会被清掉
         if penSeg != nil { penSeg = nil; writing = false; view.clear = nil; view.hideCaret(); paper.tidy(); refresh(); save() }
     }
