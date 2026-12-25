@@ -230,7 +230,8 @@ enum Layout {
         out.flat = true; out.pitch = s.pitch; out.size = s.size; out.width = Layout.measure
         // 占位的先换成系统认得的空位，留出该有的宽度
         let kinds = given.map { kind($0, bag) }
-        let chars = zip(given, kinds).map { c, k -> Character in k == .silent ? "\u{2060}" : k == .note || k == .glyph ? "\u{FFFC}" : c }
+        var chars = given
+        for (i, k) in kinds.enumerated() { if k == .silent { chars[i] = "\u{2060}" } else if k == .note || k == .glyph { chars[i] = "\u{FFFC}" } }
         let str = String(chars), total = (str as NSString).length
         var map = [Int](), starts = [Int]()
         for (i, c) in chars.enumerated() { starts.append(map.count); for _ in 0..<c.utf16.count { map.append(i) } }
@@ -242,7 +243,7 @@ enum Layout {
         CTFontGetGlyphsForCharacters(face.font(s.size), [0x6C38], &one, 1)                       // 永
         CTFontGetAdvancesForGlyphs(face.font(s.size), .horizontal, one, &adv, 1)
         let tuck = min(0, s.size * widest - adv.width)                                            // 太宽就收回来这么多
-        if tuck < -0.5 { for (i, c) in chars.enumerated() where kinds[i] == .full { words.addAttribute(.kern, value: tuck, range: NSRange(location: starts[i], length: c.utf16.count)) } }
+        if tuck < -0.5 { for (i, c) in chars.enumerated() where kinds[i] == .full { words.addAttribute(NSAttributedString.Key.kern, value: tuck, range: NSRange(location: starts[i], length: c.utf16.count)) } }
         for (i, k) in kinds.enumerated() where k == .note || k == .glyph {
             let w = k == .note ? s.size * 0.58 : small(bag!.list[Things.index(given[i])!], s.size).width + 1
             words.addAttribute(NSAttributedString.Key(kCTRunDelegateAttributeName as String), value: Gap.of(w, s.size), range: NSRange(location: starts[i], length: 1))
