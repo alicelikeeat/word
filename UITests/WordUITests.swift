@@ -477,7 +477,7 @@ final class WordUITests: XCTestCase {
         sleep(1)
         // 文件页只报看得见的那几排；没有就往下翻，也别点在底下那条按钮后面
         var f = file(stem)
-        func ready() -> Bool { f.exists && f.frame.midY < app.frame.height * 0.84 && f.isHittable }
+        func ready() -> Bool { f.exists && f.frame.midY < app.frame.height * 0.84 && f.frame.midY > app.frame.height * 0.27 && f.isHittable }  // 搜索栏底下那一截点不着
         for n in 0..<26 where !ready() {
             // 系统记得上回翻到哪儿，要找的可能在上面：翻到底还没有，就掉头往上
             if n > 9, !f.exists { swipe(at(0.5, 0.42), at(0.5, 0.72)); sleep(2); f = file(stem); continue }
@@ -502,7 +502,7 @@ final class WordUITests: XCTestCase {
         for f in ["f-epub3", "s-folder", "g-epub2", "q-anchor", "a-utf8", "b-gbk", "e", "h-pandoc", "i-pandoc", "j-page", "k-office", "l-gbk", "n", "o", "t-pdf"] {
             menu(); if f == "f-epub3" { shot("91-系统的文件页") }
             guard pick(f) else { bad.append(f + " 没看见"); shot("92-没看见-\(f)"); leave(); continue }
-            if app.buttons["算了"].waitForExistence(timeout: 40) { print("点得开", f, app.staticTexts["书的大小"].label); app.buttons["算了"].tap(); sleep(1) } else { bad.append(f); shot("92-打不开-\(f)") }
+            if app.buttons["算了"].waitForExistence(timeout: 40) { print("点得开", f, app.staticTexts["书的大小"].label); app.buttons["算了"].tap(); sleep(1) } else { bad.append(f); shot("92-打不开-\(f)"); leave() }
         }
         XCTAssertEqual(bad, [])
     }
@@ -536,7 +536,11 @@ final class WordUITests: XCTestCase {
         }
         from.tap(); sleep(3)
     }
-    private func leave() { let c = app.buttons["取消"].exists ? app.buttons["取消"] : app.buttons["Cancel"]; if c.exists { c.tap(); sleep(1) } }
+    /// 关掉选文件那一页。叉号的说法各版本不一；都找不到就往下一拉
+    private func leave() {
+        for n in ["取消", "Cancel", "关闭", "Close", "close"] where app.buttons[n].firstMatch.exists { app.buttons[n].firstMatch.tap(); sleep(2); break }
+        if app.buttons["Browse"].exists || app.buttons["浏览"].exists { swipe(at(0.5, 0.12), at(0.5, 0.95)); sleep(2) }
+    }
 
     /// 导进一款自己的字体，四种样子都换上看看
     func testOwnFont() {
