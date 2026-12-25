@@ -33,6 +33,14 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var tidied: Tidied?
     /// 拉到头了，松手会怎样
     private(set) var tug: String?
+    /// 沉浸着读：屏幕上只剩这一本，滑不出去。再点一下角上的印才出来
+    private(set) var calm = false
+    func immerse(_ on: Bool, quiet: Bool = false) {
+        if on { hint = false; picking = false; contents = false; footnote = nil; clearChoice() }
+        calm = on; view.calm = on
+        UserDefaults.standard.set(on, forKey: "calm")
+        if !quiet { buzz(); say(on ? "只剩这一本了，上下滑也不会换书。点右下角的「沉」出来" : "出来了，上下滑能换书") }
+    }
     var contents = false { didSet { if contents { hint = false; stopWriting(); clearChoice() } } }
     /// 已经在 Word 文件夹里的书
     private(set) var nearby: [URL] = []
@@ -113,6 +121,7 @@ final class Desk: NSObject, UITextViewDelegate {
         if !paper.streams.isEmpty { view.read(paper.streams[min(max(0, start), paper.streams.count - 1)].id, animated: false) }
         syncUniverse()
         claim()
+        if UserDefaults.standard.bool(forKey: "calm"), !ProcessInfo.processInfo.arguments.contains("-fresh") { immerse(true, quiet: true) }
         Task { AI.warmUp() }
     }
 

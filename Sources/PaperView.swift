@@ -644,7 +644,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     // MARK: 手势
-    // 左右滑是读这一卷，上下滑换一卷，捏拢看全部。白页是上下滑着读，翻到头再使点劲就换下一篇
+    // 左右滑是读这一卷，上下滑换一卷，捏拢看全部。白页是上下滑着读，翻到头停住，再拉一次才换下一篇
+    // 沉浸时上下左右都是读这一卷，怎么滑都不出去
 
     private func setUpGestures() {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(onPan))
@@ -665,6 +666,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     private enum Axis { case along, across, free, roll }
     private var axis = Axis.along
+    /// 沉浸着读：眼前只有这一卷。上下滑也是顺着往下读，滑到头就停住，不会换到别的卷
+    var calm = false
+    /// 沉浸时在直排的卷子上往上划，等于往后读
+    private var upright = false
+    /// 手放下来时，白页已经在头上或底下了：只有这样再拉才换一篇，顺势甩过头的不算
+    private var atEdge = false
     private var pulled: CGFloat = 0, pinching = false
     /// 正在上下翻一张白页
     private var rolling: Bool { axis == .roll && !isFar }
@@ -705,7 +712,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             flight = nil; inertia = .zero
             dragging = true; pulled = 0
             // 一开始往哪边划，就锁住哪边，不会歪出去
-            axis = isFar ? .across : k > baseK * 1.02 ? .free : here?.form.flat == true ? .roll : abs(v.x) >= abs(v.y) ? .along : .across
+            // 换一卷要明明白白地上下划；斜着的还当是在读
+            let flat = here?.form.flat == true, tall = abs(v.y) > abs(v.x) * (calm ? 1 : 1.7)
+            axis = isFar ? .across : k > baseK * 1.02 ? .free : flat ? .roll : calm || !tall ? .along : .across
+            upright = calm && tall && axis == .along
+            if let s = here { let y = down[s.id] ?? 0; atEdge = v.y < 0 ? y >= deep(s) - 2 : y <= 2 }
             desk?.startedReading()
         case .changed:
             g.setTranslation(.zero, in: self)
@@ -718,7 +729,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 down[current] = new
                 let rest = want + (new - old) * k
                 if abs(rest) > 0.01 {
-                    let end = rest > 0 && (s.index == 0 || s.before) || rest < 0 && (s.index == board.scrolls.count - 1 || s.after)
+                    let end = calm || rest > 0 && (s.index == 0 || s.before) || rest < 0 && (s.index == board.scrolls.count - 1 || s.after)
                     let pull = rest * (end ? 0.25 : 0.8)
                     pulled += pull; camY += pull
                 }
@@ -727,7 +738,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
             if axis != .across {
                 let over = abs(b.off - (off[current] ?? 0)) * k
-                off[current, default: 0] += (s.form.flat ? 0 : d.x) / k * (over > 0 ? max(0.12, 0.5 - over / 400) : 1)
+                off[current, default: 0] += (s.form.flat ? 0 : upright ? -d.y : d.x) / k * (over > 0 ? max(0.12, 0.5 - over / 400) : 1)
                 if axis == .along { desk?.tugging(tug(s)) }
             }
             if axis == .across, !isFar {
@@ -744,11 +755,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if let s = here, case let n = tug(s), n != 0, g.state == .ended { desk?.turn(by: n); break }
             if axis == .across && !isFar || axis == .roll && abs(pulled) > 1 {
                 guard let s = here else { break }
-                let turn = pulled < -bounds.height * 0.16 || v.y < -420 && pulled < 0 ? 1 : pulled > bounds.height * 0.16 || v.y > 420 && pulled > 0 ? -1 : 0
+                // 拉够了，或者拉了一截再甩一下，才换；沉浸时怎么拉都弹回来
+                let far = axis == .roll ? 0.12 : 0.2, way = abs(pulled) / bounds.height, quick = abs(v.y) > 420 && v.y * pulled > 0 && way > far * 0.35
+                let turn = calm || axis == .roll && !atEdge || way < far && !quick ? 0 : pulled < 0 ? 1 : -1
                 let i = min(board.scrolls.count - 1, max(0, s.index + turn))
                 read(board.scrolls[i].id)
             } else {
-                inertia = CGPoint(x: axis == .across || axis == .roll ? 0 : v.x, y: axis == .along ? 0 : v.y)
+                inertia = CGPoint(x: axis == .across || axis == .roll ? 0 : upright ? -v.y : v.x, y: axis == .along ? 0 : v.y)
                 if hypot(inertia.x, inertia.y) <= 8 || outside() { inertia = .zero; tidyUp() }
             }
         default: break
@@ -766,7 +779,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 desk?.startedReading()
                 if isFar, let s = place(c)?.scroll { current = s.id }
             }
-            let n = min(baseK * 2.2, max(farK * 0.92, k * g.scale)), r = n / k
+            let n = min(baseK * 2.2, max(calm ? baseK * 0.94 : farK * 0.92, k * g.scale)), r = n / k
             camY = c.y - (c.y - camY) * r
             if n > baseK, k > baseK * 0.98 { off[current, default: 0] += (c.x - bounds.width) * (1 / n - 1 / k) }
             k = n
@@ -781,7 +794,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     @objc private func onTap(_ g: UITapGestureRecognizer) {
         let p = g.location(in: self)
-        guard let at = place(p) else { return }
+        guard let at = place(p), !calm || at.scroll.id == current else { return }
         if isFar {
             // 远看时点一下是打开这一卷；末一卷下面的空处，开一卷新的
             if at.scroll.index == board.scrolls.count - 1, at.point.y > Layout.height + 60 { desk?.newScroll() } else { desk?.open(at.scroll.id) }
@@ -791,7 +804,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
-        guard !isFar, let at = place(g.location(in: self)) else { return }
+        guard !isFar, let at = place(g.location(in: self)), !calm || g.state != .began || at.scroll.id == current else { return }
         switch g.state {
         case .began: desk?.held(at.point, in: at.scroll.id)
         case .changed: desk?.circled(to: at.point)

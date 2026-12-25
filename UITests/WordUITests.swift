@@ -373,6 +373,47 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(probe[11], "-1")
     }
 
+    // MARK: 沉浸着读
+
+    /// 四种样子里都试：上下怎么滑都还在这一本，点一下照样写，点角上的印才出来
+    func testCalm() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain"]; app.launch(); sleep(6)
+        // 平时：斜着划还是在读，不换卷；明明白白往上拉才换
+        let here = probe[5]
+        swipe(at(0.3, 0.6), at(0.62, 0.38)); sleep(2); XCTAssertEqual(probe[5], here, "斜着划换卷了"); XCTAssertGreaterThan(Int(probe[6]) ?? 0, 30)
+        for (n, f) in ["scroll", "sutra", "page", "bound"].enumerated() {
+            go(n); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 10))
+            app.buttons["沉浸阅读"].tap(); sleep(1); if n == 0 { shot("60-刚进沉浸") }
+            sleep(5)
+            XCTAssertFalse(app.buttons["看全部"].exists); XCTAssertFalse(app.buttons["升级"].exists); XCTAssertTrue(app.buttons["离开沉浸阅读"].exists)
+            let page = probe[8] == "page", from = Int(probe[page ? 9 : 6]) ?? 0
+            print("沉浸", f, probe)
+            // 往上划是往后读
+            swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(2)
+            XCTAssertGreaterThan(Int(probe[page ? 9 : 6]) ?? 0, from, "\(probe)"); XCTAssertEqual(probe[5], "\(n)")
+            shot("61-沉浸-\(f)")
+            // 一直滑到底，再使劲甩，还是这一卷；往回滑到头也一样
+            for _ in 0..<7 { swipe(at(0.5, 0.85), at(0.5, 0.1)); sleep(1) }
+            sleep(2); XCTAssertEqual(probe[5], "\(n)"); shot("62-滑到底-\(f)")
+            for _ in 0..<8 { swipe(at(0.5, 0.15), at(0.5, 0.9)); sleep(1) }
+            sleep(2); XCTAssertEqual(probe[5], "\(n)"); XCTAssertEqual(probe[page ? 9 : 6], "0")
+            // 捏拢也不会退到看全部
+            app.pinch(withScale: 0.3, velocity: -2); sleep(3); XCTAssertEqual(probe[7], "near"); XCTAssertEqual(probe[5], "\(n)")
+            if n == 0 {
+                tap(app.frame.midX, app.frame.height * 0.4); write("静处写一句"); XCTAssertEqual(probe[1], "w"); shot("63-沉浸里写字")
+                swipe(at(0.5, 0.4), at(0.5, 0.25)); sleep(3); XCTAssertEqual(probe[1], "r"); XCTAssertEqual(probe[5], "0"); XCTAssertTrue(book("静处写").exists)
+                XCTAssertFalse(app.buttons["看全部"].exists)
+            }
+            app.buttons["离开沉浸阅读"].tap(); sleep(2)
+            XCTAssertTrue(app.buttons["看全部"].exists)
+        }
+        // 记得住：沉浸着离开，再打开还是沉浸
+        app.buttons["沉浸阅读"].tap(); sleep(6)
+        app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); sleep(6)
+        XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 15)); shot("64-再打开")
+        app.buttons["离开沉浸阅读"].tap(); sleep(1); print("沉浸 走完", probe)
+    }
+
     // MARK: 书里的图、注释、表格
 
     private func plate(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'plate' AND label CONTAINS %@", label)).firstMatch }

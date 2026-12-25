@@ -41,6 +41,7 @@ struct RootView: View {
             .padding(.bottom, 8)
         }
         .statusBarHidden()
+        .persistentSystemOverlays(desk.calm ? .hidden : .automatic)
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n).transition(.opacity) } }
         .animation(.easeOut(duration: 0.18), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
@@ -158,12 +159,13 @@ struct Dock: View {
         }
         .animation(.easeOut(duration: 0.24), value: phase)
         .animation(.easeOut(duration: 0.4), value: desk.hint)
+        .animation(.easeOut(duration: 0.5), value: desk.calm)
     }
     private var slide: AnyTransition { .opacity.combined(with: .offset(y: 14)) }
 
     private var seals: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            if phase != .far { Stamp(image: "seal-up", name: "升级", size: 40, caption: desk.hint) { desk.chooseHere() } }
+            if phase != .far, !desk.calm || phase == .writing { Stamp(image: "seal-up", name: "升级", size: 40, caption: desk.hint) { desk.chooseHere() } }
             Spacer(minLength: 0)
             if phase == .far {
                 HStack(spacing: 0) {
@@ -184,7 +186,10 @@ struct Dock: View {
                 .sheet()
                 Spacer(minLength: 0)
             }
-            if phase == .idle {
+            // 沉浸时别的印都收走，只在角上留淡淡一方，点它出来
+            if phase == .idle, desk.calm { Stamp(image: "seal-calm", name: "离开沉浸阅读", size: 32, caption: false) { desk.immerse(false) }.opacity(0.4) }
+            if phase == .idle, !desk.calm {
+                Stamp(image: "seal-calm", name: "沉浸", size: 32, caption: desk.hint, id: "沉浸阅读") { desk.immerse(true) }
                 if desk.book != nil { Stamp(image: "seal-toc", name: "目录", size: 32, caption: desk.hint) { desk.contents = true } }
                 Stamp(image: "seal-tidy", name: "排版", size: 32, caption: desk.hint, id: "一键排版") { desk.tidy() }
                 Stamp(image: "seal-draft", name: "成稿", size: 32, caption: desk.hint) { desk.share() }
