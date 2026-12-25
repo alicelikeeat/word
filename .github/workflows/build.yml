@@ -38,8 +38,9 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
           ALL: >-
             [{"part": "look", "only": "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook"},
-            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/test9OldPicker -skip-testing:WordUITests/WordUITests/test9PickEveryFormat"},
-            {"part": "files", "only": "-only-testing:WordUITests/WordUITests/test9OldPicker -only-testing:WordUITests/WordUITests/test9PickEveryFormat"}]
+            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/test9PickEveryFormat -skip-testing:WordUITests/WordUITests/test9LockedAndFolder"},
+            {"part": "files", "only": "-only-testing:WordUITests/WordUITests/test9PickEveryFormat"},
+            {"part": "locks", "only": "-only-testing:WordUITests/WordUITests/test9LockedAndFolder"}]
         run: |
           python3 - <<'P' >> "$GITHUB_OUTPUT"
           import json, os, re
