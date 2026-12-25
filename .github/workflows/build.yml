@@ -37,9 +37,10 @@ jobs:
       matrix:
         include:
           - { part: look, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook" }
-          - { part: touch, only: "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/test9OldPicker -skip-testing:WordUITests/WordUITests/test9PickEveryFormat" }
+          - { part: touch, only: "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/test9OldPicker -skip-testing:WordUITests/WordUITests/test9PickEveryFormat" }
           - { part: files, only: "-only-testing:WordUITests/WordUITests/test9OldPicker -only-testing:WordUITests/WordUITests/test9PickEveryFormat" }
           - { part: pics, only: "-only-testing:WordUITests/WordUITests/testPictures" }
+          - { part: fonts, only: "-only-testing:WordUITests/WordUITests/testOwnFont -only-testing:WordUITests/WordUITests/testRubbing" }
     steps:
       - uses: actions/checkout@v4
       - name: Newest Xcode 26
@@ -107,7 +108,7 @@ jobs:
             rm -rf result.xcresult; ok=0
             xcodebuild test-without-building "${O[@]}" -resultBundlePath result.xcresult ${{ matrix.only }} \
               -retry-tests-on-failure -test-iterations 2 2>&1 | tee test.log \
-              | grep -E "error|材料读入|没打进去|没看见|没有键盘|最慢一张|做一份材质|选文件|老办法|点得开|说了原因|Test Case|failed|passed|TEST" | tail -400 || ok=1
+              | grep -E "error|材料读入|没打进去|没看见|没有键盘|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|说了原因|Test Case|failed|passed|TEST" | tail -400 || ok=1
             [ $ok = 0 ] && exit 0
             # 只有测试程序自己没启动起来、一条测试都没跑，才重开模拟器再来；测试真的没过就是没过
             grep -q "failed to initialize for UI testing" test.log && ! grep -q "Test Case.*started" test.log || exit 1

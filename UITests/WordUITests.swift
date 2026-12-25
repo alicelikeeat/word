@@ -486,4 +486,20 @@ final class WordUITests: XCTestCase {
             app.buttons["样子-\(f)"].tap(); sleep(1); app.buttons["字路-自己"].tap(); sleep(1); b.tap(); sleep(3); shot("72-自己的字体-\(f)")
         }
     }
+
+    /// 拍照取字：照片直接递进去，从框字走到换上看
+    func testRubbing() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-rubbing", Self.books + "../Fonts/碑帖.jpg"]; app.launch()
+        XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 60)); sleep(2)
+        app.buttons["宇宙"].tap(); XCTAssertTrue(app.buttons["字路-自己"].waitForExistence(timeout: 20)); app.buttons["字路-自己"].tap(); sleep(1)
+        app.buttons["字体-拍"].tap(); XCTAssertTrue(app.buttons["切字"].waitForExistence(timeout: 30)); sleep(1); shot("75-框住")
+        app.buttons["切字"].tap(); XCTAssertTrue(app.buttons["格-3"].waitForExistence(timeout: 60)); sleep(1); shot("76-切好")
+        app.buttons["格-3"].tap(); sleep(1); shot("77-改一个"); app.buttons["格-3"].tap()
+        app.buttons["就这些字"].tap(); XCTAssertTrue(app.textFields["名字"].waitForExistence(timeout: 10)); shot("78-起名")
+        app.buttons["做成字体"].tap(); XCTAssertTrue(app.buttons["宇宙"].waitForExistence(timeout: 60) || app.buttons["好了"].waitForExistence(timeout: 5)); sleep(3); shot("79-做好了")
+        for f in ["page", "sutra", "bound"] {
+            app.buttons["样子-\(f)"].tap(); sleep(1); app.buttons["字路-自己"].tap(); sleep(1)
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '字体-own-rub'")).firstMatch.tap(); sleep(3); shot("79-\(f)")
+        }
+    }
 }

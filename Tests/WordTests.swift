@@ -622,4 +622,30 @@ final class WordTests: XCTestCase {
         }
         XCTAssertFalse(Foundry.measure(CTFontCreateWithName("NotoSerifSC-Medium" as CFString, 100, nil)).brushy)
     }
+
+    /// 《颜勤礼碑》的一角（公版照片）：黑底白字，切得开、认得出、做得成字体
+    func testAPhotoBecomesAFont() throws {
+        let old = Foundry.folder, u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fonts/碑帖.jpg")
+        Foundry.folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { for c in Foundry.cards { Foundry.remove(c.id) }; try? FileManager.default.removeItem(at: Foundry.folder); Foundry.folder = old }
+        let photo = try Maker.read(Data(contentsOf: u)), t0 = Date(), flat = try XCTUnwrap(Rubber.flat(photo, [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]))
+        var s = try XCTUnwrap(Slab.cut(flat))
+        let want = "學家非夫君之積德累仁貽謀有裕則".map(String.init), got = s.read(); print("拓字", s.cells.count, got.joined(separator: "|"), -t0.timeIntervalSinceNow, "秒")
+        XCTAssertEqual(s.cells.count, 15); XCTAssertEqual(s.along, 1)
+        XCTAssertGreaterThan(zip(want, got).filter { a, b in a == b || a.applyingTransform(StringTransform("Hant-Hans"), reverse: false) == b }.count, 9)
+        let near = s.near(want); print("最像的", near)
+        XCTAssertEqual(near.count, 12)
+        let id = try Foundry.keep(s.cells.indices.compactMap { s.mark($0, want[$0]) }, near: near, name: "颜勤礼碑", into: nil), f = Multiverse.face(id)
+        XCTAssertEqual(f.name, "颜勤礼碑"); XCTAssertEqual(Foundry.rubbed(id)?.marks.count, 15)
+        let l = Layout.seg(Array("積德，今天有風"), face: f, style: .mine)
+        XCTAssertFalse(l.glyphs.contains { $0.key.glyph == 0 }); XCTAssertEqual(Set(l.glyphs.filter { $0.key.font == f.ps }.map(\.char)), [0, 1, 5])
+        XCTAssertFalse(l.glyphs.contains { $0.key.font == Face.kai }, "\(l.glyphs.map(\.key.font))")
+        // 接着添：旧的还在，同一个字换成新的
+        let again = try Foundry.keep([XCTUnwrap(s.mark(0, "學")), XCTUnwrap(s.mark(1, "豕"))], near: near, name: "", into: id)
+        XCTAssertEqual(again, id); XCTAssertEqual(Foundry.rubbed(id)?.marks.count, 16); XCTAssertNotEqual(Multiverse.face(id).ps, f.ps)
+        XCTAssertEqual(Multiverse.face(id).font(20).fontName, Multiverse.face(id).ps); XCTAssertEqual(Foundry.cards.count, 1)
+        // 切开、并回去，墨一点不少
+        let ink = s.label.filter { $0 > 0 }.count
+        s.split(9); XCTAssertEqual(s.cells.count, 16); XCTAssertNotNil(s.box(10)); s.merge(9); XCTAssertEqual(s.cells.count, 15); XCTAssertEqual(s.label.filter { $0 > 0 }.count, ink)
+    }
 }
