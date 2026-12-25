@@ -397,13 +397,16 @@ struct FaceShelf: View {
                                 }
                             } else { sample(f, on: f.id == now.id) }
                         }
+                        ForEach(desk.shop.filter { $0.kind == kind }) { s in
+                            more("下", desk.fetching?.id == s.id ? "\(Int(desk.fetching!.part))%" : s.name, s.id) { desk.fetch(s) }
+                        }
                         if kind == .own {
                             more("拍", "拍照取字", "字体-拍") { desk.rub() }
                             more("加", "字体文件", "字体-加") { desk.pickFont() }
                         }
                     }.padding(.horizontal, 12)
                 }
-                .onAppear { r.scrollTo(now.id, anchor: .center) }
+                .onAppear { r.scrollTo(now.id, anchor: .center); desk.browse() }
                 .onChange(of: desk.universe.face) { kind = Multiverse.face(desk.universe.face).kind; r.scrollTo(desk.universe.face, anchor: .center) }
             }
             Text(kind == .own && now.kind != .own ? "拍自己写的、碑帖、招牌都行；TTF、OTF、TTC 文件也行。只存在这部手机里" : note(now)).font(Kit.font(12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")

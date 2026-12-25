@@ -26,7 +26,7 @@ struct Face: Identifiable, Hashable {
     static let kai = "LXGWWenKaiGB-Medium"
 
     enum Kind: String, CaseIterable, Identifiable {
-        case kai = "楷书", hand = "行书", cursive = "草书", print = "印刷", fun = "美术", own = "自己"
+        case kai = "楷书", hand = "行书", cursive = "草书", print = "印刷", li = "隶魏", fun = "美术", own = "自己"
         var id: String { rawValue }
     }
 
@@ -38,7 +38,8 @@ struct Face: Identifiable, Hashable {
             let d = UIFont.systemFont(ofSize: s).fontDescriptor
             return UIFont(descriptor: d.withDesign(.rounded) ?? d, size: s)
         default:
-            guard let f = UIFont(name: ps, size: s) else { return .systemFont(ofSize: s) }
+            // 苹果的字体要等系统认领，没认领到之前先用文楷顶着
+            guard let f = UIFont(name: ps, size: s) else { return UIFont(name: Face.kai, size: s) ?? .systemFont(ofSize: s) }
             guard ps != Face.kai, ps != "NotoSerifSC-Medium" else { return f }
             // 缺字时先找神气相近的毛笔字补，再不行才用文楷，不要跳出一个黑体字
             let near = !self.near.isEmpty ? Array(self.near.prefix(6)) + ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"] : brush == 0 ? [] : kind == .kai ? ["ChillCalligraphyChunQiu_QiuHong", "LingfeiQingkai-Bold"] : ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"]

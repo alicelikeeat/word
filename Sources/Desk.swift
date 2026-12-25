@@ -112,6 +112,7 @@ final class Desk: NSObject, UITextViewDelegate {
         view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }), Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.y)) }))
         if !paper.streams.isEmpty { view.read(paper.streams[min(max(0, start), paper.streams.count - 1)].id, animated: false) }
         syncUniverse()
+        claim()
         Task { AI.warmUp() }
     }
 
@@ -522,6 +523,35 @@ final class Desk: NSObject, UITextViewDelegate {
         wear(face: id)
         let n = Foundry.rubbed(id)?.marks.count ?? 0
         say("做好了，\(n) 个字是照片里的。长按它能接着添")
+    }
+
+    /// 苹果那边能下的，还没下的
+    private(set) var shop: [Foundry.Shop] = []
+    /// 正在下哪一款，下到几成
+    private(set) var fetching: (id: String, part: Double)?
+
+    func browse() { guard shop.isEmpty else { return }; Task { shop = await Task.detached { Foundry.shop() }.value } }
+
+    func fetch(_ s: Foundry.Shop) {
+        guard fetching == nil else { return say("等这一款下完") }
+        fetching = (s.id, 0)
+        Task { @MainActor in
+            let ok = await Foundry.fetch(s.ps) { x in Task { @MainActor [weak self] in if self?.fetching?.id == s.id { self?.fetching?.part = x } } }
+            fetching = nil
+            guard ok else { return say("\(s.name)没下成，看看网络再点一次") }
+            let id = Foundry.keep(s)
+            faces = Multiverse.faces; shop.removeAll { $0.id == s.id }
+            wear(face: id)
+        }
+    }
+
+    /// 开 App 时把下过的认领回来，认到了重排一遍
+    private func claim() {
+        let mine = Foundry.cards.filter(\.apple).map(\.ps); guard !mine.isEmpty else { return }
+        Task { @MainActor in
+            for ps in mine where UIFont(name: ps, size: 12) == nil { _ = await Foundry.fetch(ps) { _ in } }
+            Foundry.turn += 1; refresh(animated: false)
+        }
     }
 
     func flipBrush(_ f: Face) { Foundry.flip(f.id); faces = Multiverse.faces; refresh(animated: false) }

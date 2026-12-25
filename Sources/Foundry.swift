@@ -15,6 +15,9 @@ enum Foundry {
         var brush: Bool
         /// 拍照拓来的：缺的字先从这几款里借，最像的排前面
         var near: [String]? = nil
+        /// 苹果那里下载的：文件归系统管，这里只记着是哪一款、哪一路
+        var kind: String? = nil
+        var apple: Bool { kind != nil }
     }
 
     enum Trouble: LocalizedError {
@@ -56,7 +59,7 @@ enum Foundry {
     /// 开 App 时认一遍：目录里的都登记上，用户自己拷进文件夹的也收进来
     static func load() {
         cards = (try? JSONDecoder().decode([Card].self, from: Data(contentsOf: list))) ?? []
-        cards = cards.filter { register(folder.appending(path: $0.file)) }
+        cards = cards.filter { $0.apple || register(folder.appending(path: $0.file)) }
         let known = Set(cards.map(\.file))
         for u in files() where !known.contains(u.lastPathComponent) { cards += (try? read(u)) ?? [] }
     }
@@ -147,6 +150,7 @@ enum Foundry {
     /// 删掉一款；同一个文件里的几款一起走
     static func remove(_ id: String) {
         guard let c = cards.first(where: { $0.id == id }) else { return }
+        if c.apple { cards.removeAll { $0.id == id }; save(); return refresh() }
         let u = folder.appending(path: c.file)
         cards.removeAll { $0.file == c.file }
         CTFontManagerUnregisterFontsForURL(u as CFURL, .process, nil); signed.remove(u.path)
@@ -160,12 +164,63 @@ enum Foundry {
 
     static var faces: [Face] {
         cards.map { c in
-            Face(id: c.id, name: c.name, ps: c.ps, scale: scale(c.face), plain: c.near != nil || c.have >= 3000 && c.stroke < 12, kind: .own, body: "kai", brush: c.brush ? 0.24 : 0, near: c.near ?? [])
+            Face(id: c.id, name: c.name, ps: c.ps, scale: scale(c.face), plain: c.near != nil || c.have >= 3000 && c.stroke < 12, kind: c.kind.flatMap(Face.Kind.init) ?? .own, body: "kai", brush: c.brush ? 0.24 : 0, near: c.near ?? [])
         }
     }
 
     /// 字面小的放大些，看上去和自带的一样大
     static func scale(_ face: Double) -> CGFloat { face > 0 ? min(1.4, max(0.9, 87 / face)) : 1 }
+
+    // MARK: 苹果的中文字体，用到才下载
+
+    /// 还没下的一款
+    struct Shop: Identifiable, Equatable { let ps: String, name: String, kind: Face.Kind; var id: String { "apple-" + ps } }
+
+    /// 这台手机的系统现在肯给哪些：问系统，不写死。繁简各有一份的只要简体，粗细几档的只要中间那档
+    static func shop() -> [Shop] {
+        let want = CTFontDescriptorCreateWithAttributes([kCTFontDownloadableAttribute: true] as CFDictionary)
+        let all = CTFontDescriptorCreateMatchingFontDescriptors(want, nil) as? [CTFontDescriptor] ?? []
+        var best: [String: (Shop, Int)] = [:]
+        for d in all {
+            guard let ps = CTFontDescriptorCopyAttribute(d, kCTFontNameAttribute) as? String, let kind = way(ps) else { continue }
+            let langs = CTFontDescriptorCopyAttribute(d, kCTFontLanguagesAttribute) as? [String] ?? []
+            guard langs.contains(where: { $0.hasPrefix("zh") }) else { continue }
+            let family = CTFontDescriptorCopyAttribute(d, kCTFontFamilyNameAttribute) as? String ?? ps
+            let name = CTFontDescriptorCopyLocalizedAttribute(d, kCTFontFamilyNameAttribute, nil) as? String ?? family
+            let stem = trim(family), rank = (langs.contains { $0.hasPrefix("zh-Hans") } ? 10 : 0) + (ps.contains("Regular") || ps.contains("W5") ? 3 : ps.contains("Bold") || ps.contains("Light") ? 1 : 2)
+            if best[stem].map({ $0.1 < rank }) ?? true { best[stem] = (Shop(ps: ps, name: trim(name), kind: kind), rank) }
+        }
+        let have = Set(cards.map(\.ps))
+        return best.values.map(\.0).filter { !have.contains($0.ps) }.sorted { $0.ps < $1.ps }
+    }
+    private static func trim(_ s: String) -> String { ["-简", "-繁", "-港", "-澳", " SC", " TC", " HK", " MO", "-SC", "-TC", "（简）"].reduce(s) { $0.hasSuffix($1) ? String($0.dropLast($1.count)) : $0 } }
+    /// 按名字归到哪一路；和自带的重样的黑体宋体不要
+    static func way(_ ps: String) -> Face.Kind? {
+        for (k, v) in [("Xingkai", Face.Kind.hand), ("LingWai", .hand), ("HanziPen", .hand), ("Libian", .li), ("Weibei", .li), ("Baoli", .li), ("BiauKai", .kai), ("STKaiti", .kai), ("Kaiti", .kai), ("Hannotate", .fun), ("WaWa", .fun), ("Yuppy", .fun), ("Yuanti", .print), ("Fangsong", .print), ("Lanting", .print), ("LTXH", .print), ("LTTH", .print), ("LTZH", .print)] where ps.localizedCaseInsensitiveContains(k) { return v }
+        return nil
+    }
+
+    /// 让系统去拿。下过的不走网络，一眨眼就好
+    static func fetch(_ ps: String, _ step: @escaping @Sendable (Double) -> Void) async -> Bool {
+        await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            let want = CTFontDescriptorCreateWithAttributes([kCTFontNameAttribute: ps] as CFDictionary)
+            CTFontDescriptorMatchFontDescriptorsWithProgressHandler([want] as CFArray, nil) { s, p in
+                if s == .downloading, let x = (p as NSDictionary)[kCTFontDescriptorMatchingPercentage] as? Double { step(x) }
+                // 成不成最后都会来这一下，只答一次
+                if s == .didFinish { c.resume(returning: UIFont(name: ps, size: 12) != nil) }
+                return true
+            }
+        }
+    }
+
+    /// 下好了，记进目录
+    static func keep(_ s: Shop) -> String {
+        let f = CTFontCreateWithName(s.ps as CFString, 100, nil), m = measure(f)
+        cards.removeAll { $0.id == s.id }
+        cards.insert(Card(id: s.id, name: s.name, ps: s.ps, file: "", have: coverage(f), face: m.face, stroke: m.stroke, brush: s.kind == .hand || s.kind == .kai || s.kind == .li, kind: s.kind.rawValue), at: 0)
+        save(); refresh()
+        return s.id
+    }
 
     // MARK: 量
 
