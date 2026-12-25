@@ -437,7 +437,9 @@ final class WordUITests: XCTestCase {
         // 文件页只报看得见的那几排；没有就往下翻，也别点在底下那条按钮后面
         var f = file(stem)
         func ready() -> Bool { f.exists && f.frame.midY < app.frame.height * 0.84 && f.isHittable }
-        for _ in 0..<14 where !ready() {
+        for n in 0..<26 where !ready() {
+            // 系统记得上回翻到哪儿，要找的可能在上面：翻到底还没有，就掉头往上
+            if n > 9, !f.exists { swipe(at(0.5, 0.42), at(0.5, 0.72)); sleep(2); f = file(stem); continue }
             // 翻过头了，被上面那条盖住的，往回翻一点
             if f.exists, f.frame.midY < app.frame.height * 0.4 { swipe(at(0.5, 0.45), at(0.5, 0.62)) } else { swipe(at(0.5, 0.72), at(0.5, 0.42)) }
             sleep(2); f = file(stem)
@@ -446,6 +448,8 @@ final class WordUITests: XCTestCase {
         print("选文件", stem, "能点", f.isEnabled, f.isHittable, f.label)
         f.tap()
         guard look else { return true }
+        // 列表还没停稳时，头一下只会让它停住；文件页还在，就再点一次
+        sleep(4); if f.exists, f.isHittable, app.buttons["Browse"].exists { print("选文件", stem, "点了第二下"); f.tap() }
         let open = app.buttons["打开"].exists ? app.buttons["打开"] : app.buttons["Open"]
         if open.waitForExistence(timeout: 2), open.isEnabled { open.tap() }
         return true
