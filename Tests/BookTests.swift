@@ -30,6 +30,22 @@ final class BookTests: XCTestCase {
         }
     }
 
+    /// EPUB 也可能是一个文件夹，或者多套了一层；读出来和压缩包的一样
+    func testFolderEPUB() throws {
+        let z = try Zip(bytes("f-epub3.epub")), root = FileManager.default.temporaryDirectory.appendingPathComponent("书-\(UUID().uuidString).epub"), fm = FileManager.default
+        defer { try? fm.removeItem(at: root) }
+        for lead in ["", "小品/"] {
+            try? fm.removeItem(at: root)
+            for n in z.entries.keys where !n.hasSuffix("/") {
+                let f = root.appendingPathComponent(lead + n)
+                try fm.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true); try Data(z.read(n)).write(to: f)
+            }
+            XCTAssertEqual(try Reader.open(folder: root).chapters, try Reader.open(bytes("f-epub3.epub"), name: "f.epub").chapters)
+        }
+        try fm.removeItem(at: root); try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try Reader.open(folder: root)) { XCTAssertTrue($0 is Unreadable) }
+    }
+
     func testBig5() throws {
         let b = try Reader.open(bytes("d-big5.txt"), name: "東坡.txt")
         XCTAssertEqual(b.chapters.map(\.title), ["第一回　夜遊", "第二回　水中"])

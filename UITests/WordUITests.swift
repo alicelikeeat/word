@@ -372,4 +372,51 @@ final class WordUITests: XCTestCase {
         app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
         XCTAssertEqual(probe[11], "-1")
     }
+
+    // MARK: 真的打开系统的「文件」
+
+    /// 选文件那一页里的一个文件。系统把它写成「名字, 种类」，种类各版本说法不一，只认名字
+    private func file(_ stem: String) -> XCUIElement { app.cells.matching(NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", stem, stem)).firstMatch }
+    private func pick(_ stem: String) -> Bool {
+        var f = file(stem)
+        if !f.waitForExistence(timeout: 25) { print("没看见文件", stem, app.cells.allElementsBoundByIndex.prefix(40).map { $0.label + "|" + $0.identifier }); return false }
+        for _ in 0..<6 where !f.isHittable { swipe(at(0.5, 0.75), at(0.5, 0.45)); sleep(1); f = file(stem) }
+        print("选文件", stem, "能点", f.isEnabled, f.isHittable, f.label)
+        f.tap()
+        let open = app.buttons["打开"].exists ? app.buttons["打开"] : app.buttons["Open"]
+        if open.waitForExistence(timeout: 2), open.isEnabled { open.tap() }
+        return true
+    }
+
+    /// 0.8 的老办法放在一起对照，看它把哪些变灰
+    func test9OldPicker() {
+        for f in ["f-epub3", "s-folder"] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-samples", Self.books, "-oldPicker"]; app.launch()
+            sleep(8); shot("90-老办法-\(f)")
+            print("老办法", f, pick(f), "读进来", app.buttons["算了"].waitForExistence(timeout: 12)); shot("90-老办法-\(f)-点过")
+        }
+    }
+
+    /// 每种格式都从系统的文件页里点一遍
+    func test9PickEveryFormat() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-samples", Self.books]; app.launch()
+        XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 60)); sleep(2)
+        app.buttons["看全部"].tap(); sleep(2)
+        var bad: [String] = []
+        func step(_ stem: String, opens: Bool = true) {
+            app.buttons["放一本书"].firstMatch.tap(); sleep(1)
+            app.buttons["从文件里挑"].tap(); sleep(3)
+            if stem == "f-epub3" { shot("91-系统的文件页") }
+            guard pick(stem) else { bad.append(stem + " 没看见"); shot("92-没看见-\(stem)"); let c = app.buttons["取消"].exists ? app.buttons["取消"] : app.buttons["Cancel"]; if c.exists { c.tap(); sleep(1) }; return }
+            if opens {
+                if app.buttons["算了"].waitForExistence(timeout: 40) { print("点得开", stem, app.staticTexts["书的大小"].label); app.buttons["算了"].tap(); sleep(1) } else { bad.append(stem); shot("92-打不开-\(stem)") }
+            } else if !app.staticTexts["note"].waitForExistence(timeout: 20) { bad.append(stem + " 没说原因") } else { print("说了原因", stem, app.staticTexts["note"].label); sleep(4) }
+        }
+        for f in ["f-epub3", "s-folder", "g-epub2", "q-anchor", "a-utf8", "b-gbk", "e", "h-pandoc", "i-pandoc", "j-page", "k-office", "l-gbk", "n", "o", "t-pdf"] { step(f) }
+        for f in ["p-locked", "r-locked"] { step(f, opens: false) }
+        XCTAssertEqual(bad, [])
+        // 已经在 Word 文件夹里的，不用选文件也能打开
+        app.buttons["放一本书"].firstMatch.tap(); sleep(1); shot("93-文件夹里的书")
+        app.buttons["a-utf8.txt"].tap(); XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 30))
+    }
 }

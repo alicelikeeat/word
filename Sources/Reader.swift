@@ -41,6 +41,13 @@ enum Reader {
         return head.contains("<!doctype html") || head.contains("<html") ? .html : .text
     }
 
+    /// 文件夹形式的 EPUB：「图书」App 和一些电脑软件存成这样
+    static func open(folder: URL) throws -> Draft {
+        let z = try Zip(folder: folder)
+        guard z.find("META-INF/container.xml") != nil else { throw Unreadable("这是一个文件夹，打开它，挑里面的书") }
+        return try finish(epub(z, stem(folder.lastPathComponent)), .epub, stem(folder.lastPathComponent))
+    }
+
     /// 除了 PDF 都在这里读
     static func open(_ d: [UInt8], name: String) throws -> Draft {
         let k = try kind(d, name: name), stem = Self.stem(name)
@@ -65,6 +72,11 @@ enum Reader {
         case .mobi: b = try mobi(d, stem)
         case .pdf: throw Unreadable.broken
         }
+        return try finish(b, k, stem)
+    }
+
+    private static func finish(_ draft: Draft, _ k: Kind, _ stem: String) throws -> Draft {
+        var b = draft
         b.kind = k == .text ? b.kind : k.rawValue
         if b.title.isEmpty { b.title = stem.isEmpty ? "未题" : stem }
         // 最前面只写着书名、作者、目录的一页，不单独算一章

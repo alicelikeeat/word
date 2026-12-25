@@ -85,7 +85,6 @@ struct WorkshopView: View {
     init(close: @escaping (String?) -> Void) { self.close = close }
     @State private var item: PhotosPickerItem?
     @State private var camera = false
-    @State private var files = false
     @State private var words = ""
     @State private var settings = false
     @State private var crop = CGRect.zero
@@ -118,15 +117,16 @@ struct WorkshopView: View {
             item = nil
             Task { if let d = try? await i.loadTransferable(type: Data.self) { shop.take(d) } else { shop.trouble = "这张照片打不开" } }
         }
-        .fileImporter(isPresented: $files, allowedContentTypes: [.wordMaterial, .json, .image]) { r in
-            guard case .success(let u) = r else { return }
-            guard let d = Parcel.load(u) else { shop.trouble = "这个文件打不开"; return }
-            if UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true { shop.take(d) } else { shop.receive(d) }
-        }
         .fullScreenCover(isPresented: $camera) { Camera { d in camera = false; if let d { shop.take(d) } }.ignoresSafeArea() }
         #if DEBUG
         .task { if ProcessInfo.processInfo.arguments.contains("-fakePhoto"), let d = Workshop.fake { shop.take(d) } }
         #endif
+    }
+
+    private func got(_ u: URL) {
+        defer { FilePicker.tidy(u) }
+        guard let d = Parcel.load(u) else { shop.trouble = "这个文件打不开"; return }
+        if UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true { shop.take(d) } else { shop.receive(d) }
     }
 
     private var title: String { switch shop.step { case .pick: "加一种材质"; case .crop: "拖一拖，捏一捏，框住一块干净的"; case .name: "挑写法，起个名字" } }
@@ -152,7 +152,7 @@ struct WorkshopView: View {
                     Button { camera = true } label: { row("拍一张", "对着一张纸、一块布、一面墙，正着拍，光要匀") }.buttonStyle(Press()).accessibilityIdentifier("拍一张")
                 }
                 PhotosPicker(selection: $item, matching: .images) { row("从相册选", "照片只在手机里处理") }.buttonStyle(Press()).accessibilityIdentifier("从相册选")
-                Button { files = true } label: { row("打开文件", "别人发来的材质文件，或者一张图") }.buttonStyle(Press()).accessibilityIdentifier("打开文件")
+                Button { FilePicker.open([.wordMaterial, .json, .image, .data]) { got($0) } } label: { row("打开文件", "别人发来的材质文件，或者一张图") }.buttonStyle(Press()).accessibilityIdentifier("打开文件")
                 Button { withAnimation(.easeOut(duration: 0.2)) { settings.toggle() } } label: { row("用我的接口", Outside.site.map { "已接好：\($0)" } ?? "接一个能画图、或者能给材质的网址") }
                     .buttonStyle(Press()).accessibilityIdentifier("用我的接口")
                 if settings { OutsideForm(shop: shop, words: $words).padding(.top, 14) }

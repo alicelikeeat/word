@@ -7,6 +7,19 @@ struct WordApp: App {
     var body: some Scene { WindowGroup { RootView() } }
 }
 
+#if DEBUG
+/// 对照用：0.8 里那种选文件的方式，看它把哪些变灰
+struct OldPicker: ViewModifier {
+    let desk: Desk
+    @State private var on = false
+    func body(content: Content) -> some View {
+        content.fileImporter(isPresented: $on, allowedContentTypes: [.item]) { if case .success(let u) = $0 { desk.bring(u) } }
+            .fileDialogDefaultDirectory(.documentsDirectory)
+            .onAppear { if ProcessInfo.processInfo.arguments.contains("-oldPicker") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { on = true } } }
+    }
+}
+#endif
+
 struct PaperHost: UIViewRepresentable {
     let desk: Desk
     func makeUIView(context: Context) -> Holder { Holder(desk) }
@@ -42,7 +55,9 @@ struct RootView: View {
         }
         .statusBarHidden()
         .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
-        .fileImporter(isPresented: $desk.fetching, allowedContentTypes: [.item]) { if case .success(let u) = $0 { desk.open(file: u) } }
+        #if DEBUG
+        .modifier(OldPicker(desk: desk))
+        #endif
         .onOpenURL { desk.open(file: $0) }
         #if DEBUG
         .overlay(alignment: .topLeading) {
@@ -169,8 +184,11 @@ struct Dock: View {
                     named("seal-new", "新的一卷") { desk.newScroll() }
                     line
                     Menu {
-                        Button("从文件里挑", systemImage: "folder") { desk.fetching = true }
+                        Button("从文件里挑", systemImage: "folder") { desk.pickBook() }
                         Button("剪贴板里的文字或网址", systemImage: "doc.on.clipboard") { desk.bringPasted() }
+                        if !desk.nearby.isEmpty {
+                            Section("Word 文件夹里的") { ForEach(desk.nearby.prefix(12), id: \.self) { u in Button(u.lastPathComponent, systemImage: "book") { desk.bring(u) } } }
+                        }
                     } label: { tag("seal-book", "放一本书") }
                         .accessibilityLabel("放一本书").accessibilityIdentifier("放一本书")
                 }

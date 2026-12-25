@@ -15,6 +15,8 @@ struct Unreadable: LocalizedError, Equatable {
 struct Zip {
     struct Entry { let method: Int, packed: Int, size: Int, at: Int, locked: Bool }
     private let d: [UInt8]
+    /// 有的 EPUB 不是压缩包，是一个文件夹：名字 → 文件
+    private var files: [String: URL] = [:]
     private(set) var entries: [String: Entry] = [:]
     /// 一个文件最多拆出这么大，免得一个小包炸开占满内存
     static let most = 64 << 20
@@ -37,6 +39,31 @@ struct Zip {
             entries[String(decoding: d[name..<name + n], as: UTF8.self)] = Entry(method: u16(p + 10), packed: u32(p + 20), size: u32(p + 24), at: u32(p + 42), locked: u16(p + 8) & 1 == 1)
             p = name + n + u16(p + 30) + u16(p + 32)
         }
+        settle()
+    }
+
+    init(folder: URL) throws {
+        d = []
+        let root = folder.resolvingSymlinksInPath().path
+        guard let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else { throw Unreadable.broken }
+        for case let u as URL in all {
+            guard let v = try? u.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), v.isRegularFile == true else { continue }
+            let p = u.resolvingSymlinksInPath().path
+            guard p.hasPrefix(root + "/") else { continue }
+            let n = String(p.dropFirst(root.count + 1)), size = v.fileSize ?? 0
+            files[n] = u; entries[n] = Entry(method: 0, packed: size, size: size, at: 0, locked: false)
+            guard entries.count < 20000 else { throw Unreadable.huge }
+        }
+        settle()
+    }
+
+    /// 有的包把整本书又套在一层文件夹里：剥掉那一层
+    private mutating func settle() {
+        guard find("META-INF/container.xml") == nil, let n = entries.keys.first(where: { $0.lowercased().hasSuffix("/meta-inf/container.xml") }) else { return }
+        let lead = String(n.dropLast("META-INF/container.xml".count))
+        guard lead.split(separator: "/").count == 1 else { return }
+        func bare<T>(_ d: [String: T]) -> [String: T] { Dictionary(uniqueKeysWithValues: d.compactMap { $0.key.hasPrefix(lead) ? (String($0.key.dropFirst(lead.count)), $0.value) : nil }) }
+        entries = bare(entries); files = bare(files)
     }
 
     private func u16(_ i: Int) -> Int { i + 1 < d.count ? Int(d[i]) | Int(d[i + 1]) << 8 : 0 }
@@ -53,6 +80,7 @@ struct Zip {
         guard let n = find(name), let e = entries[n] else { throw Unreadable.broken }
         if e.locked { throw Unreadable.locked }
         guard e.size <= Zip.most else { throw Unreadable.huge }
+        if let u = files[n] { guard let v = try? Data(contentsOf: u) else { throw Unreadable.broken }; return [UInt8](v) }
         guard u32(e.at) == 0x04034B50 else { throw Unreadable.broken }
         let a = e.at + 30 + u16(e.at + 26) + u16(e.at + 28)
         guard a + e.packed <= d.count else { throw Unreadable.broken }

@@ -30,7 +30,8 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 拉到头了，松手会怎样
     private(set) var tug: String?
     var contents = false { didSet { if contents { hint = false; stopWriting(); clearChoice() } } }
-    var fetching = false
+    /// 已经在 Word 文件夹里的书
+    private(set) var nearby: [URL] = []
     var note: String?
     var hint = !UserDefaults.standard.bool(forKey: "hintSeen")
 
@@ -71,6 +72,8 @@ final class Desk: NSObject, UITextViewDelegate {
         } else { Texts.fill(paper) }
         if args.contains("-fresh") { hint = true }
         #if DEBUG
+        // 测试用：把样书放进 Word 文件夹
+        if let i = args.firstIndex(of: "-samples"), i + 1 < args.count { FilePicker.samples(from: URL(fileURLWithPath: args[i + 1])) }
         // 截图用：把第一卷换到指定的宇宙
         if let i = args.firstIndex(of: "-world"), i + 2 < args.count, !paper.streams.isEmpty {
             paper.streams[0].universe = Universe(face: args[i + 1], material: args[i + 2], form: i + 3 < args.count ? Form(rawValue: args[i + 3])?.rawValue : nil)
@@ -478,15 +481,29 @@ final class Desk: NSObject, UITextViewDelegate {
 
     // MARK: 书
 
+    /// 从「文件」里挑一本
+    func pickBook() { FilePicker.open(FilePicker.books) { [weak self] in self?.open(file: $0) } }
+
     /// 读一个文件。大的书要一会儿，在后台读
     func bring(_ u: URL) {
         let name = u.lastPathComponent
         take("正在打开《\(Reader.stem(name))》") { tell in
             let open = u.startAccessingSecurityScopedResource()
             defer { if open { u.stopAccessingSecurityScopedResource() } }
-            var got: Data?, trouble: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: u, options: .withoutChanges, error: &trouble) { got = try? Data(contentsOf: $0, options: .mappedIfSafe) }     // 云盘里的先取下来
-            guard let d = got else { throw Unreadable("这个文件读不到，先存到手机里再试") }
+            defer { FilePicker.tidy(u) }
+            // 云盘里还没下载的，先取下来
+            if (try? u.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus == .notDownloaded { tell("正在从云盘取《\(Reader.stem(name))》"); try? FileManager.default.startDownloadingUbiquitousItem(at: u) }
+            var got: Result<Data, Error>?, folder: Result<Draft, Error>?, trouble: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: u, options: [], error: &trouble) { v in
+                if (try? v.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { folder = Result { try Reader.open(folder: v) } }
+                else { got = Result { try Data(contentsOf: v, options: .mappedIfSafe) } }
+            }
+            if let folder { return try folder.get() }
+            guard case .success(let d) = got else {
+                let e: Error? = trouble ?? { if case .failure(let e) = got { return e }; return nil }()
+                let n = e as NSError?
+                throw Unreadable("手机没让 Word 读这个文件\(n.map { "（\($0.domain) \($0.code)）" } ?? "")。在「文件」里把它拷进 Word 文件夹，再来放书")
+            }
             guard d.count < 400 << 20 else { throw Unreadable.huge }
             return try await Desk.read(d, name, tell)
         }
@@ -676,6 +693,7 @@ final class Desk: NSObject, UITextViewDelegate {
     // MARK: 去哪
 
     func overview() {
+        nearby = FilePicker.nearby()
         seen(); stopWriting(); clearChoice()
         view.showAll()
     }
