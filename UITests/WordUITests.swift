@@ -389,7 +389,7 @@ final class WordUITests: XCTestCase {
             let page = probe[8] == "page", from = Int(probe[page ? 9 : 6]) ?? 0
             print("沉浸", f, probe)
             // 往上划是往后读
-            swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(2)
+            swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(2); print("上滑以后", f, probe)
             XCTAssertGreaterThan(Int(probe[page ? 9 : 6]) ?? 0, from, "\(probe)"); XCTAssertEqual(probe[5], "\(n)")
             shot("61-沉浸-\(f)")
             // 一直滑到底，再使劲甩，还是这一卷；往回滑到头也一样

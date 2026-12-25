@@ -125,9 +125,14 @@ struct Stamp: View {
 }
 
 struct Reachable: ViewModifier {
+    private final class Live { var on = false, frame: CGRect? }
     let id: String, act: () -> Void
+    @State private var live = Live()
     func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { Reach.put(id, $0, act) }.onDisappear { Reach.drop(id) }
+        // 收走时还在动的印，位置会晚到一步：收走以后来的一概不算，不然纸上会留下一块按不动的地方
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { live.frame = $0; if live.on { Reach.put(id, $0, act) } }
+            .onAppear { live.on = true; if let f = live.frame { Reach.put(id, f, act) } }
+            .onDisappear { live.on = false; Reach.drop(id) }
     }
 }
 

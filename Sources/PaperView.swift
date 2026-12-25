@@ -712,20 +712,31 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         fly(k: k, y: b.y, id: current, off: b.off, down: in0, dur: 0.42)
     }
 
+    /// 一开始往哪边划，就锁住哪边，不会歪出去
+    /// 换一卷要明明白白地上下划；斜着的还当是在读
+    private func settle(_ v: CGPoint) {
+        let flat = here?.form.flat == true, tall = abs(v.y) > abs(v.x) * (calm ? 1 : 1.7)
+        axis = isFar ? .across : k > baseK * 1.02 ? .free : flat ? .roll : calm || !tall ? .along : .across
+        upright = calm && tall && axis == .along
+        if let s = here { let y = down[s.id] ?? 0; atEdge = v.y < 0 ? y >= deep(s) - 2 : y <= 2 }
+    }
+    private var undecided = false
+
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
         let d = g.translation(in: self), v = g.velocity(in: self)
         switch g.state {
         case .began:
             flight = nil; inertia = .zero
             dragging = true; pulled = 0
-            // 一开始往哪边划，就锁住哪边，不会歪出去
-            // 换一卷要明明白白地上下划；斜着的还当是在读
-            let flat = here?.form.flat == true, tall = abs(v.y) > abs(v.x) * (calm ? 1 : 1.7)
-            axis = isFar ? .across : k > baseK * 1.02 ? .free : flat ? .roll : calm || !tall ? .along : .across
-            upright = calm && tall && axis == .along
-            if let s = here { let y = down[s.id] ?? 0; atEdge = v.y < 0 ? y >= deep(s) - 2 : y <= 2 }
+            undecided = true
             desk?.startedReading()
         case .changed:
+            if undecided {
+                // 刚按上去那一瞬，速度常常还是零，看不出往哪边划：等手指真的走开一点再定
+                let w = hypot(v.x, v.y) > 60 ? v : d
+                guard hypot(w.x, w.y) > 3 else { return }
+                undecided = false; settle(w)
+            }
             g.setTranslation(.zero, in: self)
             guard flight == nil, let b = bound(), let s = here else { return }
             if axis == .roll {
@@ -758,6 +769,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         case .ended, .cancelled, .failed:
             dragging = false
             desk?.tugging(0)
+            // 快得一下 .changed 都没来，就按松手时的方向算
+            if undecided { undecided = false; settle(hypot(v.x, v.y) > 60 ? v : d) }
             guard !pinching, flight == nil else { break }
             if let s = here, case let n = tug(s), n != 0, g.state == .ended { desk?.turn(by: n); break }
             if axis == .across && !isFar || axis == .roll && abs(pulled) > 1 {
