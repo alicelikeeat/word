@@ -42,7 +42,8 @@ struct Face: Identifiable, Hashable {
             guard let f = UIFont(name: ps, size: s) else { return UIFont(name: Face.kai, size: s) ?? .systemFont(ofSize: s) }
             guard ps != Face.kai, ps != "NotoSerifSC-Medium" else { return f }
             // 缺字时先找神气相近的毛笔字补，再不行才用文楷，不要跳出一个黑体字
-            let near = !self.near.isEmpty ? Array(self.near.prefix(6)) + ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"] : brush == 0 ? [] : kind == .kai ? ["ChillCalligraphyChunQiu_QiuHong", "LingfeiQingkai-Bold"] : ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"]
+            let both = ["LingfeiQingkai-Bold", "DongpoXingshu-Regular"]      // 毛笔字里只有这两款繁体全
+            let near = !self.near.isEmpty ? Array(self.near.prefix(6)) + both.sorted { (self.near.firstIndex(of: $0) ?? 99) < (self.near.firstIndex(of: $1) ?? 99) } : brush == 0 ? [] : kind == .kai ? ["ChillCalligraphyChunQiu_QiuHong", "LingfeiQingkai-Bold"] : ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"]
             let d = f.fontDescriptor.addingAttributes([.cascadeList: (near.filter { $0 != ps } + [Face.kai]).map { UIFontDescriptor(name: $0, size: s) }])
             return UIFont(descriptor: d, size: s)
         }
