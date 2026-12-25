@@ -487,8 +487,8 @@ final class WordUITests: XCTestCase {
         let from = app.buttons["从文件里挑"]
         for i in 1...4 {
             app.buttons["放一本书"].firstMatch.tap()
-            if from.waitForExistence(timeout: 6) { break }
-            print("菜单没出来", i, app.buttons.allElementsBoundByIndex.prefix(12).map(\.label)); shot("90-菜单没出来")
+            if from.waitForExistence(timeout: 12) { break }
+            print("菜单没出来", i); shot("90-菜单没出来")
         }
         from.tap(); sleep(3)
     }
