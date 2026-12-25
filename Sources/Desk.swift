@@ -801,7 +801,7 @@ final class Desk: NSObject, UITextViewDelegate {
         note = s
         noteTimer?.cancel()
         noteTimer = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3.5))
+            try? await Task.sleep(for: .seconds(max(3.5, 1.5 + Double(s.count) * 0.2)))      // 长的多留一会儿，读得完
             if !Task.isCancelled { self?.note = nil }
         }
     }

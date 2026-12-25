@@ -7,19 +7,6 @@ struct WordApp: App {
     var body: some Scene { WindowGroup { RootView() } }
 }
 
-#if DEBUG
-/// 对照用：0.8 里那种选文件的方式，看它把哪些变灰
-struct OldPicker: ViewModifier {
-    let desk: Desk
-    @State private var on = false
-    func body(content: Content) -> some View {
-        content.fileImporter(isPresented: $on, allowedContentTypes: [.item]) { if case .success(let u) = $0 { desk.bring(u) } }
-            .fileDialogDefaultDirectory(.documentsDirectory)
-            .onAppear { if ProcessInfo.processInfo.arguments.contains("-oldPicker") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { on = true } } }
-    }
-}
-#endif
-
 struct PaperHost: UIViewRepresentable {
     let desk: Desk
     func makeUIView(context: Context) -> Holder { Holder(desk) }
@@ -58,9 +45,6 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.18), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
         .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
-        #if DEBUG
-        .modifier(OldPicker(desk: desk))
-        #endif
         .onOpenURL { desk.open(file: $0) }
         #if DEBUG
         .overlay(alignment: .topLeading) {

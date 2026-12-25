@@ -432,7 +432,7 @@ final class WordUITests: XCTestCase {
 
     /// 选文件那一页里的一个文件。系统把它写成「名字, 种类」，种类各版本说法不一，只认名字
     private func file(_ stem: String) -> XCUIElement { app.cells.matching(NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", stem, stem)).firstMatch }
-    private func pick(_ stem: String) -> Bool {
+    private func pick(_ stem: String, look: Bool = true) -> Bool {
         guard app.cells.matching(NSPredicate(format: "label CONTAINS 'KB' OR label CONTAINS 'bytes' OR label CONTAINS 'item'")).firstMatch.waitForExistence(timeout: 40) else { print("文件页是空的", stem); return false }
         sleep(1)
         // 文件页只报看得见的那几排；没有就往下翻，也别点在底下那条按钮后面
@@ -446,42 +446,51 @@ final class WordUITests: XCTestCase {
         guard ready() else { print("没看见文件", stem, app.cells.allElementsBoundByIndex.prefix(40).map { $0.label }); return false }
         print("选文件", stem, "能点", f.isEnabled, f.isHittable, f.label)
         f.tap()
+        guard look else { return true }
         let open = app.buttons["打开"].exists ? app.buttons["打开"] : app.buttons["Open"]
         if open.waitForExistence(timeout: 2), open.isEnabled { open.tap() }
         return true
     }
 
-    /// 0.8 的老办法放在一起对照。先点 TXT 再点 EPUB，免得把「第一次开得慢」当成点不动
-    func test9OldPicker() {
-        for f in ["a-utf8", "f-epub3", "g-epub2"] {
-            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-samples", Self.books, "-oldPicker"]; app.launch()
-            sleep(15); shot("90-老办法-\(f)")
-            print("老办法", f, pick(f), "读进来", app.buttons["算了"].waitForExistence(timeout: 12)); shot("90-老办法-\(f)-点过")
+    /// 一种种格式，从系统的文件页里真的点过去
+    func test9PickEveryFormat() {
+        var bad: [String] = []; picker()
+        for f in ["f-epub3", "s-folder", "g-epub2", "q-anchor", "a-utf8", "b-gbk", "e", "h-pandoc", "i-pandoc", "j-page", "k-office", "l-gbk", "n", "o", "t-pdf"] {
+            menu(); if f == "f-epub3" { shot("91-系统的文件页") }
+            guard pick(f) else { bad.append(f + " 没看见"); shot("92-没看见-\(f)"); leave(); continue }
+            if app.buttons["算了"].waitForExistence(timeout: 40) { print("点得开", f, app.staticTexts["书的大小"].label); app.buttons["算了"].tap(); sleep(1) } else { bad.append(f); shot("92-打不开-\(f)") }
         }
+        XCTAssertEqual(bad, [])
     }
 
-    /// 每种格式都从系统的文件页里点一遍
-    func test9PickEveryFormat() {
+    /// 带锁的说得出原因；放在 Word 文件夹里的，不用选文件也能打开
+    func test9LockedAndFolder() {
+        var bad: [String] = []; picker()
+        app.buttons["放一本书"].firstMatch.tap(); XCTAssertTrue(app.buttons["a-utf8.txt"].waitForExistence(timeout: 15)); shot("93-文件夹里的书")
+        app.buttons["a-utf8.txt"].tap(); XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 30)); print("点得开 文件夹里的", app.staticTexts["书的大小"].label); app.buttons["算了"].tap(); sleep(2)
+        for f in ["p-locked", "r-locked"] {
+            menu()
+            // 说明三秒半就收，点完马上看，不等别的
+            guard pick(f, look: false) else { bad.append(f + " 没看见"); shot("92-没看见-\(f)"); leave(); continue }
+            if app.staticTexts["note"].waitForExistence(timeout: 20) { print("说了原因", f, app.staticTexts["note"].label); shot("94-说了原因-\(f)"); sleep(4) } else { bad.append(f + " 没说原因"); shot("92-没说原因-\(f)"); leave() }
+        }
+        XCTAssertEqual(bad, [])
+    }
+
+    private func picker() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-samples", Self.books]; app.launch()
         XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 60)); sleep(2)
         app.buttons["看全部"].tap(); sleep(2)
-        var bad: [String] = []
-        func step(_ stem: String, opens: Bool = true) {
-            app.buttons["放一本书"].firstMatch.tap()
-            // 模拟器忙的时候菜单出得慢；上一本刚关掉，点早了会落空，再点一次
-            if !app.buttons["从文件里挑"].waitForExistence(timeout: 8) { app.buttons["放一本书"].firstMatch.tap(); _ = app.buttons["从文件里挑"].waitForExistence(timeout: 8) }
-            app.buttons["从文件里挑"].tap(); sleep(3)
-            if stem == "f-epub3" { shot("91-系统的文件页") }
-            guard pick(stem) else { bad.append(stem + " 没看见"); shot("92-没看见-\(stem)"); let c = app.buttons["取消"].exists ? app.buttons["取消"] : app.buttons["Cancel"]; if c.exists { c.tap(); sleep(1) }; return }
-            if opens {
-                if app.buttons["算了"].waitForExistence(timeout: 40) { print("点得开", stem, app.staticTexts["书的大小"].label); app.buttons["算了"].tap(); sleep(1) } else { bad.append(stem); shot("92-打不开-\(stem)") }
-            } else if !app.staticTexts["note"].waitForExistence(timeout: 20) { bad.append(stem + " 没说原因") } else { print("说了原因", stem, app.staticTexts["note"].label); sleep(4) }
-        }
-        for f in ["f-epub3", "s-folder", "g-epub2", "q-anchor", "a-utf8", "b-gbk", "e", "h-pandoc", "i-pandoc", "j-page", "k-office", "l-gbk", "n", "o", "t-pdf"] { step(f) }
-        for f in ["p-locked", "r-locked"] { step(f, opens: false) }
-        XCTAssertEqual(bad, [])
-        // 已经在 Word 文件夹里的，不用选文件也能打开
-        app.buttons["放一本书"].firstMatch.tap(); sleep(1); shot("93-文件夹里的书")
-        app.buttons["a-utf8.txt"].tap(); XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 30))
     }
+    /// 点开「放一本书」，再点「从文件里挑」。模拟器忙的时候菜单出得慢，没出来就拍一张，再点
+    private func menu() {
+        let from = app.buttons["从文件里挑"]
+        for i in 1...4 {
+            app.buttons["放一本书"].firstMatch.tap()
+            if from.waitForExistence(timeout: 6) { break }
+            print("菜单没出来", i, app.buttons.allElementsBoundByIndex.prefix(12).map(\.label)); shot("90-菜单没出来")
+        }
+        from.tap(); sleep(3)
+    }
+    private func leave() { let c = app.buttons["取消"].exists ? app.buttons["取消"] : app.buttons["Cancel"]; if c.exists { c.tap(); sleep(1) } }
 }
