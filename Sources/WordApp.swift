@@ -362,7 +362,8 @@ struct FaceShelf: View {
         let now = Multiverse.face(desk.universe.face)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 0) {
-                ForEach(Face.Kind.allCases) { k in
+                // 一款也没有、苹果那边也列不出来的那一路，不摆个空架子
+                ForEach(Face.Kind.allCases.filter { k in k == .own || desk.faces.contains { $0.kind == k } || desk.shop.contains { $0.kind == k } }) { k in
                     Button { kind = k } label: {
                         Text(k.rawValue).font(Kit.font(16)).foregroundStyle(k == kind ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 36).contentShape(.rect)
                     }
