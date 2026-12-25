@@ -87,6 +87,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         nc.addObserver(self, selector: #selector(leave), name: UIApplication.willResignActiveNotification, object: nil)
+        nc.addObserver(self, selector: #selector(comeBack), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
     @ObservationIgnored private var start = 0
@@ -748,6 +749,9 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     private func buzz() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+
+    /// 刚去「文件」里放了书回来，菜单里就该有
+    @objc private func comeBack() { nearby = FilePicker.nearby() }
 
     @objc private func leave() { saver?.cancel(); writeOut() }
 
