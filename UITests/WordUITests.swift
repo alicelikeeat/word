@@ -410,7 +410,7 @@ final class WordUITests: XCTestCase {
         tap(f.midX, 700); sleep(1); XCTAssertFalse(app.staticTexts["注释"].exists); XCTAssertEqual(probe[1], "r")
         // 图点开细看
         for _ in 0..<4 where !(plate("雪后").exists && plate("雪后").frame.midY < 700) { swipe(at(0.5, 0.7), at(0.5, 0.5)); sleep(1) }
-        if !plate("雪后").exists { print("没找到图", probe, app.debugDescription.split(separator: "\n").filter { $0.contains("plate") || $0.contains("footnote") || $0.contains("图") }.joined(separator: "\n")); shot("75-没找到图") }
+        if !plate("雪后").exists { print("没看见 图", probe, app.debugDescription.split(separator: "\n").filter { $0.contains("plate") || $0.contains("footnote") || $0.contains("图") }.joined(separator: " ¦ ")); shot("75-没找到图") }
         let p = plate("雪后").frame; tap(p.midX, p.midY); sleep(3)
         XCTAssertTrue(app.buttons["回到书里"].exists); shot("76-细看")
         app.scrollViews["细看"].doubleTap(); sleep(2); shot("77-放大")
