@@ -383,7 +383,11 @@ final class WordUITests: XCTestCase {
         // 文件页只报看得见的那几排；没有就往下翻，也别点在底下那条按钮后面
         var f = file(stem)
         func ready() -> Bool { f.exists && f.frame.midY < app.frame.height * 0.84 && f.isHittable }
-        for _ in 0..<12 where !ready() { swipe(at(0.5, 0.72), at(0.5, 0.42)); sleep(2); f = file(stem) }
+        for _ in 0..<14 where !ready() {
+            // 翻过头了，被上面那条盖住的，往回翻一点
+            if f.exists, f.frame.midY < app.frame.height * 0.4 { swipe(at(0.5, 0.45), at(0.5, 0.62)) } else { swipe(at(0.5, 0.72), at(0.5, 0.42)) }
+            sleep(2); f = file(stem)
+        }
         guard ready() else { print("没看见文件", stem, app.cells.allElementsBoundByIndex.prefix(40).map { $0.label }); return false }
         print("选文件", stem, "能点", f.isEnabled, f.isHittable, f.label)
         f.tap()
@@ -392,11 +396,11 @@ final class WordUITests: XCTestCase {
         return true
     }
 
-    /// 0.8 的老办法放在一起对照，看它把哪些变灰
+    /// 0.8 的老办法放在一起对照。先点 TXT 再点 EPUB，免得把「第一次开得慢」当成点不动
     func test9OldPicker() {
-        for f in ["f-epub3", "a-utf8"] {
+        for f in ["a-utf8", "f-epub3", "g-epub2"] {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-samples", Self.books, "-oldPicker"]; app.launch()
-            sleep(8); shot("90-老办法-\(f)")
+            sleep(15); shot("90-老办法-\(f)")
             print("老办法", f, pick(f), "读进来", app.buttons["算了"].waitForExistence(timeout: 12)); shot("90-老办法-\(f)-点过")
         }
     }
