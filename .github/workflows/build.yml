@@ -51,28 +51,6 @@ jobs:
           print('list=' + json.dumps([x for x in a if x['part'] in w]))
           P
 
-  # 提交说明里写 [只测 files,look] 就只开这几份，少占测试机
-  parts:
-    if: "!contains(github.event.head_commit.message, '[发布自')"
-    runs-on: ubuntu-latest
-    outputs: { list: "${{ steps.p.outputs.list }}" }
-    steps:
-      - id: p
-        env:
-          MSG: ${{ github.event.head_commit.message }}
-          ALL: >-
-            [{"part": "look", "only": "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook"},
-            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/test9OldPicker -skip-testing:WordUITests/WordUITests/test9PickEveryFormat"},
-            {"part": "files", "only": "-only-testing:WordUITests/WordUITests/test9OldPicker -only-testing:WordUITests/WordUITests/test9PickEveryFormat"},
-            {"part": "pics", "only": "-only-testing:WordUITests/WordUITests/testPictures"}]
-        run: |
-          python3 - <<'P' >> "$GITHUB_OUTPUT"
-          import json, os, re
-          a = json.loads(os.environ['ALL']); m = re.search(r'\[只测 ([\w,]+)\]', os.environ['MSG'])
-          w = m.group(1).split(',') if m else [x['part'] for x in a]
-          print('list=' + json.dumps([x for x in a if x['part'] in w]))
-          P
-
   test:
     needs: parts
     if: "!contains(github.event.head_commit.message, '[发布自') && !contains(github.event.head_commit.message, '[只测 Linux]')"
