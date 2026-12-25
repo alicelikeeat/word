@@ -36,8 +36,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: look, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook -only-testing:WordUITests/WordUITests/testPictures" }
-          - { part: touch, only: "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures" }
+          - { part: look, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook" }
+          - { part: touch, only: "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/test9OldPicker -skip-testing:WordUITests/WordUITests/test9PickEveryFormat" }
+          - { part: files, only: "-only-testing:WordUITests/WordUITests/test9OldPicker -only-testing:WordUITests/WordUITests/test9PickEveryFormat" }
+          - { part: pics, only: "-only-testing:WordUITests/WordUITests/testPictures" }
     steps:
       - uses: actions/checkout@v4
       - name: Newest Xcode 26
