@@ -132,7 +132,7 @@ enum Foundry {
     /// 描好的字做成一款字体；into 是往那一款里添。换过的字体要换个新名字登记，不然系统还拿旧的画
     static func keep(_ marks: [Rub.Mark], near: [String], name: String, into: String?) throws -> String {
         guard into != nil || cards.count < most else { throw Trouble.full }
-        let stamp = String(Int(Date().timeIntervalSince1970 * 10), radix: 36), old = cards.first { $0.id == into }, id = old?.id ?? "own-rub-" + stamp
+        let stamp = String(Int(Date().timeIntervalSince1970), radix: 36) + String(UInt32.random(in: 0...0xFFFFF), radix: 36), old = cards.first { $0.id == into }, id = old?.id ?? "own-rub-" + stamp
         var r = into.flatMap(rubbed) ?? Rub(marks: []); r.take(marks)
         let ps = "WordOwn-" + stamp, file = id + "-" + stamp + ".ttf", u = folder.appending(path: file)
         guard let d = r.font(ps) else { throw Trouble.broken }
@@ -246,6 +246,6 @@ enum Foundry {
         lift_gauge(ink, Int32(w), Int32(h), Int32(cell), &face, &stroke, &vary)
         lift_look(ink, label, Int32(w), Int32(h), boxes, Int32(have.count), &x, &y, &tilt)
         // 横画往上斜、粗细又有变化的，多半是毛笔写的；宋体横平，圆体黑体粗细匀
-        return (Double(face) / 2, Double(stroke) / 2, tilt > 1.6 && vary > 0.4)
+        return (Double(face) / 2, Double(stroke) / 2, tilt > 0.8 && vary > 0.4)
     }
 }
