@@ -807,7 +807,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard !isFar else { return [] }
         var out: [Any] = []
         for p in board.plates {
-            guard let s = board.scroll(p.stream), case let r = screen(p.rect, in: s), bounds.intersects(r) else { continue }
+            guard let s = board.scroll(p.stream) else { continue }
+            let r = screen(p.rect, in: s)
             let e = PaperElement(accessibilityContainer: self), t = p.bag.list[p.thing]
             e.accessibilityFrameInContainerSpace = r
             e.accessibilityLabel = t.kind == .table ? "表格" : t.text.isEmpty ? "图" : "图：\(t.text)"
@@ -838,7 +839,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let ids = Set(board.boxes.map(\.seg))
             spoken = spoken.filter { ids.contains($0.key) }
             return board.boxes.compactMap { b -> Any? in
-                guard let s = board.scroll(b.stream) else { return nil }
+                // 只有一张图或一张表的段落，下面那份「图」会念，这里不再念一遍
+                guard let s = board.scroll(b.stream), isFar || !b.layout.glyphs.isEmpty || b.layout.blocks.isEmpty else { return nil }
                 let e = spoken[b.seg] ?? PaperElement(accessibilityContainer: self)
                 spoken[b.seg] = e
                 e.accessibilityFrameInContainerSpace = screen(b.rect, in: s)
