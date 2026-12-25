@@ -460,7 +460,9 @@ final class WordUITests: XCTestCase {
         app.buttons["看全部"].tap(); sleep(2)
         var bad: [String] = []
         func step(_ stem: String, opens: Bool = true) {
-            app.buttons["放一本书"].firstMatch.tap(); sleep(1)
+            app.buttons["放一本书"].firstMatch.tap()
+            // 模拟器忙的时候菜单出得慢；上一本刚关掉，点早了会落空，再点一次
+            if !app.buttons["从文件里挑"].waitForExistence(timeout: 8) { app.buttons["放一本书"].firstMatch.tap(); _ = app.buttons["从文件里挑"].waitForExistence(timeout: 8) }
             app.buttons["从文件里挑"].tap(); sleep(3)
             if stem == "f-epub3" { shot("91-系统的文件页") }
             guard pick(stem) else { bad.append(stem + " 没看见"); shot("92-没看见-\(stem)"); let c = app.buttons["取消"].exists ? app.buttons["取消"] : app.buttons["Cancel"]; if c.exists { c.tap(); sleep(1) }; return }
