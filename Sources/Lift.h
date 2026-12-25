@@ -28,4 +28,11 @@ int lift_font(const char *family, const LiftGlyph *glyphs, int n, const LiftPoin
 /// 量一款字体：样张一格一个字，白字黑底。字面、笔画粗按像素；vary 是粗细变化，毛笔大，匀笔小
 void lift_gauge(const uint8_t *ink, int w, int h, int cell, float *face, float *stroke, float *vary);
 
+/// 照片里的一个字和一款字体写的同一个字有多像，1 是一模一样。先都缩成一样大
+float lift_alike(const uint8_t *a, const uint16_t *label, int aw, int ah, int which, const uint8_t *b, int bw, int bh);
+
+/// 切错了改一刀：两个并成一个；一个从 at 切开，across 是竖着切。后面的号数跟着挪
+void lift_merge(uint16_t *label, int n, int into, int gone);
+void lift_split(uint16_t *label, int w, int h, int which, int across, int at);
+
 #endif

@@ -19,6 +19,9 @@ final class Desk: NSObject, UITextViewDelegate {
     var picking = false { didSet { if picking { hint = false; materials = Multiverse.materials } } }
     /// 正在台子上做一份新材质
     var making = false { didSet { if making { stopWriting() } } }
+    /// 拍照取字的台子开着；rubInto 是往哪一款里添字
+    var rubbing = false { didSet { if rubbing { stopWriting() } } }
+    @ObservationIgnored var rubInto: Face?
     private(set) var materials = Multiverse.materials
     private(set) var faces = Multiverse.faces
     /// 眼前这一卷是哪本书；不是书就是空的
@@ -507,6 +510,18 @@ final class Desk: NSObject, UITextViewDelegate {
                 say(new[0].have >= 3000 ? "\(new[0].name)收进来了" : "\(new[0].name)收进来了，常用字里缺 \(Foundry.common.count - new[0].have) 个，用相近的字补")
             } catch { say(error.localizedDescription) }
         }
+    }
+
+    func rub(into f: Face? = nil) { rubInto = f; rubbing = true }
+
+    /// 拓好了：换上看看
+    func gotRubbing(_ id: String?) {
+        rubbing = false
+        guard let id else { return }
+        faces = Multiverse.faces; picking = true
+        wear(face: id)
+        let n = Foundry.rubbed(id)?.marks.count ?? 0
+        say("做好了，\(n) 个字是照片里的。长按它能接着添")
     }
 
     func flipBrush(_ f: Face) { Foundry.flip(f.id); faces = Multiverse.faces; refresh(animated: false) }

@@ -562,3 +562,39 @@ void lift_gauge(const uint8_t *ink, int w, int h, int cell, float *face, float *
     if (k > 8) { qsort(r, k, 4, byFloat); float m = r[k / 2]; *stroke = 2 * m - 1; *vary = (r[k * 85 / 100] - r[k * 15 / 100]) / m; }
     free(a); free(b); free(d); free(r);
 }
+
+/// 把一个字（label 等于 which 的那些像素）缩进 S×S 的方框，上下左右居中，糊一下
+enum { S_ = 48 };
+static int fitted(const uint8_t *ink, const uint16_t *label, int w, int h, int which, float *out) {
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (ink[y * w + x] > 127 && (!label || label[y * w + x] == which)) { x0 = MIN(x0, x); x1 = MAX(x1, x); y0 = MIN(y0, y); y1 = MAX(y1, y); }
+    memset(out, 0, sizeof(float) * S_ * S_);
+    if (x1 < x0) return 0;
+    float W = x1 - x0 + 1, H = y1 - y0 + 1, k = MAX(W, H) / (S_ - 9.f), ox = (S_ - W / k) / 2, oy = (S_ - H / k) / 2; float t[S_ * S_];
+    for (int v = 0; v < S_; v++) for (int u = 0; u < S_; u++) {
+        int ax = (int)floorf(x0 + (u - ox) * k), bx = MAX(ax + 1, (int)ceilf(x0 + (u + 1 - ox) * k)), ay = (int)floorf(y0 + (v - oy) * k), by = MAX(ay + 1, (int)ceilf(y0 + (v + 1 - oy) * k)); float s = 0; int n = 0;
+        for (int y = MAX(ay, y0); y < MIN(by, y1 + 1); y++) for (int x = MAX(ax, x0); x < MIN(bx, x1 + 1); x++) { if (!label || label[y * w + x] == which) s += ink[y * w + x]; }
+        n = (bx - ax) * (by - ay); t[v * S_ + u] = s / MAX(1, n);
+    }
+    // 三遍 3 格的平均，约等于 1.4 格的高斯
+    for (int r = 0; r < 3; r++) {
+        for (int v = 0; v < S_; v++) for (int u = 0; u < S_; u++) out[v * S_ + u] = (t[v * S_ + MAX(0, u - 1)] + t[v * S_ + u] + t[v * S_ + MIN(S_ - 1, u + 1)]) / 3;
+        for (int v = 0; v < S_; v++) for (int u = 0; u < S_; u++) t[v * S_ + u] = (out[MAX(0, v - 1) * S_ + u] + out[v * S_ + u] + out[MIN(S_ - 1, v + 1) * S_ + u]) / 3;
+    }
+    memcpy(out, t, sizeof(t)); return 1;
+}
+
+float lift_alike(const uint8_t *a, const uint16_t *label, int aw, int ah, int which, const uint8_t *b, int bw, int bh) {
+    float p[S_ * S_], q[S_ * S_];
+    if (!fitted(a, label, aw, ah, which, p) || !fitted(b, NULL, bw, bh, 0, q)) return 0;
+    double mp = 0, mq = 0, pq = 0, pp = 0, qq = 0; int n = S_ * S_;
+    for (int i = 0; i < n; i++) { mp += p[i]; mq += q[i]; } mp /= n; mq /= n;
+    for (int i = 0; i < n; i++) { double u = p[i] - mp, v = q[i] - mq; pq += u * v; pp += u * u; qq += v * v; }
+    return pp > 0 && qq > 0 ? (float)(pq / sqrt(pp * qq)) : 0;
+}
+
+/// 两格并成一格 / 一格切成两刀：只改 label，不动墨
+void lift_merge(uint16_t *label, int n, int into, int gone) { for (int i = 0; i < n; i++) { if (label[i] == gone) label[i] = (uint16_t)into; else if (label[i] > gone) label[i]--; } }
+void lift_split(uint16_t *label, int w, int h, int which, int across, int at) {
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { uint16_t *l = label + y * w + x; if (*l > which) (*l)++; else if (*l == which && (across ? x : y) >= at) *l = (uint16_t)(which + 1); }
+}

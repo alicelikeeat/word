@@ -58,6 +58,7 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.18), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
         .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
+        .fullScreenCover(isPresented: $desk.rubbing) { RubberView(into: desk.rubInto) { desk.gotRubbing($0) } }
         #if DEBUG
         .modifier(OldPicker(desk: desk))
         #endif
@@ -390,30 +391,36 @@ struct FaceShelf: View {
                         ForEach(desk.faces.filter { $0.kind == kind }) { f in
                             if f.kind == .own {
                                 sample(f, on: f.id == now.id).contextMenu {
+                                    if !f.near.isEmpty { Button("接着拍，添几个字") { desk.rub(into: f) } }
                                     Button(f.brush > 0 ? "不用毛笔墨" : "用毛笔墨") { desk.flipBrush(f) }
                                     Menu("删掉") { Button("删掉，找不回来", role: .destructive) { desk.drop(f) } }
                                 }
                             } else { sample(f, on: f.id == now.id) }
                         }
                         if kind == .own {
-                            Button { desk.pickFont() } label: {
-                                VStack(spacing: 2) {
-                                    Text("加").font(Kit.font(30)).foregroundStyle(Kit.red).frame(width: 72, height: 42)
-                                    Text("字体文件").font(Kit.font(12)).opacity(0.8)
-                                }
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .overlay(Rectangle().strokeBorder(Kit.red.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(Press()).accessibilityLabel("加一个字体文件").accessibilityIdentifier("字体-加")
+                            more("拍", "拍照取字", "字体-拍") { desk.rub() }
+                            more("加", "字体文件", "字体-加") { desk.pickFont() }
                         }
                     }.padding(.horizontal, 12)
                 }
                 .onAppear { r.scrollTo(now.id, anchor: .center) }
                 .onChange(of: desk.universe.face) { kind = Multiverse.face(desk.universe.face).kind; r.scrollTo(desk.universe.face, anchor: .center) }
             }
-            Text(kind == .own && now.kind != .own ? "TTF、OTF、TTC 都行，只存在这部手机里。长按能删" : note(now)).font(Kit.font(12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
+            Text(kind == .own && now.kind != .own ? "拍自己写的、碑帖、招牌都行；TTF、OTF、TTC 文件也行。只存在这部手机里" : note(now)).font(Kit.font(12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
         }
+    }
+
+    private func more(_ t: String, _ s: String, _ id: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) {
+            VStack(spacing: 2) {
+                Text(t).font(Kit.font(30)).foregroundStyle(Kit.red).frame(width: 72, height: 42)
+                Text(s).font(Kit.font(12)).opacity(0.8)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .overlay(Rectangle().strokeBorder(Kit.red.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .contentShape(.rect)
+        }
+        .buttonStyle(Press()).accessibilityLabel(s).accessibilityIdentifier(id)
     }
 
     /// 正文会不会也跟着变，先说清楚
@@ -425,7 +432,7 @@ struct FaceShelf: View {
     private func sample(_ f: Face, on: Bool) -> some View {
         Button { desk.wear(face: f.id) } label: {
             VStack(spacing: 2) {
-                Text("山水").font(Font(f.font(30))).lineLimit(1).fixedSize().frame(height: 42)
+                Text(f.near.isEmpty ? "山水" : Foundry.show(f.id)).font(Font(f.font(30))).lineLimit(1).fixedSize().frame(height: 42)
                 Text(f.name).font(Kit.font(12)).opacity(0.8)
             }
             .foregroundStyle(on ? Kit.red : Kit.ink)

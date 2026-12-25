@@ -13,6 +13,8 @@ enum Foundry {
         var have: Int, face: Double, stroke: Double
         /// 用不用毛笔墨
         var brush: Bool
+        /// 拍照拓来的：缺的字先从这几款里借，最像的排前面
+        var near: [String]? = nil
     }
 
     enum Trouble: LocalizedError {
@@ -117,21 +119,48 @@ enum Foundry {
     static func save() { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); try? JSONEncoder().encode(cards).write(to: list, options: .atomic) }
     static func refresh() { turn += 1; Multiverse.reloadFaces() }
 
+    // MARK: 拍照拓来的
+
+    /// 挑两个照片里的字当招牌
+    static func show(_ id: String) -> String { rubbed(id).map { $0.marks.prefix(2).map(\.char).joined() } ?? "山水" }
+    private static func rub(_ id: String) -> URL { folder.appending(path: id + ".拓字.json") }
+    static func rubbed(_ id: String) -> Rub? { try? JSONDecoder().decode(Rub.self, from: Data(contentsOf: rub(id))) }
+
+    /// 描好的字做成一款字体；into 是往那一款里添。换过的字体要换个新名字登记，不然系统还拿旧的画
+    static func keep(_ marks: [Rub.Mark], near: [String], name: String, into: String?) throws -> String {
+        guard into != nil || cards.count < most else { throw Trouble.full }
+        let stamp = String(Int(Date().timeIntervalSince1970 * 10), radix: 36), old = cards.first { $0.id == into }, id = old?.id ?? "own-rub-" + stamp
+        var r = into.flatMap(rubbed) ?? Rub(marks: []); r.take(marks)
+        let ps = "WordOwn-" + stamp, file = id + "-" + stamp + ".ttf", u = folder.appending(path: file)
+        guard let d = r.font(ps) else { throw Trouble.broken }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try d.write(to: u); try JSONEncoder().encode(r).write(to: rub(id), options: .atomic)
+        guard register(u), let f = (CTFontManagerCreateFontDescriptorsFromURL(u as CFURL) as? [CTFontDescriptor])?.first.map({ CTFontCreateWithFontDescriptor($0, 100, nil) }) else { throw Trouble.broken }
+        let real = CTFontCopyPostScriptName(f) as String, m = measure(f, r.marks.map(\.char))
+        let c = Card(id: id, name: old?.name ?? name, ps: real, file: file, have: coverage(f), face: m.face, stroke: m.stroke, brush: old?.brush ?? true, near: near.isEmpty ? old?.near : near)
+        if let old { CTFontManagerUnregisterFontsForURL(folder.appending(path: old.file) as CFURL, .process, nil); try? FileManager.default.removeItem(at: folder.appending(path: old.file)) }
+        cards.removeAll { $0.id == id }; cards.insert(c, at: 0)
+        save(); refresh()
+        return id
+    }
+
     /// 删掉一款；同一个文件里的几款一起走
     static func remove(_ id: String) {
         guard let c = cards.first(where: { $0.id == id }) else { return }
         let u = folder.appending(path: c.file)
         cards.removeAll { $0.file == c.file }
         CTFontManagerUnregisterFontsForURL(u as CFURL, .process, nil); signed.remove(u.path)
-        try? FileManager.default.removeItem(at: u)
+        try? FileManager.default.removeItem(at: u); try? FileManager.default.removeItem(at: rub(id))
         save(); refresh()
     }
 
     static func flip(_ id: String) { guard let i = cards.firstIndex(where: { $0.id == id }) else { return }; cards[i].brush.toggle(); save(); refresh() }
 
+    static func near(_ ps: String) -> [String] { cards.first { $0.ps == ps }?.near ?? [] }
+
     static var faces: [Face] {
         cards.map { c in
-            Face(id: c.id, name: c.name, ps: c.ps, scale: scale(c.face), plain: c.have >= 3000 && c.stroke < 12, kind: .own, body: "kai", brush: c.brush ? 0.24 : 0)
+            Face(id: c.id, name: c.name, ps: c.ps, scale: scale(c.face), plain: c.near != nil || c.have >= 3000 && c.stroke < 12, kind: .own, body: "kai", brush: c.brush ? 0.24 : 0, near: c.near ?? [])
         }
     }
 
@@ -141,11 +170,11 @@ enum Foundry {
     // MARK: 量
 
     /// 写十几个字，量字面多大、笔画多粗，再看粗细变化像不像毛笔
-    static func measure(_ f: CTFont) -> (face: Double, stroke: Double, brushy: Bool) {
-        let probe = Array("永天地山水人中国春风明月书有心大学".utf16), cell = 256, cols = 6, rows = 3, w = cell * cols, h = cell * rows
+    static func measure(_ f: CTFont, _ chars: [String] = []) -> (face: Double, stroke: Double, brushy: Bool) {
+        let probe = Array((chars.isEmpty ? "永天地山水人中国春风明月书有心大学" : chars.joined()).utf16), cell = 256, cols = 6, rows = 3, w = cell * cols, h = cell * rows
         var g = [CGGlyph](repeating: 0, count: probe.count); CTFontGetGlyphsForCharacters(f, probe, &g, probe.count)
         let have = Array(g.filter { $0 != 0 }.prefix(cols * rows))
-        guard have.count >= 3, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return (88, 7.5, false) }
+        guard !have.isEmpty, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return (88, 7.5, false) }
         c.setFillColor(gray: 1, alpha: 1)
         let big = CTFontCreateCopyWithAttributes(f, 200, nil, nil)
         for (i, k) in have.enumerated() {

@@ -21,6 +21,8 @@ struct Face: Identifiable, Hashable {
     var brush = 0.0
     /// 难认，点进一句就换成楷书
     var cursive = false
+    /// 缺的字先从哪几款里借；空的照字体的路数找
+    var near: [String] = []
     static let kai = "LXGWWenKaiGB-Medium"
 
     enum Kind: String, CaseIterable, Identifiable {
@@ -39,7 +41,7 @@ struct Face: Identifiable, Hashable {
             guard let f = UIFont(name: ps, size: s) else { return .systemFont(ofSize: s) }
             guard ps != Face.kai, ps != "NotoSerifSC-Medium" else { return f }
             // 缺字时先找神气相近的毛笔字补，再不行才用文楷，不要跳出一个黑体字
-            let near = brush == 0 ? [] : kind == .kai ? ["ChillCalligraphyChunQiu_QiuHong", "LingfeiQingkai-Bold"] : ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"]
+            let near = !self.near.isEmpty ? Array(self.near.prefix(6)) + ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"] : brush == 0 ? [] : kind == .kai ? ["ChillCalligraphyChunQiu_QiuHong", "LingfeiQingkai-Bold"] : ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"]
             let d = f.fontDescriptor.addingAttributes([.cascadeList: (near.filter { $0 != ps } + [Face.kai]).map { UIFontDescriptor(name: $0, size: s) }])
             return UIFont(descriptor: d, size: s)
         }
@@ -189,6 +191,8 @@ enum Multiverse {
     static func mend(_ main: String, with other: String) -> (scale: CGFloat, thin: CGFloat) {
         guard main != other, let a = gauge(main), let b = gauge(other) else { return (1, 0) }
         let k = a.face / b.face, over = b.stroke * k - a.stroke
+                // 拍来的字粗，借来的跟着描粗（负数是加粗）；自带的字体之间只削不加
+        if over < -0.6, !Foundry.near(main).isEmpty { return (k, max(over, -b.stroke * k * 1.2) / 100) }
         return (k, over > 0.6 ? min(over, b.stroke * k * 0.45) / 100 : 0)
     }
 

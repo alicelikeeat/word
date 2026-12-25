@@ -30,7 +30,7 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSCameraUsageDescription: "拍一张纸、一块布或一面墙，做成写字的材质。照片只在手机里处理。"
+        NSCameraUsageDescription: "拍一张纸、一块布做成材质，或者拍下字做成字体。照片只在手机里处理。"
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.alicelikeeat.wordmaterial
             UTTypeDescription: "Word 材质"
