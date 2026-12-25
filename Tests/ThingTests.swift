@@ -66,6 +66,39 @@ final class ThingTests: XCTestCase {
         XCTAssertEqual(d.pages.indices.map { Shelf.leaf(d.id, $0)!.segs.map(\.text) }, before)
     }
 
+    /// 0.8 放进来的书没有图。重新放一次，补上图，自己写的字还在原来那句后面
+    func testRefill() throws {
+        let b = try book()
+        var old = b; old.things = []; old.cover = nil
+        for i in old.chapters.indices { old.chapters[i].lines = old.chapters[i].lines.map(Things.bare).filter { !Tidy.blank($0) } }
+        old.chapters[1].lines.append("[1] 选自张岱《陶庵梦忆》卷三。"); old.chapters.removeFirst()
+        for tidy in [false, true] {
+            var c = try Shelf.add(old, tidy: tidy); c.things = nil; try Shelf.save(c)
+            var l = try XCTUnwrap(Shelf.leaf(c.id, 0))
+            let k = try XCTUnwrap(l.segs.firstIndex { $0.text.contains("拥毳衣炉火") })
+            // 在一段中间写一句，段后写一句，再有一条 AI 的
+            let t = l.segs[k].text, cut = t.range(of: "看雪。")!.upperBound
+            l.segs[k].text = String(t[..<cut])
+            l.segs.insert(contentsOf: [SavedSeg(ink: .mine, text: "我也想去。", cont: false), SavedSeg(ink: .print, text: String(t[cut...]), cont: true), SavedSeg(ink: .ai, text: "白话一条", cont: false), SavedSeg(ink: .mine, text: "第二句。", cont: false)], at: k + 1)
+            try Shelf.save(l, 0, of: c.id)
+            var m = try XCTUnwrap(Shelf.leaf(c.id, 1)); m.segs.append(SavedSeg(ink: .mine, text: "全书的末尾。", cont: false)); try Shelf.save(m, 1, of: c.id)
+            let r = try Shelf.refill(c.id, with: b, page: 1)
+            defer { Shelf.remove(c.id); Shelf.remove(r.card.id) }
+            XCTAssertEqual(r.page, 2); XCTAssertEqual(r.card.tidied, tidy); XCTAssertEqual(r.card.things, b.things.count)
+            let s = try XCTUnwrap(Shelf.leaf(r.card.id, 1)).segs
+            print(s.map { "\($0.ink) \($0.cont ? "接" : "") \(show($0.text, b.things))" }.joined(separator: "\n"))
+            let i = try XCTUnwrap(s.firstIndex { $0.text == "我也想去。" })
+            XCTAssertTrue(s[i - 1].text.hasSuffix("独往湖心亭看雪\(Things.boldOff)。") || s[i - 1].text.hasSuffix("看雪。"), show(s[i - 1].text, b.things))
+            XCTAssertTrue(s[i + 1].cont)
+            XCTAssertEqual(s[(i + 2)...(i + 3)].map(\.text), ["白话一条", "第二句。"])
+            XCTAssertEqual(try XCTUnwrap(Shelf.leaf(r.card.id, 2)).segs.last?.text, "全书的末尾。")
+            // 书的字一个不少
+            func bare(_ id: String, _ n: Int) -> String { Shelf.leaf(id, n)!.segs.filter { $0.ink == .print }.map { Things.bare($0.text) }.joined().filter { !$0.isWhitespace } }
+            XCTAssertEqual(bare(r.card.id, 2), bare(c.id, 1))
+            XCTAssertEqual(r.card.pages.map(\.mine).reduce(0, +), 5 + 4 + 6)
+        }
+    }
+
     func testWords() throws {
         let b = try book(), l = b.chapters[1].lines
         XCTAssertEqual(Things.words(l[1], b.things), "崇祯五年十二月，余住西湖。大雪三日，湖中人鸟声俱绝。")

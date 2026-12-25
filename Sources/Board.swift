@@ -29,6 +29,8 @@ struct Board {
         var frame: CGFloat = 0
         /// 书的前面、后面还有没有一页
         var before = false, after = false
+        /// 书的封面
+        var cover: URL?
     }
     /// 卷与卷之间隔多远，画有多宽
     static let gap: CGFloat = 190, picture: CGFloat = 937
@@ -36,7 +38,11 @@ struct Board {
     /// 画的右头是空水面，这么宽里可以写字
     static let water: CGFloat = 300
 
+    /// 印在纸上的一块：图或者表格
+    struct Plate { let stream: Int, seg: Int, char: Int, thing: Int, rect: CGRect, form: Form, bag: Things.Bag; var key: Int { seg << 12 | char & 0xFFF } }
+
     private(set) var boxes: [Box] = []
+    private(set) var plates: [Plate] = []
     private(set) var scrolls: [Scroll] = []
     private var cache: [Int: (ids: [UInt32], key: String, layout: SegLayout)] = [:]
 
@@ -44,13 +50,14 @@ struct Board {
     private var place: [Int: Int] = [:]
 
     mutating func build(_ paper: Paper) {
-        boxes = []; scrolls = []
+        boxes = []; scrolls = []; plates = []
         let old = cache
         cache = [:]
         for (n, st) in paper.streams.enumerated() {
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix { !$0.isNewline }.prefix(7)) } ?? ""
             var s = Scroll(id: st.id, title: st.title.isEmpty ? first : st.title, index: n, universe: st.universe)
             s.before = st.book != nil && st.page > 0; s.after = st.book != nil && st.page + 1 < st.pages
+            s.cover = st.bag?.cover
             switch s.form {
             case .scroll: hand(st, &s, old)
             case .page: page(st, &s, old)
@@ -58,10 +65,26 @@ struct Board {
             }
             scrolls.append(s)
         }
+        let bags = Dictionary(uniqueKeysWithValues: paper.streams.compactMap { s in s.bag.map { (s.id, ($0, s.universe.shape)) } })
+        for b in boxes where !b.layout.blocks.isEmpty {
+            guard let (bag, form) = bags[b.stream] else { continue }
+            plates += b.layout.blocks.map { Plate(stream: b.stream, seg: b.seg, char: $0.char, thing: $0.thing, rect: $0.rect.offsetBy(dx: b.x, dy: b.y), form: form, bag: bag) }
+        }
         place = Dictionary(uniqueKeysWithValues: boxes.enumerated().map { ($1.seg, $0) })
     }
 
     private typealias Cache = [Int: (ids: [UInt32], key: String, layout: SegLayout)]
+    /// 这一段是小标题还是引文；从中间断开的后半截跟着前半截
+    private static func look(_ st: Stream, _ i: Int) -> Character? {
+        guard st.bag != nil, st.segs[i].ink == .print else { return nil }
+        var k = i
+        while k > 0, st.segs[k].cont || st.segs[k].ink != .print { k -= 1 }
+        return Things.look(st.segs[k].chars.prefix(3))
+    }
+    private static func style(_ st: Stream, _ i: Int, own: Bool, tail: Bool) -> Layout.Style {
+        let f = st.universe.shape, s = style(st.segs[i], f, own: own, tail: tail)
+        return look(st, i).map { s.looking($0, flat: f.flat) } ?? s
+    }
     private static func ends(_ st: Stream, _ i: Int) -> Bool { !st.mine && i == st.segs.count - 1 && st.segs[i].ink == .mine }
 
     /// 手卷：正文，后面是画，字可以写在画的空水面上
@@ -69,7 +92,7 @@ struct Board {
         let own = st.mine
         var d: CGFloat = own || st.segs.first?.ink != .title ? 26 : 0, tail: CGFloat?, body: CGFloat = 0, last: Ink?
         for (i, g) in st.segs.enumerated() {
-            let end = Self.ends(st, i), style = Self.style(g, .scroll, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
+            let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
             if end { body = d; d += 86; tail = d }
             else if let last, last != .title, last != g.ink { d += 13 }
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? 64 : style.top, layout: l, count: g.chars.count))
@@ -89,7 +112,7 @@ struct Board {
         var d = grid.start, free: CGFloat = 0, tailed = false
         var carry: (d: CGFloat, y: CGFloat)?                                    // 上一段正文停在哪一栏、多低
         for (i, g) in st.segs.enumerated() {
-            let end = Self.ends(st, i), style = Self.style(g, form, own: own, tail: end)
+            let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end)
             if form == .bound, g.ink == .mine, !own, !end {
                 let l = layout(of: g, in: st, .brow, 0, old), x = max(free, carry?.d ?? max(grid.start, d - grid.pitch))
                 boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -x, y: Layout.Style.brow.top, layout: l, count: g.chars.count, brow: true))
@@ -116,7 +139,7 @@ struct Board {
         let own = st.mine
         var y: CGFloat = own || st.segs.first?.ink != .title ? 92 : 58, last: Ink?
         for (i, g) in st.segs.enumerated() {
-            let end = Self.ends(st, i), style = Self.style(g, .page, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
+            let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
             if let last { y += end ? 64 : last == .title ? 34 : last != g.ink ? 16 : 10 }
             if end { s.tail = y }
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -(Layout.pageWidth - Layout.margin), y: y, layout: l, count: g.chars.count))
@@ -146,18 +169,29 @@ struct Board {
     }
 
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache) -> SegLayout {
-        let face = Multiverse.face(for: g.ink, in: st), form = st.universe.shape, key = "\(form)\(face.id)\(style.size)\(style.pitch)\(g.ink.rawValue)\(from)"
+        let face = Multiverse.face(for: g.ink, in: st), form = st.universe.shape, key = "\(form)\(face.id)\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
         let small = Multiverse.face(for: .print, in: st), l: SegLayout
         switch (g.ink, form) {
         case (.title, .scroll): l = Layout.title(g.chars, face: face, small: small)
         case (.title, .page): l = Layout.poster(g.chars, face: face, small: small)
         case (.title, _): l = Layout.heading(g.chars, face: face, small: small, form: form)
-        case (_, .page): l = Layout.lines(g.chars, face: face, style: style)
-        default: l = Layout.seg(g.chars, face: face, style: style, from: from)
+        case (_, .page): l = Layout.lines(g.chars, face: face, style: style, bag: st.bag)
+        default: l = Layout.seg(g.chars, face: face, style: style, from: from, bag: st.bag)
         }
         cache[g.id] = (g.ids, key, l)
         return l
+    }
+
+    /// 点在哪一块图或者表格上
+    func plate(at p: CGPoint, in stream: Int) -> Plate? { plates.first { $0.stream == stream && $0.rect.contains(p) } }
+    /// 点在哪一个注释记号上：记号小，周围一圈都算
+    func note(at p: CGPoint, in stream: Int) -> (box: Box, char: Int, at: CGPoint)? {
+        var best: (box: Box, char: Int, at: CGPoint)?, least: CGFloat = 20
+        for b in boxes where b.stream == stream && b.ink == .print && b.rect.insetBy(dx: -24, dy: -24).contains(p) {
+            for g in b.layout.glyphs where g.note { let q = CGPoint(x: b.x + g.x, y: b.y + g.y), d = hypot(q.x - p.x, q.y - p.y); if d < least { least = d; best = (b, g.char, q) } }
+        }
+        return best
     }
 
     func box(_ seg: Int) -> Box? { place[seg].map { boxes[$0] } }

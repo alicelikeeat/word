@@ -1,6 +1,7 @@
 import Metal
 import CoreText
 import UIKit
+import ImageIO
 
 /// 字模：每个字只画一次，存进显存，之后不管怎么动都不用重画。
 /// 一张贴图里四种格子：正文住小格，自己写的大字住中格，题目住大格，白页的题目住特大格
@@ -77,17 +78,40 @@ final class Atlas {
             ctx.translateBy(x: CGFloat(n) / 2, y: CGFloat(n) / 2)
             if g.key.turned { ctx.rotate(by: -.pi / 2) }
             ctx.scaleBy(x: scale, y: scale)
+            if let u = g.picture { stencil(u, g.key.size, ctx); return }
             ctx.setFillColor(gray: 1, alpha: 1)
             var glyph = g.key.glyph, p = CGPoint(x: -g.mid.x, y: -g.mid.y)
             CTFontDrawGlyphs(g.font, &glyph, &p, 1, ctx)
             if g.key.thin > 0, let path = CTFontCreatePathForGlyph(g.font, glyph, nil) {
                 ctx.translateBy(x: p.x, y: p.y); ctx.addPath(path)
                 ctx.setStrokeColor(gray: 0, alpha: 1); ctx.setLineWidth(g.key.thin); ctx.setLineJoin(.round); ctx.strokePath()
+            } else if g.key.thin < 0, let path = CTFontCreatePathForGlyph(g.font, glyph, nil) {          // 加粗
+                ctx.translateBy(x: p.x, y: p.y); ctx.addPath(path)
+                ctx.setStrokeColor(gray: 1, alpha: 1); ctx.setLineWidth(-g.key.thin); ctx.setLineJoin(.round); ctx.strokePath()
             }
         }
         // 正文那么小的字只分浓淡，不露白，不用算；一开卷就有上千个
         if Multiverse.brush(g.key.font) > 0, !g.key.inked, g.key.size >= 30 { brush_hair(data, Int32(n), UInt32(g.key.glyph), out) }
         else { for i in 0..<n * n { out[i * 2] = data[i]; out[i * 2 + 1] = 128 } }
+    }
+
+    /// 代替字的小图拓成字模：底色当纸，深的当墨。这样它和旁边的字一样的墨色、一样的材质
+    private static func stencil(_ u: URL, _ high: CGFloat, _ ctx: CGContext) {
+        guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 256, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return }
+        let w = i.width, h = i.height
+        var g = [UInt8](repeating: 255, count: w * h)
+        g.withUnsafeMutableBytes { raw in
+            guard let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            c.setFillColor(gray: 1, alpha: 1); c.fill(CGRect(x: 0, y: 0, width: w, height: h)); c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        let lo = Int(g.min() ?? 0), hi = Int(g.max() ?? 255)
+        guard hi - lo > 24 else { return }
+        for k in g.indices { g[k] = UInt8((hi - Int(g[k])) * 255 / (hi - lo)) }
+        guard let p = CGDataProvider(data: Data(g) as CFData),
+              let m = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0), provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
+        let wide = high * CGFloat(w) / CGFloat(max(1, h))
+        ctx.interpolationQuality = .high
+        ctx.draw(m, in: CGRect(x: -wide / 2, y: -high / 2, width: wide, height: high))
     }
 
     /// 新字送进显存，再算好各级缩小的样子。在画这一帧之前做

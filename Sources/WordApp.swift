@@ -54,6 +54,9 @@ struct RootView: View {
             .padding(.bottom, 8)
         }
         .statusBarHidden()
+        .overlay { if let n = desk.footnote { FootnoteSlip(note: n).transition(.opacity) } }
+        .animation(.easeOut(duration: 0.18), value: desk.footnote)
+        .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
         .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
         #if DEBUG
         .modifier(OldPicker(desk: desk))
@@ -62,7 +65,7 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)")
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif
@@ -429,8 +432,13 @@ struct ArrivalPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(b.title).font(Kit.font(24)).lineLimit(2)
                 Text(([b.author].filter { !$0.isEmpty } + ["\(b.chapters.count) 章", Self.size(b.count), b.kind]).joined(separator: "，")).font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).accessibilityIdentifier("书的大小")
+                if !b.extras.isEmpty { Text("里面有\(b.extras)").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).accessibilityIdentifier("带来") }
                 if let w = b.notice { Text(w).font(Kit.font(14)).foregroundStyle(Kit.red) }
                 Text(n.total > 0 ? "一键排版会\(n.words)。字一个不改，随时能撤回。" : "\(n.words)。").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                if let o = desk.older {
+                    Text("纸上已经有一本《\(o.title)》，那时候还读不了图。可以把图和注释补进去，写过的字都留着。").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                    act("补进原来那本", Kit.red) { desk.refill() }
+                }
                 HStack(spacing: 0) {
                     act("算了", Kit.ink) { desk.refuse() }
                     if n.total > 0 {

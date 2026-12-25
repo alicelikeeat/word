@@ -33,6 +33,12 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 已经在 Word 文件夹里的书
     private(set) var nearby: [URL] = []
     var note: String?
+    /// 点开的注释，和它的记号在屏幕哪里
+    private(set) var footnote: Footnote?
+    /// 点开来细看的图或表格
+    var looking: Looking?
+    struct Footnote: Equatable { let text: String, at: CGPoint }
+    struct Looking: Identifiable { let id: Int, thing: Thing, folder: URL, face: String }
     var hint = !UserDefaults.standard.bool(forKey: "hintSeen")
 
     struct Choice: Equatable { var seg: Int; var range: Range<Int>; var whole: Bool; var own: Bool; var done = false }
@@ -104,13 +110,16 @@ final class Desk: NSObject, UITextViewDelegate {
         Task { AI.warmUp() }
     }
 
-    func text(of seg: Int) -> String? { paper.find(seg).map { paper.streams[$0.s].segs[$0.g].text } }
+    func text(of seg: Int) -> String? { paper.find(seg).map { spoken($0.s, paper.streams[$0.s].segs[$0.g].chars, aloud: true) } }
+    /// 去掉占位的记号，拷出去、念出来、交给 AI 的都是字
+    private func spoken(_ s: Int, _ c: some Sequence<Character>, aloud: Bool = false) -> String { paper.streams[s].bag.map { Things.words(c, $0.list, spoken: aloud) } ?? String(c.map { $0 }) }
 
     // MARK: 手势传进来的事
 
     /// 手指一划就是在读：键盘自己退下，没写字的口子自己合上
     func startedReading() {
         seen()
+        footnote = nil
         picking = false; contents = false; tidied = nil
         stopWriting()
     }
@@ -121,7 +130,15 @@ final class Desk: NSObject, UITextViewDelegate {
         if picking || contents || tidied != nil { picking = false; contents = false; tidied = nil; return }
         guard arrival == nil else { return }
         if choice != nil, working == nil { clearChoice(); return }
+        if footnote != nil { footnote = nil; return }
         seen()
+        // 注释在旁边弹出来，图和表格点开细看；写着字的时候也一样
+        if let n = view.board.note(at: p, in: id), let s = view.board.scroll(id), let (a, g) = paper.find(n.box.seg), let b = paper.streams[a].bag, let i = Things.index(paper.streams[a].segs[g].chars[n.char]) {
+            stopWriting()
+            footnote = Footnote(text: b.list[i].text, at: view.screen(n.at, in: s)); buzz()
+            return
+        }
+        if let l = view.board.plate(at: p, in: id) { return look(at: l) }
         var hit = view.board.hit(p, in: id)
         // 点到 AI 改过的地方：退回这一处，再点又换回来
         if case .rewrite(let seg, var rev) = pending, case .char(seg, _) = hit, let b = view.board.box(seg) {
@@ -162,6 +179,13 @@ final class Desk: NSObject, UITextViewDelegate {
             else if let new = paper.insert(.mine, "", after: last.id) { refresh(); write(in: new, at: 0) }
         case .blank: stopWriting()
         }
+    }
+
+    func look(at p: Board.Plate) {
+        guard let s = view.board.scroll(p.stream) else { return }
+        stopWriting()
+        looking = Looking(id: p.key, thing: p.bag.list[p.thing], folder: p.bag.folder, face: Multiverse.body(Multiverse.face(s.universe.face)).id)
+        buzz()
     }
 
     /// 打开一卷
@@ -240,7 +264,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     func copyChoice() {
         guard let c = choice, let (s, g) = paper.find(c.seg) else { return }
-        UIPasteboard.general.string = String(paper.streams[s].segs[g].chars[c.range])
+        UIPasteboard.general.string = spoken(s, paper.streams[s].segs[g].chars[c.range])
         clearChoice(); say("已拷贝")
     }
 
@@ -341,7 +365,8 @@ final class Desk: NSObject, UITextViewDelegate {
         // 整段升级就以此刻的整段为准，刚打完的几个字也算在内
         if c.whole { c = Choice(seg: c.seg, range: Board.paragraph(chars, at: c.range.lowerBound), whole: true, own: c.own, done: c.done); choice = c; showChoice() }
         guard c.range.upperBound <= chars.count, !c.range.isEmpty else { return }
-        let piece = String(chars[c.range]), context = String(chars[..<c.range.lowerBound])
+        let piece = spoken(s, chars[c.range]), context = spoken(s, chars[..<c.range.lowerBound])
+        guard !Tidy.blank(piece) else { say("这里是图，没有字"); return }
         working = u
         buzz()
         job = Task { @MainActor [weak self] in
@@ -579,6 +604,35 @@ final class Desk: NSObject, UITextViewDelegate {
         }
     }
 
+    /// 早先放进来的同一本，那时候还不会读图
+    var older: BookCard? {
+        guard case .ready(let b, _) = arrival, !b.things.isEmpty else { return nil }
+        return paper.streams.compactMap { $0.book.flatMap(Shelf.card) }.first { $0.things == nil && $0.title == b.title && $0.author == b.author }
+    }
+
+    /// 把图和注释补进那一本：写过的字、读到的地方都留着
+    func refill() {
+        guard let o = older, case .ready(let b, _) = arrival, let s = paper.streams.firstIndex(where: { $0.book == o.id }) else { return }
+        writeLeaf(s)
+        let page = paper.streams[s].page
+        arrival = .busy("正在补上图和注释")
+        reader = Task { @MainActor [weak self] in
+            let r = try? await Task.detached(priority: .userInitiated) { try Shelf.refill(o.id, with: b, page: page) }.value
+            guard let self else { return }
+            self.arrival = nil
+            guard let r, let s = self.paper.streams.firstIndex(where: { $0.book == o.id }) else { return self.say("没补成，书还是原来的样子") }
+            let look = self.paper.streams[s].universe
+            self.paper.streams.remove(at: s)
+            guard let id = self.paper.addBook(r.card, page: r.page, at: s, universe: look) else { return self.say("没补成") }
+            self.stored[o.id] = nil; self.stored[r.card.id] = Shelf.leaf(r.card.id, r.page)
+            self.refresh(animated: false)
+            self.view.read(id, at: 0, animated: false)
+            self.syncUniverse(); self.writeOut()
+            Shelf.remove(o.id)
+            self.say("补上了，写过的字都在"); self.buzz()
+        }
+    }
+
     /// 手上正拉着：n 是松手会翻去哪边
     func tugging(_ n: Int) {
         guard n != 0, let c = book else { if tug != nil { tug = nil }; return }
@@ -590,6 +644,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 翻到第 n 页
     func turn(to n: Int, end: Bool = false) {
+        footnote = nil
         contents = false
         if pending != nil { keep() }
         stopWriting(); clearChoice(); tidied = nil
@@ -693,6 +748,7 @@ final class Desk: NSObject, UITextViewDelegate {
     // MARK: 去哪
 
     func overview() {
+        footnote = nil
         nearby = FilePicker.nearby()
         seen(); stopWriting(); clearChoice()
         view.showAll()

@@ -131,6 +131,60 @@ enum Shelf {
         return out
     }
 
+    // MARK: 给早先放进来的书补上图
+
+    /// 同一本书重新读了一遍（这回带着图和注释）：把写在旧的那本里的字，一处处挪到新的同一句后面。
+    /// 旧的不动，等新的全好了由叫的人去取下。回来的是新的一本，和原来那一页现在是第几页
+    static func refill(_ id: String, with d: Draft, page: Int) throws -> (card: BookCard, page: Int) {
+        guard let old = card(id) else { throw Unreadable.broken }
+        // 旧书里只看书本身的字：每一处自己写的，记下前面紧挨着的十六个字，和在全书的几分之几
+        func letter(_ c: Character) -> Bool { c.isLetter || c.isNumber }
+        var trail: [Character] = [], total = 0, adds: [(seg: SavedSeg, key: [Character], at: Int)] = [], start = 0
+        for n in old.pages.indices {
+            guard let l = leaf(id, n) else { throw Unreadable.broken }
+            if n == page { start = total }
+            for s in l.segs {
+                if s.ink == .mine || s.ink == .ai { adds.append((s, trail, total)); continue }
+                for c in s.text where letter(c) { trail.append(c); total += 1 }
+                if trail.count > 16 { trail.removeFirst(trail.count - 16) }
+            }
+        }
+        var c = try add(d, tidy: old.tidied)
+        do {
+            var leaves = try c.pages.indices.map { n in guard let l = leaf(c.id, n) else { throw Unreadable.broken }; return l }
+            var text: [Character] = [], spot: [(page: Int, seg: Int, char: Int)] = [], first: [Int] = []
+            for (n, l) in leaves.enumerated() {
+                first.append(text.count)
+                for (g, s) in l.segs.enumerated() { for (i, x) in s.text.enumerated() where letter(x) { text.append(x); spot.append((n, g, i)) } }
+            }
+            guard !text.isEmpty else { throw Unreadable.empty }
+            func find(_ key: [Character], _ at: Int) -> Int {
+                let guess = Int(Double(at) / Double(max(1, total)) * Double(text.count))
+                // 十六个字对不上（中间夹着注释号），就用少一点的字找
+                for n in [16, 10, 6] where key.count >= min(n, key.count) && !key.isEmpty {
+                    let k = Array(key.suffix(n))
+                    var best: Int?
+                    var i = 0
+                    while i + k.count <= text.count { if text[i] == k[0], text[i..<i + k.count].elementsEqual(k), best == nil || abs(i + k.count - guess) < abs(best! - guess) { best = i + k.count }; i += 1 }
+                    if let b = best { return b }
+                }
+                return min(text.count, max(1, guess))
+            }
+            for a in adds.map({ ($0.seg, find($0.key, $0.at)) }).enumerated().sorted(by: { ($0.element.1, $0.offset) < ($1.element.1, $1.offset) }).map(\.element).reversed() {
+                let p = spot[max(0, a.1 - 1)], s = leaves[p.page].segs[p.seg], ch = Array(s.text)
+                var new = a.0; new.cont = false
+                let end = s.ink == .title ? ch.count : Sentence.end(ch, from: p.char)
+                leaves[p.page].segs[p.seg].text = String(ch[..<end])
+                if end < ch.count { leaves[p.page].segs.insert(SavedSeg(ink: s.ink, text: String(ch[end...]), cont: true), at: p.seg + 1) }
+                leaves[p.page].segs.insert(new, at: p.seg + 1)
+            }
+            for (n, l) in leaves.enumerated() where !l.added.isEmpty { try save(l, n, of: c.id) }
+            c = card(c.id) ?? c
+            let now = Int(Double(start) / Double(max(1, total)) * Double(text.count))
+            return (c, max(0, (first.firstIndex { $0 > now } ?? first.count) - 1))
+        } catch { remove(c.id); throw error }
+    }
+
     // MARK: 一行行的字和纸上的一段段
 
     /// 空行记成下一段开头的换行；连着好几个也只算一个

@@ -93,7 +93,7 @@ enum Reader {
         if b.chapters.count > 1, let f = b.chapters.first, f.title.isEmpty {
             func key(_ s: String) -> String { String(s.filter { $0.isLetter || $0.isNumber }) }
             let known = Set(b.chapters.map { key($0.title) } + b.chapters.compactMap { $0.part.map(key) } + [b.title, b.author, "作者" + b.author, b.title + b.author, "目录", "目錄"].map(key))
-            if f.lines.filter({ !Tidy.blank($0) }).allSatisfy({ !Things.any($0) && known.contains(key($0)) }) { b.chapters.removeFirst() }
+            if f.lines.filter({ !Tidy.blank($0) }).allSatisfy({ l in !l.contains { Things.index($0) != nil } && known.contains(key(l)) }) { b.chapters.removeFirst() }
         }
         b.chapters = b.chapters.filter { !$0.lines.allSatisfy(Tidy.blank) || !$0.title.isEmpty }
         if b.things.isEmpty { for i in b.chapters.indices { b.chapters[i].lines = b.chapters[i].lines.map(Things.bare) } }

@@ -14,6 +14,15 @@ struct Thing: Codable, Equatable {
 }
 
 enum Things {
+    /// 一本书的这些东西，和图放在哪里
+    final class Bag {
+        let list: [Thing], folder: URL, cover: URL?
+        init(_ l: [Thing], _ f: URL, cover: Int? = nil) {
+            list = l; folder = f
+            self.cover = cover.flatMap { l.indices.contains($0) && !l[$0].file.isEmpty ? f.appendingPathComponent(l[$0].file) : nil }
+        }
+    }
+
     /// 第 15 面私用区：从这里数起，第几个码位就是第几样东西
     static let base: UInt32 = 0xF0000, most = 0xFF00
     /// 第 16 面：几个看不见的记号。加粗从哪里到哪里；写在一段最前面的，说这一段是小标题还是引文

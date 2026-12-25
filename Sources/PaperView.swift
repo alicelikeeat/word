@@ -86,6 +86,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// AI 在想：一道光慢慢扫过圈起来的字
     var working = false { didSet { if working != oldValue { wake() } } }
     private var slips: [Int: SlipView] = [:]
+    /// 印在纸上的图和表格：只放眼前和左右各一屏的，走远了就收走
+    private var plates: [Int: PlateView] = [:]
+    private var covers: [Int: CoverView] = [:]
     let caret = UIView()
     private var caretAt: (id: Int, point: CGPoint, size: CGFloat, flat: Bool)?
     var keyboard: CGFloat = 0 { didSet { if keyboard != oldValue { wake() } } }
@@ -195,7 +198,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     let id = g.ids[pg.char], key = UInt64(id) << 4 | min(sub, 15)
                     let slot = atlas.slot(pg)
                     let to = SIMD2(Float(box.x + pg.x), Float(box.y + pg.y))
-                    let ink = tint[id] ?? Float(g.ink.rawValue)
+                    let ink = pg.note ? 3 : tint[id] ?? Float(g.ink.rawValue)
                     var n: Live, known = false
                     if let old = live[key], old.row == Float(row) {
                         n = old; known = true
@@ -207,7 +210,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                         n = Live(from: to, to: to, t0: t + min(0.7, Float(born) * 0.012), dur: animated ? 0.38 : 0, a0: 0, a1: 1,
                                  slot: slot, ink: ink, row: Float(row), born: -1, seed: 0)
                         if st.id == turning { n.t0 = t + min(0.35, Float(born) * 0.0012) }
-                        else if animated, g.ink == .mine || g.ink == .ai || ink == 3 { n.born = n.t0; wetEnd = max(wetEnd, n.t0 + Self.dry) }
+                        else if animated, g.ink == .mine || g.ink == .ai || ink == 3 && !pg.note { n.born = n.t0; wetEnd = max(wetEnd, n.t0 + Self.dry) }
                         born += 1
                     }
                     // 蘸墨的节奏：写下时是第几个字就一直是第几个，前面添了字也不跟着变
@@ -251,6 +254,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if was != nil, !isFar { read(current) }
         }
         refreshSlips()
+        // 换了纸、换了字体、翻了页：留下还对得上的，别的重来
+        let still = Dictionary(board.plates.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        for (key, v) in plates where still[key].map({ !v.same($0, look(of: $0)) }) ?? true { v.removeFromSuperview(); plates[key] = nil }
+        placePlates()
         wake()
     }
     private var regenerating = false
@@ -447,6 +454,48 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
     }
 
+    // MARK: 图
+
+    private func look(of p: Board.Plate) -> PlateView.Look {
+        guard let s = board.scroll(p.stream) else { return .init(mounted: false, dark: false, face: "song", ink: .zero) }
+        let m = Multiverse.material(s.universe.material), mounted = p.form == .sutra || p.form == .bound || m.dark
+        return .init(mounted: mounted, dark: dark, face: Multiverse.body(Multiverse.face(s.universe.face)).id, ink: mounted ? SIMD3(0.14, 0.13, 0.12) : m.text)
+    }
+
+    /// 跟着镜头走。看得见的和旁边一屏的才放上来
+    private func placePlates() {
+        guard bounds.width > 0 else { return }
+        let near = bounds.insetBy(dx: -bounds.width * 0.8, dy: -bounds.height * 0.6), gone = near.insetBy(dx: -bounds.width * 0.5, dy: -bounds.height * 0.5)
+        for p in board.plates {
+            guard let s = board.scroll(p.stream) else { continue }
+            let r = screen(p.rect, in: s)
+            if let v = plates[p.key] {
+                if gone.intersects(r) { v.place(r) } else { v.removeFromSuperview(); plates[p.key] = nil }
+            } else if near.intersects(r), !isFar || plates.count < 16 {
+                let v = PlateView(p, look(of: p)) { [weak self] in self?.wake() }
+                insertSubview(v, at: 0); v.place(r); plates[p.key] = v
+            }
+        }
+        for (key, v) in plates where v.superview == nil { plates[key] = nil }
+    }
+
+    /// 放上来几张，给测试看
+    var plateCount: Int { plates.count }
+
+    /// 看全部时，书的封面靠在它自己那一卷旁边
+    private func placeCovers() {
+        let a = min(1, max(0, 1 - (k / farK - 1.25) / 0.9))
+        for (id, v) in covers where a == 0 || board.scroll(id)?.cover == nil { v.removeFromSuperview(); covers[id] = nil }
+        guard a > 0 else { return }
+        for s in board.scrolls {
+            guard let u = s.cover else { continue }
+            let v = covers[s.id] ?? { let v = CoverView(u); insertSubview(v, at: plates.count); covers[s.id] = v; return v }()
+            let h = Layout.height * k, o = origin(s), side = s.form.flat ? Layout.pageWidth * k + 14 : (slips[s.id]?.bounds.width ?? 0) + 34
+            v.alpha = a
+            v.place(CGRect(x: bounds.width - side - bounds.width * 0.4, y: o.y + h * 0.07, width: bounds.width * 0.4, height: h * 0.86))
+        }
+    }
+
     // MARK: 绘制
 
     /// 有东西在动才画；全静下来就停，屏幕上什么都不算
@@ -527,7 +576,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if let o = off[current] { off[current] = (o * k * s).rounded() / s / k }
             if let d = down[current] { down[current] = (d * k * s).rounded() / s / k }
         }
-        placeCaret(); placeSlips()
+        placeCaret(); placeSlips(); placePlates(); placeCovers()
         // 最后这一张没画上去就不能停，不然屏幕会停在半路上
         let drawn = render(t: busy ? t : 0)
         if !busy, drawn { isPaused = true }
@@ -753,6 +802,35 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     // MARK: 旁白
 
+    /// 图、表格和注释也念得到、点得开
+    private var extras: [Any] {
+        guard !isFar else { return [] }
+        var out: [Any] = []
+        for p in board.plates {
+            guard let s = board.scroll(p.stream), case let r = screen(p.rect, in: s), bounds.intersects(r) else { continue }
+            let e = PaperElement(accessibilityContainer: self), t = p.bag.list[p.thing]
+            e.accessibilityFrameInContainerSpace = r
+            e.accessibilityLabel = t.kind == .table ? "表格" : t.text.isEmpty ? "图" : "图：\(t.text)"
+            e.accessibilityIdentifier = "plate"; e.accessibilityTraits = [.image, .button]
+            e.open = { [weak self] in self?.desk?.look(at: p) }
+            out.append(e)
+        }
+        for b in board.boxes where b.layout.glyphs.contains(where: \.note) {
+            guard let s = board.scroll(b.stream) else { continue }
+            for g in b.layout.glyphs where g.note {
+                let q = CGPoint(x: b.x + g.x, y: b.y + g.y), at = screen(q, in: s)
+                guard bounds.contains(at) else { continue }
+                let e = PaperElement(accessibilityContainer: self)
+                e.accessibilityFrameInContainerSpace = CGRect(x: at.x - 14, y: at.y - 14, width: 28, height: 28)
+                e.accessibilityLabel = "注"; e.accessibilityIdentifier = "footnote"; e.accessibilityTraits = .button
+                e.open = { [weak self] in self?.desk?.tapped(q, in: b.stream) }
+                out.append(e)
+            }
+        }
+        keptExtras = out
+        return out
+    }
+    private var keptExtras: [Any] = []
     private var spoken: [Int: PaperElement] = [:]     // 系统不会替我们留着，得自己拿住
 
     override var accessibilityElements: [Any]? {
@@ -769,7 +847,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 e.accessibilityIdentifier = ["print", "mine", "title", "ai"][b.ink.rawValue]
                 e.open = { [weak self] in self?.desk?.tapped(CGPoint(x: b.rect.minX + 4, y: b.rect.maxY - 6), in: b.stream) }
                 return e
-            } + (desk?.penElement.map { [$0 as Any] } ?? [])
+            } + extras + (desk?.penElement.map { [$0 as Any] } ?? [])
         }
         set {}
     }
