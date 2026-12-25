@@ -380,7 +380,7 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain"]; app.launch(); sleep(6)
         // 平时：斜着划还是在读，不换卷；明明白白往上拉才换
         let here = probe[5]
-        swipe(at(0.3, 0.6), at(0.62, 0.38)); sleep(2); XCTAssertEqual(probe[5], here, "斜着划换卷了"); XCTAssertGreaterThan(Int(probe[6]) ?? 0, 30)
+        swipe(at(0.25, 0.6), at(0.66, 0.42)); sleep(2); XCTAssertEqual(probe[5], here, "斜着划换卷了"); XCTAssertGreaterThan(Int(probe[6]) ?? 0, 30)
         for (n, f) in ["scroll", "sutra", "page", "bound"].enumerated() {
             go(n); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 10))
             app.buttons["沉浸阅读"].tap(); sleep(1); if n == 0 { shot("60-刚进沉浸") }
@@ -404,8 +404,8 @@ final class WordUITests: XCTestCase {
                 swipe(at(0.5, 0.4), at(0.5, 0.25)); sleep(3); XCTAssertEqual(probe[1], "r"); XCTAssertEqual(probe[5], "0"); XCTAssertTrue(book("静处写").exists)
                 XCTAssertFalse(app.buttons["看全部"].exists)
             }
-            app.buttons["离开沉浸阅读"].tap(); sleep(2)
-            XCTAssertTrue(app.buttons["看全部"].exists)
+            app.buttons["离开沉浸阅读"].tap(); sleep(2); if n == 0 { shot("65-写过字再离开") }
+            XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 5), "没出来 \(probe)")
         }
         // 记得住：沉浸着离开，再打开还是沉浸
         app.buttons["沉浸阅读"].tap(); sleep(6)

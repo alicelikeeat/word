@@ -664,6 +664,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         (g is UIPanGestureRecognizer && o is UIPinchGestureRecognizer) || (g is UIPinchGestureRecognizer && o is UIPanGestureRecognizer)
     }
 
+    /// 手指其实按在印章上，SwiftUI 没接住才漏到这里的：不当成点纸，替印章按下去
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool { Reach.under(t.location(in: nil)) == nil }
+    override func touchesEnded(_ ts: Set<UITouch>, with e: UIEvent?) {
+        if let t = ts.first, ts.count == 1, let id = Reach.under(t.location(in: nil)) { Reach.leaked(id) }
+        super.touchesEnded(ts, with: e)
+    }
+
     private enum Axis { case along, across, free, roll }
     private var axis = Axis.along
     /// 沉浸着读：眼前只有这一卷。上下滑也是顺着往下读，滑到头就停住，不会换到别的卷

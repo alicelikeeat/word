@@ -88,7 +88,7 @@ struct Stamp: View {
     var id: String?
     let act: () -> Void
     var body: some View {
-        Button(action: act) {
+        Button { Reach.pressed(); act() } label: {
             Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: size, height: size)
                 .frame(width: max(46, size + 4), height: 48).contentShape(.rect)
         }
@@ -97,6 +97,37 @@ struct Stamp: View {
             if caption { Text(name).font(Kit.font(12)).foregroundStyle(Kit.red).fixedSize().offset(y: -13).transition(.opacity).accessibilityHidden(true) }
         }
         .accessibilityLabel(name).accessibilityIdentifier(id ?? name)
+        .modifier(Reachable(id: id ?? name, act: act))
+    }
+}
+
+/// 印章和纸条上的字各在屏幕哪里、按下去做什么。
+/// 键盘刚起落过，SwiftUI 有时认不出手指正按在印上，这一下就漏到底下的纸上去了：
+/// 纸先来这里问一声，是按在印上的就不当自己的，印没接住的替它按
+@MainActor enum Reach {
+    struct Spot { var frame: CGRect, act: () -> Void }
+    private static var spots: [String: Spot] = [:]
+    private static var last = Date.distantPast
+    static func put(_ id: String, _ f: CGRect, _ act: @escaping () -> Void) { spots[id] = Spot(frame: f, act: act) }
+    static func drop(_ id: String) { spots[id] = nil }
+    static func pressed() { last = Date() }
+    static func under(_ p: CGPoint) -> String? { spots.first { $0.value.frame.contains(p) }?.key }
+    /// 漏到纸上的一下：等一眨眼，印自己没动静才替它按
+    static func leaked(_ id: String) {
+        let at = Date()
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.12))
+            guard last < at.addingTimeInterval(-0.4), let s = spots[id] else { return }
+            print("印章没接住，替它按", id)
+            pressed(); s.act()
+        }
+    }
+}
+
+struct Reachable: ViewModifier {
+    let id: String, act: () -> Void
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { Reach.put(id, $0, act) }.onDisappear { Reach.drop(id) }
     }
 }
 
@@ -200,8 +231,8 @@ struct Dock: View {
 
     /// 看全部时纸条上的两方印，旁边写着字
     private func named(_ image: String, _ name: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { tag(image, name) }
-        .buttonStyle(Press()).accessibilityLabel(name).accessibilityIdentifier(name)
+        Button { Reach.pressed(); act() } label: { tag(image, name) }
+        .buttonStyle(Press()).accessibilityLabel(name).accessibilityIdentifier(name).modifier(Reachable(id: name, act: act))
     }
 
     private func tag(_ image: String, _ name: String) -> some View {
@@ -242,8 +273,8 @@ struct Dock: View {
     private var line: some View { Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5).padding(.vertical, 12) }
 
     private func word(_ t: String, _ c: Color, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Text(t).font(Kit.font(20)).foregroundStyle(c).padding(.horizontal, 20).frame(height: 54).contentShape(.rect) }
-            .buttonStyle(Press()).accessibilityIdentifier(t)
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).foregroundStyle(c).padding(.horizontal, 20).frame(height: 54).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: act))
     }
 
     private var working: some View {
@@ -477,8 +508,8 @@ struct ArrivalPanel: View {
     static func size(_ n: Int) -> String { n < 10000 ? "\(n) 字" : String(format: "%.1f 万字", Double(n) / 10000) }
 
     private func act(_ t: String, _ c: Color, _ go: @escaping () -> Void) -> some View {
-        Button(action: go) { Text(t).font(Kit.font(18)).foregroundStyle(c).fixedSize().frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }
-            .buttonStyle(Press()).accessibilityIdentifier(t)
+        Button { Reach.pressed(); go() } label: { Text(t).font(Kit.font(18)).foregroundStyle(c).fixedSize().frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: go))
     }
 }
 
@@ -548,7 +579,7 @@ struct ContentsPanel: View {
 
     private var rule: some View { Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5) }
     private func small(_ t: String, _ c: Color, _ go: @escaping () -> Void) -> some View {
-        Button(action: go) { Text(t).font(Kit.font(17)).foregroundStyle(c).frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }
-            .buttonStyle(Press()).accessibilityIdentifier(t)
+        Button { Reach.pressed(); go() } label: { Text(t).font(Kit.font(17)).foregroundStyle(c).frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: go))
     }
 }
