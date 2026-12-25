@@ -27,7 +27,31 @@ jobs:
       - run: python3 Tests/library.py
       - run: python3 Tests/brush.py
 
+  # 提交说明里写 [只测 fonts,look] 就只开这几份，少占测试机；发布要的那一轮不写，全开
+  parts:
+    if: "!contains(github.event.head_commit.message, '[发布自')"
+    runs-on: ubuntu-latest
+    outputs: { list: "${{ steps.p.outputs.list }}" }
+    steps:
+      - id: p
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+          ALL: >-
+            [{"part": "look", "only": "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook"},
+            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/test9OldPicker -skip-testing:WordUITests/WordUITests/test9PickEveryFormat"},
+            {"part": "files", "only": "-only-testing:WordUITests/WordUITests/test9OldPicker -only-testing:WordUITests/WordUITests/test9PickEveryFormat"},
+            {"part": "pics", "only": "-only-testing:WordUITests/WordUITests/testPictures"},
+            {"part": "fonts", "only": "-only-testing:WordUITests/WordUITests/testOwnFont -only-testing:WordUITests/WordUITests/testRubbing"}]
+        run: |
+          python3 - <<'P' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          a = json.loads(os.environ['ALL']); m = re.search(r'\[只测 ([\w,]+)\]', os.environ['MSG'])
+          w = m.group(1).split(',') if m else [x['part'] for x in a]
+          print('list=' + json.dumps([x for x in a if x['part'] in w]))
+          P
+
   test:
+    needs: parts
     if: "!contains(github.event.head_commit.message, '[发布自') && !contains(github.event.head_commit.message, '[只测 Linux]')"
     # 非 Mac 不可的才在这里，用苹果芯片的机器，装工具只要一分钟。look 打包再看长相，touch 走手势和键盘（只画字不画纸）
     runs-on: macos-26
@@ -35,12 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: look, only: "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook" }
-          - { part: touch, only: "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/test9OldPicker -skip-testing:WordUITests/WordUITests/test9PickEveryFormat" }
-          - { part: files, only: "-only-testing:WordUITests/WordUITests/test9OldPicker -only-testing:WordUITests/WordUITests/test9PickEveryFormat" }
-          - { part: pics, only: "-only-testing:WordUITests/WordUITests/testPictures" }
-          - { part: fonts, only: "-only-testing:WordUITests/WordUITests/testOwnFont -only-testing:WordUITests/WordUITests/testRubbing" }
+        include: ${{ fromJSON(needs.parts.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
       - name: Newest Xcode 26
