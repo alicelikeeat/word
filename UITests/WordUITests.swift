@@ -378,9 +378,13 @@ final class WordUITests: XCTestCase {
     /// 选文件那一页里的一个文件。系统把它写成「名字, 种类」，种类各版本说法不一，只认名字
     private func file(_ stem: String) -> XCUIElement { app.cells.matching(NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", stem, stem)).firstMatch }
     private func pick(_ stem: String) -> Bool {
+        guard app.cells.matching(NSPredicate(format: "label CONTAINS 'KB' OR label CONTAINS 'bytes' OR label CONTAINS 'item'")).firstMatch.waitForExistence(timeout: 40) else { print("文件页是空的", stem); return false }
+        sleep(1)
+        // 文件页只报看得见的那几排；没有就往下翻，也别点在底下那条按钮后面
         var f = file(stem)
-        if !f.waitForExistence(timeout: 25) { print("没看见文件", stem, app.cells.allElementsBoundByIndex.prefix(40).map { $0.label + "|" + $0.identifier }); return false }
-        for _ in 0..<6 where !f.isHittable { swipe(at(0.5, 0.75), at(0.5, 0.45)); sleep(1); f = file(stem) }
+        func ready() -> Bool { f.exists && f.frame.midY < app.frame.height * 0.84 && f.isHittable }
+        for _ in 0..<12 where !ready() { swipe(at(0.5, 0.72), at(0.5, 0.42)); sleep(2); f = file(stem) }
+        guard ready() else { print("没看见文件", stem, app.cells.allElementsBoundByIndex.prefix(40).map { $0.label }); return false }
         print("选文件", stem, "能点", f.isEnabled, f.isHittable, f.label)
         f.tap()
         let open = app.buttons["打开"].exists ? app.buttons["打开"] : app.buttons["Open"]
@@ -390,7 +394,7 @@ final class WordUITests: XCTestCase {
 
     /// 0.8 的老办法放在一起对照，看它把哪些变灰
     func test9OldPicker() {
-        for f in ["f-epub3", "s-folder"] {
+        for f in ["f-epub3", "a-utf8"] {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-samples", Self.books, "-oldPicker"]; app.launch()
             sleep(8); shot("90-老办法-\(f)")
             print("老办法", f, pick(f), "读进来", app.buttons["算了"].waitForExistence(timeout: 12)); shot("90-老办法-\(f)-点过")
