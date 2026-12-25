@@ -373,6 +373,52 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(probe[11], "-1")
     }
 
+    // MARK: 书里的图、注释、表格
+
+    private func plate(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'plate' AND label CONTAINS %@", label)).firstMatch }
+
+    /// 四种样子里各看一遍，再点开图、注释和表格
+    func testPictures() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "u-pictures.epub"]; app.launch()
+        XCTAssertTrue(app.staticTexts["带来"].waitForExistence(timeout: 60)); XCTAssertEqual(app.staticTexts["带来"].label, "里面有5 张图，4 条注释，1 张表")
+        shot("70-图-放进来")
+        (app.buttons["放进去"].exists ? app.buttons["放进去"] : app.buttons["排好放进去"]).tap(); sleep(4)
+        shot("71-图-封面")
+        app.buttons["目录"].tap(); sleep(1); app.buttons["章-1"].tap(); sleep(3)
+        for n in ["page", "scroll", "sutra", "bound"] {
+            if n != "page" { app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-\(n)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3) }
+            shot("72-图-\(n)-1")
+            if n == "page" { swipe(at(0.5, 0.75), at(0.5, 0.2)) } else { swipe(at(0.15, 0.4), at(0.75, 0.4)) }
+            sleep(3); shot("73-图-\(n)-2")
+            if n == "page" { swipe(at(0.5, 0.75), at(0.5, 0.2)) } else { swipe(at(0.15, 0.4), at(0.75, 0.4)) }
+            sleep(3); shot("74-图-\(n)-3")
+        }
+        app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-page"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+        // 注释在记号旁边弹出来，再点一下收起；没有起键盘
+        let n = app.descendants(matching: .any).matching(identifier: "footnote").firstMatch
+        XCTAssertTrue(n.waitForExistence(timeout: 10)); let f = n.frame; tap(f.midX, f.midY); sleep(2)
+        XCTAssertTrue(app.staticTexts["注释"].exists); print("点得开 注释", app.staticTexts["注释"].label); shot("75-注释")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        tap(f.midX, 700); sleep(1); XCTAssertFalse(app.staticTexts["注释"].exists); XCTAssertEqual(probe[1], "r")
+        // 图点开细看
+        for _ in 0..<4 where !(plate("雪后").exists && plate("雪后").frame.midY < 700) { swipe(at(0.5, 0.7), at(0.5, 0.5)); sleep(1) }
+        let p = plate("雪后").frame; tap(p.midX, p.midY); sleep(3)
+        XCTAssertTrue(app.buttons["回到书里"].exists); shot("76-细看")
+        app.scrollViews["细看"].doubleTap(); sleep(2); shot("77-放大")
+        app.buttons["回到书里"].tap(); sleep(2)
+        // 图后面照样写字
+        let c = book("图一").frame; tap(c.midX, c.midY); sleep(1); write("图也看见了"); shot("78-图下面写字")
+        swipe(at(0.5, 0.3), at(0.5, 0.2)); sleep(2)
+        // 第二回：表格、长图、矢量图
+        app.buttons["目录"].tap(); sleep(1); app.buttons["章-2"].tap(); sleep(3); shot("80-表格-page")
+        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
+        let t = plate("表格").frame; tap(t.midX, t.midY); sleep(2); shot("81-表格细看"); XCTAssertTrue(app.buttons["回到书里"].exists); app.buttons["回到书里"].tap(); sleep(2)
+        for i in 1...3 { swipe(at(0.5, 0.75), at(0.5, 0.2)); sleep(2); shot("82-第二回-\(i)") }
+        app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-scroll"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3); shot("83-表格-scroll")
+        app.buttons["看全部"].tap(); sleep(3); shot("84-封面靠在旁边")
+        print("点得开 图", probe)
+    }
+
     // MARK: 真的打开系统的「文件」
 
     /// 选文件那一页里的一个文件。系统把它写成「名字, 种类」，种类各版本说法不一，只认名字

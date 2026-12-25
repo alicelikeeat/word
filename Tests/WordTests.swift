@@ -494,6 +494,47 @@ final class WordTests: XCTestCase {
         }
     }
 
+    /// 四种样子里，每样东西都有地方，不出格、不压字，字的位置一个不少
+    func testThingsFitEveryForm() throws {
+        let d = try Reader.open([UInt8](Data(contentsOf: Self.books.appendingPathComponent("u-pictures.epub"))), name: "u.epub"), c = try Shelf.add(d, tidy: false)
+        defer { Shelf.remove(c.id) }
+        for f in Form.allCases {
+            for n in c.pages.indices {
+                let p = Paper(); p.addBook(c, page: n, universe: f.dress)
+                let st = p.streams[0], list = try XCTUnwrap(st.bag).list
+                var b = Board(); b.build(p)
+                let want = st.segs.flatMap(\.chars).compactMap(Things.index).filter { [.figure, .table, .media].contains(list[$0].kind) }
+                XCTAssertEqual(b.plates.map(\.thing), want, "\(f.id) \(n)")
+                for g in st.segs { let x = try XCTUnwrap(b.box(g.id)); XCTAssertEqual(x.layout.carets.count, g.chars.count + 1, f.id); XCTAssertGreaterThan(x.layout.width, 0) }
+                for (i, q) in b.plates.enumerated() {
+                    XCTAssertGreaterThan(q.rect.width, 10); XCTAssertGreaterThan(q.rect.height, 10)
+                    XCTAssertGreaterThanOrEqual(q.rect.minY, f.flat ? 0 : 60, f.id); if !f.flat { XCTAssertLessThan(q.rect.maxY, 790, f.id) } else { XCTAssertGreaterThanOrEqual(q.rect.minX, -Layout.pageWidth + 20) }
+                    for r in b.plates[(i + 1)...] { XCTAssertFalse(q.rect.intersects(r.rect), "\(f.id) 两块叠在一起") }
+                    for x in b.boxes { for g in x.layout.glyphs { XCTAssertFalse(q.rect.insetBy(dx: 3, dy: 3).contains(CGPoint(x: x.x + g.x, y: x.y + g.y)), "\(f.id) \(n) 压着字") } }
+                }
+                // 小图和注释记号都画出来了
+                let small = b.boxes.flatMap(\.layout.glyphs)
+                XCTAssertEqual(small.filter { $0.picture != nil }.count, st.segs.flatMap(\.chars).compactMap(Things.index).filter { list[$0].kind == .glyph }.count, f.id)
+                XCTAssertEqual(small.filter(\.note).count, st.segs.flatMap(\.chars).compactMap(Things.index).filter { list[$0].kind == .note }.count, f.id)
+                XCTAssertFalse(small.contains { $0.picture != nil && ($0.key.size > 40 || $0.key.size < 8) })
+                if let m = b.boxes.lazy.compactMap({ x in x.layout.glyphs.first(where: \.note).map { (x, $0) } }).first { XCTAssertEqual(b.note(at: CGPoint(x: m.0.x + m.1.x + 5, y: m.0.y + m.1.y - 6), in: st.id)?.char, m.1.char) }
+                if n == 1 { XCTAssertTrue(small.contains { $0.key.thin < 0 }, "加粗") }
+            }
+        }
+    }
+
+    /// 矢量图、表格都画得出来；大图按要用的大小取
+    func testPicturesLoad() async throws {
+        let d = try Reader.open([UInt8](Data(contentsOf: Self.books.appendingPathComponent("u-pictures.epub"))), name: "u.epub"), c = try Shelf.add(d, tidy: false), dir = Shelf.home(c.id).appendingPathComponent("图")
+        defer { Shelf.remove(c.id) }
+        for t in Shelf.things(c.id) where t.kind != .note && t.kind != .glyph {
+            let i: UIImage? = await withCheckedContinuation { k in DispatchQueue.main.async { Pictures.image(t, dir, Multiverse.face("song"), .black, CGSize(width: 330, height: 330)) { k.resume(returning: $0) } } }
+            let g = try XCTUnwrap(i, "\(t.kind) \(t.file)")
+            print("材料读入 \(t.kind) \(t.file) \(g.size)")
+            if t.kind == .figure { XCTAssertLessThanOrEqual(max(g.size.width * g.scale, g.size.height * g.scale), 1400); XCTAssertEqual(g.size.width / g.size.height, CGFloat(t.w) / CGFloat(t.h), accuracy: 0.03) }
+        }
+    }
+
     private func pdf(scanned: Bool) throws -> Data {
         let ls = try Reader.text([UInt8](Data(contentsOf: Self.books.appendingPathComponent("b-gbk.txt")))).text.components(separatedBy: "\r\n").dropFirst(8).filter { !$0.isEmpty }
         let box = CGRect(x: 0, y: 0, width: 420, height: 595), font = UIFont(name: "PingFangSC-Regular", size: 11) ?? .systemFont(ofSize: 11)
