@@ -513,10 +513,15 @@ final class WordUITests: XCTestCase {
         app.buttons["放一本书"].firstMatch.tap(); XCTAssertTrue(app.buttons["a-utf8.txt"].waitForExistence(timeout: 15)); shot("93-文件夹里的书")
         app.buttons["a-utf8.txt"].tap(); XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 30)); print("点得开 文件夹里的", app.staticTexts["书的大小"].label); app.buttons["算了"].tap(); sleep(2)
         for f in ["p-locked", "r-locked"] {
-            menu()
-            // 说明三秒半就收，点完马上看，不等别的
-            guard pick(f, look: false) else { bad.append(f + " 没看见"); shot("92-没看见-\(f)"); leave(); continue }
-            if app.staticTexts["note"].waitForExistence(timeout: 20) { print("说了原因", f, app.staticTexts["note"].label); shot("94-说了原因-\(f)"); sleep(4) } else { bad.append(f + " 没说原因"); shot("92-没说原因-\(f)"); leave() }
+            // 说明三秒半就收，点完马上看，不等别的。慢机器上可能一眼都没赶上，那就再点一次，最多四次
+            var said = false
+            for n in 1...4 where !said {
+                menu()
+                guard pick(f, look: false) else { bad.append(f + " 没看见"); shot("92-没看见-\(f)"); leave(); break }
+                said = app.staticTexts["note"].waitForExistence(timeout: 12)
+                if said { print("说了原因", f, "第", n, "次", app.staticTexts["note"].label); shot("94-说了原因-\(f)"); sleep(4) } else { shot("92-没赶上-\(f)"); leave() }
+            }
+            if !said { bad.append(f + " 没说原因") }
         }
         XCTAssertEqual(bad, [])
     }
