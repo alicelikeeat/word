@@ -26,6 +26,7 @@ jobs:
       - run: swift --version && swift test 2>&1 | grep -v "unhandled\|found .* file(s)\|^    /" | tail -300; exit ${PIPESTATUS[0]}
       - run: python3 Tests/library.py
       - run: python3 Tests/brush.py
+      - run: python3 Tests/lift.py
 
   # 提交说明里写 [只测 fonts,look] 就只开这几份，少占测试机；发布要的那一轮不写，全开
   parts:
