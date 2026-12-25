@@ -420,7 +420,6 @@ final class WordUITests: XCTestCase {
         swipe(at(0.5, 0.3), at(0.5, 0.2)); sleep(2)
         // 第二回：表格、长图、矢量图
         chapter(2); shot("80-表格-page")
-        swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(2)
         let t = plate("表格").frame; tap(t.midX, t.midY); sleep(2); shot("81-表格细看"); XCTAssertTrue(app.buttons["回到书里"].exists); app.buttons["回到书里"].tap(); sleep(2)
         for i in 1...3 { swipe(at(0.5, 0.75), at(0.5, 0.2)); sleep(2); shot("82-第二回-\(i)") }
         app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-scroll"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3); shot("83-表格-scroll")
