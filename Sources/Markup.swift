@@ -162,7 +162,7 @@ enum Markup {
                 if n == "title", title.isEmpty, silent.allSatisfy({ $0 == "head" }) { inTitle = true }
                 if rich, n == "image", silent.last == "svg" { silent.removeLast(); image(a); silent.append("svg"); return }
                 if rich, silent.isEmpty, n == "audio" || n == "video" { flush(); cur.text.append(hold(.media(n == "audio" ? "一段音频" : "一段视频"))); flush(); silent.append(n); return }
-                if mute.contains(n), !(rich && n == "math") || rich && n == "annotation" || web && core == nil && around.contains(n) { silent.append(n) }
+                if mute.contains(n) && !(rich && n == "math") || rich && n == "annotation" || web && core == nil && around.contains(n) { silent.append(n) }
                 if n == core { depth += 1 }
                 guard silent.isEmpty else { return }
                 if rich, grid != nil, n == "td" || n == "th" { flush() }
@@ -242,7 +242,9 @@ enum Markup {
         func reference(_ href: String, _ text: String, _ sure: Bool, _ from: Int) -> Raw? {
             let t = Tidy.trim(text.filter { !Things.silent($0) })
             if t.count == 1, let u = t.unicodeScalars.first?.value, u >= Things.raw, case .image? = kept.indices.contains(Int(u - Things.raw)) ? kept[Int(u - Things.raw)] : nil { return .ref(href: href, label: "", sure: sure, icon: Int(u - Things.raw)) }
-            guard !t.isEmpty, t.count <= 8, !t.contains(where: Things.special), sure && t.count <= 6 || noted(t) else { return nil }
+            // 跳回正文的箭头、圆圈，也先记着
+            let sign = t.count <= 2 && t.allSatisfy { !$0.isLetter && !$0.isNumber }
+            guard !t.isEmpty, t.count <= 8, !t.contains(where: Things.special), sure && t.count <= 6 || sign || noted(t) else { return nil }
             return .ref(href: href, label: t, sure: sure, icon: nil)
         }
     }

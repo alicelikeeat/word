@@ -93,7 +93,7 @@ enum Reader {
         if b.chapters.count > 1, let f = b.chapters.first, f.title.isEmpty {
             func key(_ s: String) -> String { String(s.filter { $0.isLetter || $0.isNumber }) }
             let known = Set(b.chapters.map { key($0.title) } + b.chapters.compactMap { $0.part.map(key) } + [b.title, b.author, "作者" + b.author, b.title + b.author, "目录", "目錄"].map(key))
-            if f.lines.filter({ !Tidy.blank($0) }).allSatisfy({ known.contains(key($0)) }) { b.chapters.removeFirst() }
+            if f.lines.filter({ !Tidy.blank($0) }).allSatisfy({ !Things.any($0) && known.contains(key($0)) }) { b.chapters.removeFirst() }
         }
         b.chapters = b.chapters.filter { !$0.lines.allSatisfy(Tidy.blank) || !$0.title.isEmpty }
         if b.things.isEmpty { for i in b.chapters.indices { b.chapters[i].lines = b.chapters[i].lines.map(Things.bare) } }
@@ -409,7 +409,9 @@ enum Reader {
                     guard says && (sure || returns || same || icon != nil) || returns || sure && same else { back(); continue }
                     // 注释里面的记号是用来跳回去的，去掉
                     var text = "", n = 0
-                    for d in whole {
+                    // 列表里数出来的「1. 」不是注释自己的字
+                    let own = bs.map { b in b.text.first == Things.boldOff ? String(b.text.drop { $0 != " " }.dropFirst()) : b.text }.joined(separator: "\n")
+                    for d in own {
                         guard Things.special(d) else { text.append(d); continue }
                         if let k = raw(d) { if case .image(_, let alt, _) = pages[t.page].raws[k] { text += alt.isEmpty ? "□" : alt } else if case .ref(_, let l, _, _) = pages[t.page].raws[k], n > 0, !l.isEmpty, !returns { text += l } }
                         n += 1

@@ -28,6 +28,9 @@ enum Things {
     /// 看不见、不占地方的记号
     static func silent(_ c: Character) -> Bool { c.unicodeScalars.first.map { (0x100000...0x100003).contains($0.value) } ?? false }
 
+    /// 有没有占位的。这两面的字写成 UTF-8 都是 F3、F4 开头，一个字节一个字节地看最快
+    static func any(_ s: some StringProtocol) -> Bool { s.utf8.contains { $0 >= 0xF3 } }
+
     /// 这一段是小标题还是引文；开头的空行不算
     static func look(_ s: some Sequence<Character>) -> Character? {
         for c in s { if c == "\n" { continue }; return c == head || c == quote ? c : nil }
@@ -35,13 +38,14 @@ enum Things {
     }
     /// 一段里只有图、表格，没有字
     static func only(_ s: some StringProtocol) -> Bool {
+        guard self.any(s) else { return false }
         var any = false
         for u in s.unicodeScalars { if special(u) { any = true } else if !u.properties.isWhitespace { return false } }
         return any
     }
     /// 原文里自己造的字码落在这两面上的，去掉，免得认错
     static func bare(_ s: String) -> String {
-        guard s.unicodeScalars.contains(where: special) else { return s }
+        guard any(s) else { return s }
         var o = String.UnicodeScalarView(); o.append(contentsOf: s.unicodeScalars.lazy.filter { !special($0) }); return String(o)
     }
     /// 拷贝出去、交给 AI、念给人听：换成字
