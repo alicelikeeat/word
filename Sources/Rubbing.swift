@@ -97,11 +97,15 @@ struct Slab: Sendable {
         let id = UInt16(k + 1), across = along != 1, n = Int(across ? b.width : b.height); guard n > 8 else { return }
         var sum = [Int](repeating: 0, count: n)
         for y in Int(b.minY)..<Int(b.maxY) { for x in Int(b.minX)..<Int(b.maxX) where label[y * w + x] == id { sum[across ? x - Int(b.minX) : y - Int(b.minY)] += Int(ink[y * w + x]) } }
-        let at = (n / 4..<n * 3 / 4).min { sum[$0] == sum[$1] ? abs($0 - n / 2) < abs($1 - n / 2) : sum[$0] < sum[$1] } ?? n / 2, cut = Int32(at) + Int32(across ? b.minX : b.minY)
+        var at = n / 2
+        for i in n / 4..<n * 3 / 4 where sum[i] < sum[at] || (sum[i] == sum[at] && abs(i - n / 2) < abs(at - n / 2)) { at = i }
+        let from: CGFloat = across ? b.minX : b.minY, cut = Int32(at) + Int32(from)
         lift_split(&label, Int32(w), Int32(h), Int32(id), across ? 1 : 0, cut)
         let c = cells[k]
-        cells[k] = across ? [c[0], c[1], cut - c[0], c[3]] : [c[0], c[1], c[2], cut - c[1]]
-        cells.insert(across ? [cut, c[1], c[0] + c[2] - cut, c[3]] : [c[0], cut, c[2], c[1] + c[3] - cut], at: k + 1)
+        let first: [Int32], rest: [Int32]
+        if across { first = [c[0], c[1], cut - c[0], c[3]]; rest = [cut, c[1], c[0] + c[2] - cut, c[3]] }
+        else { first = [c[0], c[1], c[2], cut - c[1]]; rest = [c[0], cut, c[2], c[1] + c[3] - cut] }
+        cells[k] = first; cells.insert(rest, at: k + 1)
         // 从右往左读的，切出来右边那半在前
         if along == 3 { for i in label.indices { if label[i] == id { label[i] = id + 1 } else if label[i] == id + 1 { label[i] = id } }; cells.swapAt(k, k + 1) }
     }
