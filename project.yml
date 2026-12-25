@@ -45,6 +45,10 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.plain-text, org.idpf.epub-container, com.adobe.pdf, org.openxmlformats.wordprocessingml.document, public.rtf, public.html, com.apple.webarchive, net.daringfireball.markdown, org.oasis-open.opendocument.text, com.alicelikeeat.kindle]
+          - CFBundleTypeName: "字体"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.truetype-ttf-font, public.opentype-font, public.truetype-collection-font]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: net.daringfireball.markdown
             UTTypeDescription: "Markdown"
@@ -64,7 +68,7 @@ targets:
   WordTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [{path: Tests, excludes: [Books, "*.py"]}]
+    sources: [{path: Tests, excludes: [Books, Fonts, "*.py"]}]
     dependencies: [{target: Word}]
     settings:
       base:

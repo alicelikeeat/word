@@ -169,7 +169,7 @@ struct Board {
     }
 
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache) -> SegLayout {
-        let face = Multiverse.face(for: g.ink, in: st), form = st.universe.shape, key = "\(form)\(face.id)\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
+        let face = Multiverse.face(for: g.ink, in: st), form = st.universe.shape, key = "\(Foundry.turn)\(form)\(face.id)\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
         let small = Multiverse.face(for: .print, in: st), l: SegLayout
         switch (g.ink, form) {

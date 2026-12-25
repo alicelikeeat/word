@@ -24,7 +24,7 @@ struct Face: Identifiable, Hashable {
     static let kai = "LXGWWenKaiGB-Medium"
 
     enum Kind: String, CaseIterable, Identifiable {
-        case kai = "楷书", hand = "行书", cursive = "草书", print = "印刷", fun = "美术"
+        case kai = "楷书", hand = "行书", cursive = "草书", print = "印刷", fun = "美术", own = "自己"
         var id: String { rawValue }
     }
 
@@ -149,7 +149,7 @@ enum Library {
 }
 
 enum Multiverse {
-    static let faces: [Face] = [
+    static let builtin: [Face] = [
         Face(id: "qiu", name: "秋鸿楷", ps: "ChillCalligraphyChunQiu_QiuHong", scale: 1.08, plain: true, kind: .kai, brush: 0.26),
         Face(id: "lingfei", name: "灵飞清楷", ps: "LingfeiQingkai-Bold", scale: 1.14, plain: true, kind: .kai, brush: 0.12),
         Face(id: "kai", name: "霞鹜文楷", ps: Face.kai, scale: 1.02, plain: true, kind: .kai),
@@ -171,7 +171,11 @@ enum Multiverse {
         Face(id: "lubri", name: "滑油字", ps: "WDXLLubrifontSC-Regular", scale: 1.06, kind: .fun),
         Face(id: "marker", name: "霞鹜漫黑", ps: "LXGWMarkerGothic-Regular", scale: 1, kind: .fun)
     ]
-    private static let brushes = Dictionary(uniqueKeysWithValues: faces.filter { $0.brush > 0 }.map { ($0.ps, $0.brush) })
+    /// 自带的，加上自己导进来的
+    private(set) static var faces = builtin
+    static func reloadFaces() { faces = builtin + Foundry.faces; brushes = table() }
+    private static func table() -> [String: Double] { Dictionary(faces.filter { $0.brush > 0 }.map { ($0.ps, $0.brush) }, uniquingKeysWith: { a, _ in a }) }
+    private static var brushes = table()
     /// 这款字体最多枯到几分；补字的也按它自己的来
     static func brush(_ ps: String) -> Double { brushes[ps] ?? 0 }
 
@@ -180,9 +184,10 @@ enum Multiverse {
         "ChillCalligraphyChunQiu_QiuHong": (76.9, 7.4), "LingfeiQingkai-Bold": (79.8, 4.3), "LXGWWenKaiGB-Medium": (88.2, 7.5), "XuanZongTi-Regular": (92, 9.4), "MaShanZheng-Regular": (82.1, 7.8),
         "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "ZhiMangXing-Regular": (70.7, 7.2),
         "LongCang-Regular": (75.4, 5.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "NotoSerifSC-Medium": (91, 6.1)]
+    private static func gauge(_ ps: String) -> (face: CGFloat, stroke: CGFloat)? { build[ps] ?? Foundry.cards.first { $0.ps == ps }.map { ($0.face, $0.stroke) } }
     /// 用 other 的字补 main 的缺：缩放多少，笔画再削掉字号的几分之几
     static func mend(_ main: String, with other: String) -> (scale: CGFloat, thin: CGFloat) {
-        guard main != other, let a = build[main], let b = build[other] else { return (1, 0) }
+        guard main != other, let a = gauge(main), let b = gauge(other) else { return (1, 0) }
         let k = a.face / b.face, over = b.stroke * k - a.stroke
         return (k, over > 0.6 ? min(over, b.stroke * k * 0.45) / 100 : 0)
     }
@@ -223,5 +228,6 @@ enum Multiverse {
     static func registerFonts() {
         let urls = ["ttf", "otf"].flatMap { Bundle.main.urls(forResourcesWithExtension: $0, subdirectory: nil) ?? [] }
         for u in urls { CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil) }
+        Foundry.load(); reloadFaces()
     }
 }

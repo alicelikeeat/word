@@ -587,4 +587,39 @@ final class WordTests: XCTestCase {
             }
         }
     }
+
+    /// 自己的字体：收进来、量好、排得出、缺的字有得补，再删干净
+    func testOwnFontsComeAndGo() throws {
+        let old = Foundry.folder, dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fonts")
+        Foundry.folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { for c in Foundry.cards { Foundry.remove(c.id) }; try? FileManager.default.removeItem(at: Foundry.folder); Foundry.folder = old }
+        XCTAssertEqual(Foundry.common.count, 3755)
+        let before = Multiverse.faces.count
+        let kai = try XCTUnwrap(Foundry.add(dir.appending(path: "样楷.ttf")).first), stele = try XCTUnwrap(Foundry.add(dir.appending(path: "样帖.ttf")).first)
+        print("自己的字体", kai, stele)
+        XCTAssertEqual(kai.ps, "WordTestKai-Regular"); XCTAssertGreaterThan(kai.have, 60); XCTAssertFalse(kai.brush)
+        XCTAssertEqual(kai.face, 88, accuracy: 6); XCTAssertEqual(kai.stroke, 7.5, accuracy: 1.6)
+        XCTAssertEqual(Multiverse.faces.count, before + 2)
+        let f = Multiverse.face(stele.id)
+        XCTAssertEqual(f.kind, .own); XCTAssertFalse(f.plain); XCTAssertEqual(f.font(20).fontName, "WordTestStele")
+        let l = Layout.seg(Array("積德，春风"), face: f, style: .mine)
+        XCTAssertEqual(l.glyphs.first?.key.font, "WordTestStele"); XCTAssertFalse(l.glyphs.contains { $0.key.glyph == 0 }); XCTAssertNotEqual(l.glyphs.last?.key.font, "WordTestStele")
+        // 同一款不收第二回；不是字体的、没有汉字的都说得出原因
+        XCTAssertThrowsError(try Foundry.add(dir.appending(path: "样楷.ttf"))) { XCTAssertTrue($0.localizedDescription.contains("已经有了"), $0.localizedDescription) }
+        XCTAssertThrowsError(try Foundry.add(URL(fileURLWithPath: #filePath)))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: Foundry.folder.path).filter { $0.hasSuffix("ttf") }.count, 2)
+        // 关掉再开，还在
+        Foundry.load(); Foundry.refresh(); XCTAssertEqual(Foundry.cards.count, 2)
+        Foundry.flip(kai.id); XCTAssertGreaterThan(Multiverse.brush(kai.ps), 0)
+        Foundry.remove(kai.id); XCTAssertEqual(Multiverse.faces.count, before + 1); XCTAssertEqual(Multiverse.face(kai.id).id, "song")
+    }
+
+    /// 量自带的字体，和表里写死的数对得上
+    func testGaugeAgreesWithTheTable() {
+        for (ps, face, stroke) in [("LXGWWenKaiGB-Medium", 88.2, 7.5), ("MaShanZheng-Regular", 82.1, 7.8), ("Slidexiaxing-Regular", 66.9, 6.5), ("LingfeiQingkai-Bold", 79.8, 4.3)] {
+            let m = Foundry.measure(CTFontCreateWithName(ps as CFString, 100, nil)); print("量", ps, m)
+            XCTAssertEqual(m.face, face, accuracy: 5, ps); XCTAssertEqual(m.stroke, stroke, accuracy: 1.6, ps); XCTAssertEqual(m.brushy, ps != "LXGWWenKaiGB-Medium", ps)
+        }
+        XCTAssertFalse(Foundry.measure(CTFontCreateWithName("NotoSerifSC-Medium" as CFString, 100, nil)).brushy)
+    }
 }

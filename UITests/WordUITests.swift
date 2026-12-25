@@ -471,4 +471,19 @@ final class WordUITests: XCTestCase {
         app.buttons["放一本书"].firstMatch.tap(); sleep(1); shot("93-文件夹里的书")
         app.buttons["a-utf8.txt"].tap(); XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 30))
     }
+
+    /// 导进一款自己的字体，四种样子都换上看看
+    func testOwnFont() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-samples", Self.books + "../Fonts"]; app.launch()
+        XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 60)); sleep(2)
+        app.buttons["宇宙"].tap(); XCTAssertTrue(app.buttons["字路-自己"].waitForExistence(timeout: 20))
+        app.buttons["字路-自己"].tap(); sleep(1); shot("70-自己的字体-空")
+        app.buttons["字体-加"].tap(); sleep(3)
+        XCTAssertTrue(pick("样帖"))
+        let b = app.buttons["字体-own-WordTestStele"]
+        XCTAssertTrue(b.waitForExistence(timeout: 30)); sleep(3); shot("71-自己的字体-加了")
+        for f in ["page", "sutra", "bound"] {
+            app.buttons["样子-\(f)"].tap(); sleep(1); app.buttons["字路-自己"].tap(); sleep(1); b.tap(); sleep(3); shot("72-自己的字体-\(f)")
+        }
+    }
 }

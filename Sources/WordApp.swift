@@ -386,12 +386,33 @@ struct FaceShelf: View {
             }.padding(.horizontal, 8)
             ScrollViewReader { r in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) { ForEach(Multiverse.faces.filter { $0.kind == kind }) { sample($0, on: $0.id == now.id) } }.padding(.horizontal, 12)
+                    HStack(spacing: 6) {
+                        ForEach(desk.faces.filter { $0.kind == kind }) { f in
+                            if f.kind == .own {
+                                sample(f, on: f.id == now.id).contextMenu {
+                                    Button(f.brush > 0 ? "不用毛笔墨" : "用毛笔墨") { desk.flipBrush(f) }
+                                    Menu("删掉") { Button("删掉，找不回来", role: .destructive) { desk.drop(f) } }
+                                }
+                            } else { sample(f, on: f.id == now.id) }
+                        }
+                        if kind == .own {
+                            Button { desk.pickFont() } label: {
+                                VStack(spacing: 2) {
+                                    Text("加").font(Kit.font(30)).foregroundStyle(Kit.red).frame(width: 72, height: 42)
+                                    Text("字体文件").font(Kit.font(12)).opacity(0.8)
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .overlay(Rectangle().strokeBorder(Kit.red.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(Press()).accessibilityLabel("加一个字体文件").accessibilityIdentifier("字体-加")
+                        }
+                    }.padding(.horizontal, 12)
                 }
                 .onAppear { r.scrollTo(now.id, anchor: .center) }
                 .onChange(of: desk.universe.face) { kind = Multiverse.face(desk.universe.face).kind; r.scrollTo(desk.universe.face, anchor: .center) }
             }
-            Text(note(now)).font(Kit.font(12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
+            Text(kind == .own && now.kind != .own ? "TTF、OTF、TTC 都行，只存在这部手机里。长按能删" : note(now)).font(Kit.font(12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
         }
     }
 

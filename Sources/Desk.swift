@@ -20,6 +20,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 正在台子上做一份新材质
     var making = false { didSet { if making { stopWriting() } } }
     private(set) var materials = Multiverse.materials
+    private(set) var faces = Multiverse.faces
     /// 眼前这一卷是哪本书；不是书就是空的
     private(set) var book: BookCard?
     private(set) var page = 0
@@ -462,6 +463,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 别的 App 递来的，或者自己挑的一个文件：.wordmaterial 是材质，别的都当书
     func open(file u: URL) {
+        if Foundry.exts.contains(u.pathExtension.lowercased()) { return gotFont(u) }
         guard u.pathExtension.lowercased() == "wordmaterial" else { return bring(u) }
         guard let d = Parcel.load(u) else { return say("这个文件打不开") }
         say("正在打开材质")
@@ -484,6 +486,40 @@ final class Desk: NSObject, UITextViewDelegate {
         Library.remove(m.id)
         materials = Multiverse.materials
         if universe.material == m.id { universe.material = Universe().material }
+        refresh(animated: false); save()
+        say("删掉了")
+    }
+
+    // MARK: 自己的字体
+
+    func pickFont() { FilePicker.open(Foundry.types) { [weak self] in self?.gotFont($0) } }
+
+    /// 一个字体文件：认得就收下，当场换上看看
+    func gotFont(_ u: URL) {
+        say("正在看这款字体")
+        Task { @MainActor in
+            defer { FilePicker.tidy(u) }
+            let open = u.startAccessingSecurityScopedResource(); defer { if open { u.stopAccessingSecurityScopedResource() } }
+            do {
+                let new = try Foundry.add(u)
+                faces = Multiverse.faces; picking = true
+                wear(face: new[0].id)
+                say(new[0].have >= 3000 ? "\(new[0].name)收进来了" : "\(new[0].name)收进来了，常用字里缺 \(Foundry.common.count - new[0].have) 个，用相近的字补")
+            } catch { say(error.localizedDescription) }
+        }
+    }
+
+    func flipBrush(_ f: Face) { Foundry.flip(f.id); faces = Multiverse.faces; refresh(animated: false) }
+
+    /// 删掉一款，正用着它的卷子换回旧字体
+    func drop(_ f: Face) {
+        for i in paper.streams.indices {
+            if paper.streams[i].universe.face == f.id { paper.streams[i].universe.face = paper.streams[i].universe.shape.dress.face }
+            if paper.streams[i].universe.hand == f.id { paper.streams[i].universe.hand = nil }
+        }
+        if universe.face == f.id { universe.face = universe.shape.dress.face }
+        if universe.hand == f.id { universe.hand = nil }
+        Foundry.remove(f.id); faces = Multiverse.faces
         refresh(animated: false); save()
         say("删掉了")
     }
