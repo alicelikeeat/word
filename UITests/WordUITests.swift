@@ -497,9 +497,12 @@ final class WordUITests: XCTestCase {
     }
 
     /// 一种种格式，从系统的文件页里真的点过去
-    func test9PickEveryFormat() {
+    /// 分成两半，慢机器上各占一台，谁没过只重来那一半
+    func test9PickBooks() { everyFormat(["f-epub3", "s-folder", "g-epub2", "q-anchor", "a-utf8", "b-gbk", "e", "o"]) }
+    func test9PickPapers() { everyFormat(["f-epub3", "h-pandoc", "i-pandoc", "j-page", "k-office", "l-gbk", "n", "t-pdf"]) }
+    private func everyFormat(_ all: [String]) {
         var bad: [String] = []; picker()
-        for f in ["f-epub3", "s-folder", "g-epub2", "q-anchor", "a-utf8", "b-gbk", "e", "h-pandoc", "i-pandoc", "j-page", "k-office", "l-gbk", "n", "o", "t-pdf"] {
+        for f in all {
             menu(); if f == "f-epub3" { shot("91-系统的文件页") }
             guard pick(f) else { bad.append(f + " 没看见"); shot("92-没看见-\(f)"); leave(); continue }
             if app.buttons["算了"].waitForExistence(timeout: 40) { print("点得开", f, app.staticTexts["书的大小"].label); app.buttons["算了"].tap(); sleep(1) } else { bad.append(f); shot("92-打不开-\(f)"); leave() }

@@ -39,8 +39,9 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
           ALL: >-
             [{"part": "look", "only": "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook"},
-            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/testCalm -skip-testing:WordUITests/WordUITests/test9PickEveryFormat -skip-testing:WordUITests/WordUITests/test9LockedAndFolder"},
-            {"part": "files", "only": "-only-testing:WordUITests/WordUITests/test9PickEveryFormat"},
+            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/testCalm -skip-testing:WordUITests/WordUITests/test9PickBooks -skip-testing:WordUITests/WordUITests/test9PickPapers -skip-testing:WordUITests/WordUITests/test9LockedAndFolder"},
+            {"part": "files", "only": "-only-testing:WordUITests/WordUITests/test9PickBooks"},
+            {"part": "papers", "only": "-only-testing:WordUITests/WordUITests/test9PickPapers"},
             {"part": "locks", "only": "-only-testing:WordUITests/WordUITests/test9LockedAndFolder"},
             {"part": "calm", "only": "-only-testing:WordUITests/WordUITests/testCalm"},
             {"part": "pics", "only": "-only-testing:WordUITests/WordUITests/testPictures"},
@@ -209,6 +210,7 @@ jobs:
           RUNS=$(printf '%s' "$MSG" | grep -oE '\[发布自 [0-9 ]+\]' | grep -oE '[0-9]+'); RUN=$(echo $RUNS | cut -d' ' -f1); : > ok.txt
           for r in $RUNS; do
             SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r" --jq .head_sha); echo "run $r sha $SHA"
+            git cat-file -e "$SHA^{commit}" 2>/dev/null || git fetch -q origin "$SHA"      # 临时分支后来又推过，那次的提交不在任何分支上了
             git diff --exit-code "$SHA" HEAD -- Sources Library project.yml VERSION
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?per_page=50" --jq '.jobs[]|select(.conclusion=="success" or any(.steps[]; .name=="Test" and .conclusion=="success"))|.name' | tee -a ok.txt
           done
