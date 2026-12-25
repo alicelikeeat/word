@@ -614,6 +614,29 @@ final class WordTests: XCTestCase {
         Foundry.remove(kai.id); XCTAssertEqual(Multiverse.faces.count, before + 1); XCTAssertEqual(Multiverse.face(kai.id).id, "song")
     }
 
+    /// 苹果能下的中文字体：列得出来；挑两种真的下一次。模拟器连不上苹果的话只记下来，不算错
+    func testAppleShop() throws {
+        final class Box: @unchecked Sendable { var ok: Bool? }
+        let shop = Foundry.shop()
+        for x in shop { print("苹果字体 \(x.ps) \(x.name) \(x.kind)") }
+        print("苹果字体一共", shop.count)
+        try XCTSkipIf(shop.isEmpty, "这台模拟器列不出能下的字体")
+        XCTAssertEqual(Set(shop.map(\.ps)).count, shop.count); XCTAssertEqual(Set(shop.map(\.name)).count, shop.count)
+        XCTAssertFalse(shop.contains { $0.name.isEmpty })
+        for k in ["Xingkai", "Libian"] {
+            guard let x = shop.first(where: { $0.ps.localizedCaseInsensitiveContains(k) }) else { print("苹果字体没有", k); continue }
+            let t = Date(), box = Box(), done = XCTestExpectation(description: k), ps = x.ps
+            Task.detached { box.ok = await Foundry.fetch(ps) { _ in }; done.fulfill() }
+            _ = XCTWaiter.wait(for: [done], timeout: 40)
+            print("苹果字体下载", ps, box.ok.map { $0 ? "好了" : "没成" } ?? "40 秒没完", -t.timeIntervalSinceNow)
+            guard box.ok == true else { continue }
+            let id = Foundry.keep(x), c = try XCTUnwrap(Foundry.cards.first { $0.id == id })
+            print("苹果字体有", c.have, "字，字面", c.face, "笔画", c.stroke)
+            XCTAssertGreaterThan(c.have, 6000)
+            Foundry.remove(id); XCTAssertFalse(Foundry.cards.contains { $0.id == id })
+        }
+    }
+
     /// 量自带的字体，和表里写死的数对得上
     func testGaugeAgreesWithTheTable() {
         for (ps, face, stroke) in [("LXGWWenKaiGB-Medium", 88.2, 7.5), ("MaShanZheng-Regular", 82.1, 7.8), ("Slidexiaxing-Regular", 66.9, 6.5), ("LingfeiQingkai-Bold", 79.8, 4.3)] {
