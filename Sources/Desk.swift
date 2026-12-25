@@ -264,7 +264,9 @@ final class Desk: NSObject, UITextViewDelegate {
 
     func copyChoice() {
         guard let c = choice, let (s, g) = paper.find(c.seg) else { return }
-        UIPasteboard.general.string = spoken(s, paper.streams[s].segs[g].chars[c.range])
+        let t = spoken(s, paper.streams[s].segs[g].chars[c.range])
+        guard !Tidy.blank(t) else { clearChoice(); return say("这里是图，点一下能放大看") }
+        UIPasteboard.general.string = t
         clearChoice(); say("已拷贝")
     }
 

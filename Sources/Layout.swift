@@ -242,7 +242,7 @@ enum Layout {
         CTFontGetGlyphsForCharacters(face.font(s.size), [0x6C38], &one, 1)                       // 永
         CTFontGetAdvancesForGlyphs(face.font(s.size), .horizontal, one, &adv, 1)
         let tuck = min(0, s.size * widest - adv.width)                                            // 太宽就收回来这么多
-        if tuck < -0.5 { for (i, c) in chars.enumerated() where kind(c) == .full { words.addAttribute(.kern, value: tuck, range: NSRange(location: starts[i], length: c.utf16.count)) } }
+        if tuck < -0.5 { for (i, c) in chars.enumerated() where kinds[i] == .full { words.addAttribute(.kern, value: tuck, range: NSRange(location: starts[i], length: c.utf16.count)) } }
         for (i, k) in kinds.enumerated() where k == .note || k == .glyph {
             let w = k == .note ? s.size * 0.58 : small(bag!.list[Things.index(given[i])!], s.size).width + 1
             words.addAttribute(NSAttributedString.Key(kCTRunDelegateAttributeName as String), value: Gap.of(w, s.size), range: NSRange(location: starts[i], length: 1))
@@ -257,7 +257,7 @@ enum Layout {
             for run in CTLineGetGlyphRuns(ct) as? [CTRun] ?? [] {
                 let m = CTRunGetGlyphCount(run)
                 guard m > 0, let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String] else { continue }
-                let given = f as! CTFont, mended = mend(given, main: face.font(s.size).fontName, size: s.size), font = mended.font, fs = CTFontGetSize(font), name = CTFontCopyPostScriptName(font) as String
+                let raw = f as! CTFont, mended = mend(raw, main: face.font(s.size).fontName, size: s.size), font = mended.font, fs = CTFontGetSize(font), name = CTFontCopyPostScriptName(font) as String
                 var gs = [CGGlyph](repeating: 0, count: m), ps = [CGPoint](repeating: .zero, count: m), ix = [CFIndex](repeating: 0, count: m), ad = [CGSize](repeating: .zero, count: m)
                 CTRunGetGlyphs(run, CFRange(), &gs); CTRunGetPositions(run, CFRange(), &ps); CTRunGetStringIndices(run, CFRange(), &ix)
                 CTFontGetAdvancesForGlyphs(font, .horizontal, gs, &ad, m)
