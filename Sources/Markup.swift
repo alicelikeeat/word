@@ -125,7 +125,7 @@ enum Markup {
         var link: (href: String, from: Int, blocks: Int, sure: Bool, raws: Int)?
         var lists: [Int?] = []                                    // 有序的记着数到几，无序的是 nil
         var lead = ""
-        struct Grid { var from: Int, rows: [[String]] = [], cell: String?, plain = true, nest = 0, raws: Int }
+        struct Grid { var from: Int, rows: [[String]] = [], cell: String? = nil, plain = true, nest = 0, raws: Int }
         var grid: Grid?
 
         func hold(_ r: Raw) -> Character {
