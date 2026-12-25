@@ -722,6 +722,46 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
     private var undecided = false
 
+    /// 纸跟着手指走这一小段
+    private func move(_ g: UIPanGestureRecognizer) {
+        let d = g.translation(in: self), v = g.velocity(in: self)
+        if undecided {
+            // 刚按上去那一瞬，速度常常还是零，看不出往哪边划：等手指真的走开一点再定
+            let w = hypot(v.x, v.y) > 60 ? v : d
+            guard hypot(w.x, w.y) > 3 else { return }
+            undecided = false; settle(w)
+        }
+        g.setTranslation(.zero, in: self)
+        guard flight == nil, let b = bound(), let s = here else { return }
+        if axis == .roll {
+            // 先翻这一页；翻到头了，多出来的力气才去拉下一篇
+            var want = d.y
+            if pulled != 0 { let back = pulled > 0 ? max(-pulled, min(0, want)) : min(-pulled, max(0, want)); pulled += back; camY += back; want -= back }
+            let old = down[current] ?? 0, new = min(deep(s), max(0, old - want / k))
+            down[current] = new
+            let rest = want + (new - old) * k
+            if abs(rest) > 0.01 {
+                let end = calm || rest > 0 && (s.index == 0 || s.before) || rest < 0 && (s.index == board.scrolls.count - 1 || s.after)
+                let pull = rest * (end ? 0.25 : 0.8)
+                pulled += pull; camY += pull
+            }
+            desk?.tugging(tug(s))
+            return
+        }
+        if axis != .across {
+            let over = abs(b.off - (off[current] ?? 0)) * k
+            off[current, default: 0] += (s.form.flat ? 0 : upright ? -d.y : d.x) / k * (over > 0 ? max(0.12, 0.5 - over / 400) : 1)
+            if axis == .along { desk?.tugging(tug(s)) }
+        }
+        if axis == .across, !isFar {
+            // 头一卷往上、末一卷往下，拉不动
+            let end = here.map { $0.index == 0 && pulled + d.y > 0 || $0.index == board.scrolls.count - 1 && pulled + d.y < 0 } ?? true
+            pulled += d.y; camY += d.y * (end ? 0.3 : 1)
+        } else if axis != .along {
+            camY += d.y * (abs(b.y - camY) > 0 ? 0.4 : 1)
+        }
+    }
+
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
         let d = g.translation(in: self), v = g.velocity(in: self)
         switch g.state {
@@ -730,47 +770,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             dragging = true; pulled = 0
             undecided = true
             desk?.startedReading()
-        case .changed:
-            if undecided {
-                // 刚按上去那一瞬，速度常常还是零，看不出往哪边划：等手指真的走开一点再定
-                let w = hypot(v.x, v.y) > 60 ? v : d
-                guard hypot(w.x, w.y) > 3 else { return }
-                undecided = false; settle(w)
-            }
-            g.setTranslation(.zero, in: self)
-            guard flight == nil, let b = bound(), let s = here else { return }
-            if axis == .roll {
-                // 先翻这一页；翻到头了，多出来的力气才去拉下一篇
-                var want = d.y
-                if pulled != 0 { let back = pulled > 0 ? max(-pulled, min(0, want)) : min(-pulled, max(0, want)); pulled += back; camY += back; want -= back }
-                let old = down[current] ?? 0, new = min(deep(s), max(0, old - want / k))
-                down[current] = new
-                let rest = want + (new - old) * k
-                if abs(rest) > 0.01 {
-                    let end = calm || rest > 0 && (s.index == 0 || s.before) || rest < 0 && (s.index == board.scrolls.count - 1 || s.after)
-                    let pull = rest * (end ? 0.25 : 0.8)
-                    pulled += pull; camY += pull
-                }
-                desk?.tugging(tug(s))
-                break
-            }
-            if axis != .across {
-                let over = abs(b.off - (off[current] ?? 0)) * k
-                off[current, default: 0] += (s.form.flat ? 0 : upright ? -d.y : d.x) / k * (over > 0 ? max(0.12, 0.5 - over / 400) : 1)
-                if axis == .along { desk?.tugging(tug(s)) }
-            }
-            if axis == .across, !isFar {
-                // 头一卷往上、末一卷往下，拉不动
-                let end = here.map { $0.index == 0 && pulled + d.y > 0 || $0.index == board.scrolls.count - 1 && pulled + d.y < 0 } ?? true
-                pulled += d.y; camY += d.y * (end ? 0.3 : 1)
-            } else if axis != .along {
-                camY += d.y * (abs(b.y - camY) > 0 ? 0.4 : 1)
-            }
+        case .changed: move(g)
         case .ended, .cancelled, .failed:
+            // 手机卡一下的时候，中间一次 .changed 都没来就松手了：把还没算进去的那一段补上，不然这一划白划
+            if g.state == .ended, !pinching, hypot(d.x, d.y) > 3 { move(g) }
+            if undecided { undecided = false; settle(hypot(v.x, v.y) > 60 ? v : d) }
             dragging = false
             desk?.tugging(0)
-            // 快得一下 .changed 都没来，就按松手时的方向算
-            if undecided { undecided = false; settle(hypot(v.x, v.y) > 60 ? v : d) }
             guard !pinching, flight == nil else { break }
             if let s = here, case let n = tug(s), n != 0, g.state == .ended { desk?.turn(by: n); break }
             if axis == .across && !isFar || axis == .roll && abs(pulled) > 1 {
