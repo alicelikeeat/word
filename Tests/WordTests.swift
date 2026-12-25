@@ -663,6 +663,13 @@ final class WordTests: XCTestCase {
         let l = Layout.seg(Array("積德，今天有風"), face: f, style: .mine)
         XCTAssertFalse(l.glyphs.contains { $0.key.glyph == 0 }); XCTAssertEqual(Set(l.glyphs.filter { $0.key.font == f.ps }.map(\.char)), [0, 1, 5])
         XCTAssertFalse(l.glyphs.contains { $0.key.font == Face.kai }, "\(l.glyphs.map(\.key.font))")
+        // 碑帖写得匀，借来的字不动；手写的那种，借来的字有大有小，拍下来的字一个不碰，同一个字每回一样
+        print("大小不匀", Foundry.cards[0].sway ?? -1); XCTAssertLessThan(try XCTUnwrap(Foundry.cards[0].sway), 0.12)
+        let t = Array("積德，今天有風今天"); var a = Layout.seg(t, face: f, style: .mine), b = a, c = a
+        Layout.loosen(&a, f.ps); XCTAssertEqual(a.glyphs.map(\.key), c.glyphs.map(\.key))
+        Layout.loosen(&b, f.ps, sway: 0.21); Layout.loosen(&c, f.ps, sway: 0.21); XCTAssertEqual(b.glyphs.map(\.key), c.glyphs.map(\.key))
+        for (x, y) in zip(a.glyphs, b.glyphs) { if x.key.font == f.ps { XCTAssertEqual(x.key, y.key) } else { XCTAssertEqual(y.key.size / x.key.size, 1, accuracy: 0.32); XCTAssertEqual(x.x, y.x, accuracy: 3) } }
+        XCTAssertGreaterThan(Set(b.glyphs.map(\.key.size)).count, 2); XCTAssertEqual(b.glyphs.first { $0.char == 3 }?.key, b.glyphs.first { $0.char == 7 }?.key)
         // 接着添：旧的还在，同一个字换成新的
         let again = try Foundry.keep([XCTUnwrap(s.mark(0, "學")), XCTUnwrap(s.mark(1, "豕"))], near: near, name: "", into: id)
         XCTAssertEqual(again, id); XCTAssertEqual(Foundry.rubbed(id)?.marks.count, 16); XCTAssertNotEqual(Multiverse.face(id).ps, f.ps)

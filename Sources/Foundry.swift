@@ -17,6 +17,8 @@ enum Foundry {
         var near: [String]? = nil
         /// 苹果那里下载的：文件归系统管，这里只记着是哪一款、哪一路
         var kind: String? = nil
+        /// 原来的字写得有多大小不匀（手写的大，碑帖和招牌小）：借来的字也跟着不匀
+        var sway: Double? = nil
         var apple: Bool { kind != nil }
     }
 
@@ -140,7 +142,7 @@ enum Foundry {
         try d.write(to: u); try JSONEncoder().encode(r).write(to: rub(id), options: .atomic)
         guard register(u), let f = (CTFontManagerCreateFontDescriptorsFromURL(u as CFURL) as? [CTFontDescriptor])?.first.map({ CTFontCreateWithFontDescriptor($0, 100, nil) }) else { throw Trouble.broken }
         let real = CTFontCopyPostScriptName(f) as String, m = measure(f, r.marks.map(\.char))
-        let c = Card(id: id, name: old?.name ?? name, ps: real, file: file, have: coverage(f), face: m.face, stroke: m.stroke, brush: old?.brush ?? true, near: near.isEmpty ? old?.near : near)
+        let c = Card(id: id, name: old?.name ?? name, ps: real, file: file, have: coverage(f), face: m.face, stroke: m.stroke, brush: old?.brush ?? true, near: near.isEmpty ? old?.near : near, sway: sway(f, r.marks.map(\.char)))
         if let old { CTFontManagerUnregisterFontsForURL(folder.appending(path: old.file) as CFURL, .process, nil); try? FileManager.default.removeItem(at: folder.appending(path: old.file)) }
         cards.removeAll { $0.id == id }; cards.insert(c, at: 0)
         save(); refresh()
@@ -159,6 +161,19 @@ enum Foundry {
     }
 
     static func flip(_ id: String) { guard let i = cards.firstIndex(where: { $0.id == id }) else { return }; cards[i].brush.toggle(); save(); refresh() }
+
+    /// 每个字和文楷同一个字比大小，差得有多散
+    static func sway(_ f: CTFont, _ chars: [String]) -> Double {
+        let plain = CTFontCreateWithName(Face.kai as CFString, 100, nil)
+        func big(_ f: CTFont, _ c: String) -> Double? {
+            var u = Array(c.utf16), g = [CGGlyph](repeating: 0, count: u.count)
+            guard CTFontGetGlyphsForCharacters(f, &u, &g, u.count), g[0] != 0 else { return nil }
+            let b = CTFontGetBoundingRectsForGlyphs(f, .horizontal, g, nil, 1); return b.isEmpty ? nil : max(b.width, b.height)
+        }
+        let v = chars.compactMap { c in big(f, c).flatMap { a in big(plain, c).map { log(a / $0) } } }
+        guard v.count >= 5 else { return 0 }
+        let m = v.reduce(0, +) / Double(v.count); return (v.reduce(0) { $0 + ($1 - m) * ($1 - m) } / Double(v.count)).squareRoot()
+    }
 
     static func near(_ ps: String) -> [String] { cards.first { $0.ps == ps }?.near ?? [] }
 

@@ -313,6 +313,20 @@ int lift_cells(const uint8_t *ink, int w, int h, int along, uint16_t *label, int
         int over = MAX(MAX(a[at].x0 - z[i].x0, z[i].x1 + 1 - a[at].x1) * 100 / MAX(1, W), MAX(a[at].y0 - z[i].y0, z[i].y1 + 1 - a[at].y1) * 100 / MAX(1, H));
         own[i] = over <= 34 ? at : -2;
     }
+    // 碑上的石花常落在字与字之间：比一个点还小、贴着格子边、又离这个字别的笔画远的碎块不要。三样占全才算，真的点画不误删
+    int *dark = calloc(q + 1, sizeof(int)); for (int i = 0; i < w * h; i++) { m[i] = ink[i] > 127; if (dark && m[i] && id[i]) dark[id[i] - 1]++; }
+    float sw = thick(m, w, h); int far = MAX(1, (int)(sw * 0.85f + 0.5f));
+    for (int i = 0; dark && i < q; i++) if (own[i] >= 0 && dark[i] < sw * sw * 1.7f) {
+        Cell c = a[own[i]]; int near = 0;
+        if (MIN(MIN(z[i].x0 - c.x0, c.x1 - 1 - z[i].x1), MIN(z[i].y0 - c.y0, c.y1 - 1 - z[i].y1)) >= sw * 0.5f) continue;
+        for (int y = z[i].y0; y <= z[i].y1 && !near; y++) for (int x = z[i].x0; x <= z[i].x1 && !near; x++) if (id[y * w + x] == i + 1 && m[y * w + x])
+            for (int v = MAX(0, y - far); v <= MIN(h - 1, y + far) && !near; v++) for (int u = MAX(0, x - far); u <= MIN(w - 1, x + far); u++) {
+                int o = id[v * w + u]; if (!o || o == i + 1 || !m[v * w + u] || (u - x) * (u - x) + (v - y) * (v - y) > far * far) continue;
+                if (own[o - 1] == own[i] || (own[o - 1] == -2 && u >= c.x0 && u < c.x1 && v >= c.y0 && v < c.y1)) { near = 1; break; }
+            }
+        if (!near) own[i] = -1;
+    }
+    free(dark);
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         int i = id[y * w + x]; if (!i) continue;
         int k = own[i - 1];

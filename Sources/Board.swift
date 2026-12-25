@@ -171,7 +171,7 @@ struct Board {
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache) -> SegLayout {
         let face = Multiverse.face(for: g.ink, in: st), form = st.universe.shape, key = "\(Foundry.turn)\(form)\(face.id)\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
-        let small = Multiverse.face(for: .print, in: st), l: SegLayout
+        let small = Multiverse.face(for: .print, in: st); var l: SegLayout
         switch (g.ink, form) {
         case (.title, .scroll): l = Layout.title(g.chars, face: face, small: small)
         case (.title, .page): l = Layout.poster(g.chars, face: face, small: small)
@@ -179,6 +179,7 @@ struct Board {
         case (_, .page): l = Layout.lines(g.chars, face: face, style: style, bag: st.bag)
         default: l = Layout.seg(g.chars, face: face, style: style, from: from, bag: st.bag)
         }
+        Layout.loosen(&l, face.ps)
         cache[g.id] = (g.ids, key, l)
         return l
     }

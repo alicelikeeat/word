@@ -397,6 +397,21 @@ enum Layout {
         return m.scale == 1 ? (f, 1, 0) : (CTFontCreateCopyWithAttributes(f, CTFontGetSize(f) * m.scale, nil, nil), m.scale, m.thin * size)
     }
 
+    /// 借来的字跟着原来的笔迹：手写的有大有小、有高有低，借来的也别一个个一般齐。同一个字每回都一样
+    static func loosen(_ l: inout SegLayout, _ main: String, sway: Double? = nil) {
+        guard let w = sway ?? Foundry.cards.first(where: { $0.ps == main })?.sway, w > 0.12 else { return }
+        let most = min(w, 0.22) * 1.2
+        for i in l.glyphs.indices {
+            let g = l.glyphs[i], k = g.key
+            guard k.font != main, !k.inked, !k.turned, !g.note, g.picture == nil else { continue }
+            // 打散字形的编号，取出三个 -1…1
+            var h = UInt32(k.glyph) &* 2_654_435_761; func roll() -> CGFloat { h ^= h >> 15; h = h &* 2_246_822_519; h ^= h >> 13; return CGFloat(h % 9) / 4 - 1 }
+            let s = exp(roll() * most) * 0.97, size = (k.size * s * 4).rounded() / 4, z = size / k.size
+            l.glyphs[i] = PlacedGlyph(key: GlyphKey(font: k.font, size: size, glyph: k.glyph, thin: k.thin * z), font: CTFontCreateCopyWithAttributes(g.font, size, nil, nil),
+                                      x: g.x + roll() * size * 0.035, y: g.y + roll() * size * 0.04, char: g.char, mid: CGPoint(x: g.mid.x * z, y: g.mid.y * z))
+        }
+    }
+
     /// 让 CoreText 挑字体、补缺字、合并组合符号，位置我们自己排
     private static func shape(_ chars: [Character], _ font: UIFont) -> [[Piece]] {
         var out = [[Piece]](repeating: [], count: chars.count)

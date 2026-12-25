@@ -10,6 +10,7 @@ gray = (ctypes.c_uint8 * (w * h)).from_buffer_copy(pix); ink = (ctypes.c_uint8 *
 L.lift_ink(gray, w, h, ink, ctypes.byref(light)); assert light.value == 1, '黑底白字没认出来'
 box = (ctypes.c_int32 * 1600)(); cell = (ctypes.c_int32 * 1600)(); n = L.lift_cells(ink, w, h, 0, label, box, cell, 400, ctypes.byref(found))
 print('切出', n, '方向', found.value); assert n == 15 and found.value == 1
+assert box[1] + box[3] < 278 and box[9] + box[11] < 738, '石花的碎点没去掉'
 xs = [cell[i * 4] for i in range(n)]; assert xs[0] > xs[5] > xs[10], '竖排该从右往左'
 L.lift_trace.argtypes = [ctypes.c_void_p] * 2 + [I, I, ctypes.c_void_p, I, ctypes.c_float, ctypes.c_void_p, I, ctypes.c_void_p, I, ctypes.c_void_p]
 pts = (P * 60000)(); ends = (ctypes.c_uint16 * 3000)(); gs = []; a = b = 0

@@ -191,7 +191,7 @@ enum Multiverse {
     /// 用 other 的字补 main 的缺：缩放多少，笔画再削掉字号的几分之几
     static func mend(_ main: String, with other: String) -> (scale: CGFloat, thin: CGFloat) {
         guard main != other, let a = gauge(main), let b = gauge(other) else { return (1, 0) }
-        let k = a.face / b.face, over = b.stroke * k - a.stroke
+        let k = a.face / b.face, over = b.stroke * k - a.stroke * ((Foundry.cards.first { $0.ps == main }?.sway ?? 0) > 0.12 ? 0.9 : 1)     // 手写的比量出来的看着细
                 // 拍来的字粗，借来的跟着描粗（负数是加粗）；自带的字体之间只削不加
         if over < -0.6, !Foundry.near(main).isEmpty { return (k, max(over, -b.stroke * k * 1.2) / 100) }
         return (k, over > 0.6 ? min(over, b.stroke * k * 0.45) / 100 : 0)
