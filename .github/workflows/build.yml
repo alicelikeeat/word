@@ -54,7 +54,8 @@ jobs:
     needs: parts
     if: "!contains(github.event.head_commit.message, '[发布自') && !contains(github.event.head_commit.message, '[只测 Linux]')"
     # 非 Mac 不可的才在这里，用苹果芯片的机器，装工具只要一分钟。look 打包再看长相，touch 走手势和键盘（只画字不画纸）
-    runs-on: macos-26
+    # 说明里写 [intel] 就换 intel 机器：苹果芯片的常排不上队，装工具慢一些
+    runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 70
     strategy:
       fail-fast: false
