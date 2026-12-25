@@ -804,12 +804,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// 图、表格和注释也念得到、点得开
     private var extras: [Any] {
-        guard !isFar else { return [] }
-        var out: [Any] = []
+        guard !isFar else { kept = [:]; return [] }
+        var out: [Any] = [], now: [Int: PaperElement] = [:]
+        // 系统一个一个来要，每要一次都会重问一遍名单：同一样东西得一直是同一个，不然前面给出去的就没了
+        func one(_ key: Int) -> PaperElement { let e = kept[key] ?? PaperElement(accessibilityContainer: self); now[key] = e; return e }
         for p in board.plates {
             guard let s = board.scroll(p.stream) else { continue }
             let r = screen(p.rect, in: s)
-            let e = PaperElement(accessibilityContainer: self), t = p.bag.list[p.thing]
+            let e = one(p.key), t = p.bag.list[p.thing]
             e.accessibilityFrameInContainerSpace = r
             e.accessibilityLabel = t.kind == .table ? "表格" : t.text.isEmpty ? "图" : "图：\(t.text)"
             e.accessibilityIdentifier = "plate"; e.accessibilityTraits = [.image, .button]
@@ -821,17 +823,17 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             for g in b.layout.glyphs where g.note {
                 let q = CGPoint(x: b.x + g.x, y: b.y + g.y), at = screen(q, in: s)
                 guard bounds.contains(at) else { continue }
-                let e = PaperElement(accessibilityContainer: self)
+                let e = one(-1 - (b.seg << 12 | g.char & 0xFFF))
                 e.accessibilityFrameInContainerSpace = CGRect(x: at.x - 14, y: at.y - 14, width: 28, height: 28)
                 e.accessibilityLabel = "注"; e.accessibilityIdentifier = "footnote"; e.accessibilityTraits = .button
                 e.open = { [weak self] in self?.desk?.tapped(q, in: b.stream) }
                 out.append(e)
             }
         }
-        keptExtras = out
+        kept = now
         return out
     }
-    private var keptExtras: [Any] = []
+    private var kept: [Int: PaperElement] = [:]
     private var spoken: [Int: PaperElement] = [:]     // 系统不会替我们留着，得自己拿住
 
     override var accessibilityElements: [Any]? {
