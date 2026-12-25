@@ -60,7 +60,7 @@ enum Tidy {
         return lines.map { l in
             if blank(l) { if before != nil { gap = true }; return true }
             let t = trim(l), lead = width(l.prefix { $0.isWhitespace }), w = lead + width(t)
-            let alone = heading(t) != nil || t.contains("\n")                     // 自己带着换行的一段是诗，或者本来就分好的
+            let alone = heading(t) != nil || t.contains("\n") || Things.look(t) != nil || Things.only(t)                     // 自己带着换行的一段是诗，或者本来就分好的
             defer { before = (w, !alone); gap = false }
             guard shape.wrapped, let b = before, b.open, b.w >= shape.least, b.w <= shape.most, !alone, !(lead >= 2 && shape.byIndent), !(gap && shape.byGap) else { return true }
             return false
@@ -71,7 +71,7 @@ enum Tidy {
     static func paragraphs(_ lines: [String], _ shape: Shape? = nil, _ n: inout Count) -> [String] {
         let shape = shape ?? Shape(lines), first = starts(lines, shape), full = lines.filter { !blank($0) }
         let gaps = zip(lines, lines.dropFirst()).filter { blank($0) && !blank($1) }.count
-        let verse = full.count >= 4 && gaps * 10 < full.count * 6 && full.allSatisfy { width(trim($0)) <= 40 }
+        let verse = full.count >= 4 && gaps * 10 < full.count * 6 && full.allSatisfy { width(trim($0)) <= 40 && Things.look($0) == nil && !Things.only($0) }
         var out: [String] = [], gap = 0
         for (l, start) in zip(lines, first) {
             if blank(l) { gap += 1; continue }
@@ -85,7 +85,8 @@ enum Tidy {
         n.blanks += gap
         return out.flatMap { t -> [String] in
             let lead = t.hasPrefix("\n") ? "\n" : ""
-            return split(String(t.dropFirst(lead.count))).map { clean($0, &n) }.filter { !$0.isEmpty }.enumerated().map { $0 == 0 ? lead + $1 : $1 }
+            let look = Things.look(t).map(String.init) ?? ""                    // 引文分成几段，每一段都还是引文
+            return split(String(t.dropFirst(lead.count))).map { $0.hasPrefix(look) ? $0 : look + $0 }.map { clean($0, &n) }.filter { !$0.isEmpty }.enumerated().map { $0 == 0 ? lead + $1 : $1 }
         }
     }
 
@@ -113,7 +114,7 @@ enum Tidy {
     }
 
     private static func join(_ a: String, _ b: String) -> String {
-        guard let x = a.unicodeScalars.last, let y = b.unicodeScalars.first else { return a + b }
+        guard let x = a.unicodeScalars.last(where: { !Things.special($0) }), let y = b.unicodeScalars.first(where: { !Things.special($0) }) else { return a + b }
         if wide(x) || wide(y) { return a + b }
         if x == "-", y.properties.isLowercase, a.dropLast().last?.isLetter == true { return a.dropLast() + b }      // 洋文词被连字符拆开了
         return a + " " + b
@@ -170,7 +171,7 @@ enum Tidy {
         }
         func put(_ x: Character, _ from: Int, _ to: Int) { if c[from..<to].elementsEqual([x]) == false { n.marks += 1 }; out.append(x) }
         while i < c.count {
-            let x = c[i], q = i + 1 < c.count ? c[i + 1] : nil, p = out.last
+            let x = c[i], q = i + 1 < c.count ? c[i + 1] : nil, p = out.last { !Things.special($0) }        // 夹在中间的注释记号不算
             func run(_ set: Set<Character>) -> Int { var j = i; while j < c.count, set.contains(c[j]) { j += 1 }; return j }
             let near = p.map { wide($0) } ?? false
             switch x {
@@ -229,7 +230,8 @@ enum Tidy {
 
     /// 这一行是不是标题：1 是卷、部，2 是章、回。不是就是 nil
     static func heading(_ line: String) -> Int? {
-        guard line.utf8.count <= 160 else { return nil }
+        guard line.utf8.count <= 200 else { return nil }
+        let line = Things.bare(line)
         var c = Array(trim(line))[...]
         guard c.count >= 1, c.count <= 40, !c.contains(where: \.isNewline) else { return nil }
         if c.starts(with: "正文") { c = c.dropFirst(2).drop { $0.isWhitespace } }
@@ -283,8 +285,9 @@ enum Tidy {
             guard let h = heads[i] else { cur.lines.append(l); continue }
             push()
             var n = Count()
-            let t = clean(l, &n)
+            let t = clean(Things.bare(l), &n), keep = String(l.filter { Things.index($0) != nil })          // 题目上带着的注释放到正文头上
             if h == 1 { part = t; cur = Chapter(title: t) } else { cur = Chapter(title: t, part: part) }
+            if !keep.isEmpty { cur.lines.append(keep) }
         }
         push()
         return out

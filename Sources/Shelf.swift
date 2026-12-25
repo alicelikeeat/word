@@ -15,6 +15,10 @@ struct BookCard: Codable, Equatable, Identifiable {
     var title: String, author: String, kind: String
     var pages: [Page]
     var tidied: Bool
+    /// 带来了几样图、注释、表格；0.8 放进来的书没有记
+    var things: Int?
+    /// 封面是第几样
+    var cover: Int?
     var name: String { author.isEmpty ? title : "\(title) · \(author)" }
     var count: Int { pages.reduce(0) { $0 + $1.count } }
     var chapters: Int { pages.filter { !$0.more }.count }
@@ -55,6 +59,28 @@ enum Shelf {
         if c.pages[n].mine != m { c.pages[n].mine = m; try save(c) }
     }
 
+    // MARK: 图、注释、表格
+
+    static func things(_ id: String) -> [Thing] { read(home(id).appendingPathComponent("图/目录.json")) ?? [] }
+    static func picture(_ id: String, _ t: Thing) -> URL { home(id).appendingPathComponent("图").appendingPathComponent(t.file) }
+
+    /// 把图一张张搬进书的文件夹。搬不动的不拦着整本书，那一处写说明
+    private static func carry(_ d: Draft, to id: String) throws {
+        guard !d.things.isEmpty else { return }
+        let to = home(id).appendingPathComponent("图", isDirectory: true)
+        try fm.createDirectory(at: to, withIntermediateDirectories: true)
+        var list = d.things, done: [String: String] = [:]
+        for i in list.indices where !list[i].file.isEmpty {
+            let from = list[i].file
+            if let n = done[from] { list[i].file = n; continue }
+            guard let b = try? d.source?.read(from) else { list[i].file = ""; continue }
+            let name = "\(i)." + (Things.size(b)?.ext ?? (from.lowercased().hasSuffix("svg") ? "svg" : "bin"))
+            try Data(b).write(to: to.appendingPathComponent(name))
+            list[i].file = name; done[from] = name
+        }
+        try write(list, to.appendingPathComponent("目录.json"))
+    }
+
     static func remove(_ id: String) { try? fm.removeItem(at: home(id)) }
 
     /// 放一本书上架。tidy：顺手排好；原样的也留着，随时能退回去
@@ -62,7 +88,8 @@ enum Shelf {
         let shape = Tidy.Shape(d.chapters.flatMap(\.lines)), id = UUID().uuidString
         try fm.createDirectory(at: home(id), withIntermediateDirectories: true)
         do {
-            var c = BookCard(id: id, title: d.title, author: d.author, kind: d.kind, pages: [], tidied: tidy)
+            var c = BookCard(id: id, title: d.title, author: d.author, kind: d.kind, pages: [], tidied: tidy, things: d.things.count, cover: d.cover)
+            try carry(d, to: id)
             for ch in d.chapters {
                 for (i, lines) in cut(ch.lines, shape).enumerated() {
                     // 书前面没有题目的那一页，写书名
@@ -73,7 +100,7 @@ enum Shelf {
                     var good = raw, count = Tidy.Count()
                     if tidy { good.segs = self.tidy(raw.segs, shape, &count); try write(raw, file(id, n, before: true)) }
                     try write(good, file(id, n))
-                    c.pages.append(.init(title: ch.title.isEmpty ? "书前" : ch.title, part: ch.part, more: i > 0, count: lines.reduce(0) { $0 + $1.filter { !$0.isWhitespace }.count }))
+                    c.pages.append(.init(title: ch.title.isEmpty ? "书前" : ch.title, part: ch.part, more: i > 0, count: lines.reduce(0) { $0 + $1.filter { !$0.isWhitespace && !Things.special($0) }.count }))
                 }
             }
             guard !c.pages.isEmpty else { throw Unreadable.empty }
@@ -90,12 +117,14 @@ enum Shelf {
             while c.count > most { let e = Sentence.end(Array(c), from: most * 2 / 3); guard e < c.count else { break }; ls.append(String(c.prefix(e))); c = c.dropFirst(e) }
             ls.append(String(c))
         }
-        guard ls.reduce(0, { $0 + $1.count }) > most * 5 / 4 else { return [ls] }
+        // 一张图占的地方抵得上一百来个字
+        func cost(_ l: String) -> Int { l.count + (Things.only(l) ? 150 : 0) }
+        guard ls.reduce(0, { $0 + cost($1) }) > most * 5 / 4 else { return [ls] }
         let start = Tidy.starts(ls, shape)
         var out: [[String]] = [], cur: [String] = [], n = 0
         for (i, l) in ls.enumerated() {
-            if start[i], !Tidy.blank(l), n + l.count > most, !cur.isEmpty { out.append(cur); cur = []; n = 0 }
-            cur.append(l); n += l.count
+            if start[i], !Tidy.blank(l), n + cost(l) > most, !cur.isEmpty { out.append(cur); cur = []; n = 0 }
+            cur.append(l); n += cost(l)
         }
         // 最后剩一点点，并进前一页
         if n < most / 5, let l = out.last { out[out.count - 1] = l + cur } else { out.append(cur) }

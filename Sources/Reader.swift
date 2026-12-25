@@ -7,7 +7,17 @@ struct Draft: Equatable {
     var kind = ""
     var chapters: [Chapter] = []
     var notice: String?
-    var count: Int { chapters.reduce(0) { $0 + $1.lines.reduce(0) { $0 + $1.filter { !$0.isWhitespace }.count } } }
+    /// 图、注释、表格，正文里按编号占着位置；图还在原来的文件里，上架时才搬
+    var things: [Thing] = []
+    var source: Source?
+    /// 封面在 things 里是第几样
+    var cover: Int?
+    var count: Int { chapters.reduce(0) { $0 + $1.lines.reduce(0) { $0 + $1.filter { !$0.isWhitespace && !Things.special($0) }.count } } }
+    /// 说给人听：带来了什么
+    var extras: String {
+        let n = Dictionary(grouping: things, by: \.kind).mapValues(\.count)
+        return [(Thing.Kind.figure, "图"), (.note, "注释"), (.table, "表")].compactMap { k, w in n[k].map { "\($0) \(k == .note ? "条" : "张")\(w)" } }.joined(separator: "，")
+    }
 }
 
 /// 认格式、拆出字、分好章。不联网，不解版权锁
@@ -86,7 +96,8 @@ enum Reader {
             if f.lines.filter({ !Tidy.blank($0) }).allSatisfy({ known.contains(key($0)) }) { b.chapters.removeFirst() }
         }
         b.chapters = b.chapters.filter { !$0.lines.allSatisfy(Tidy.blank) || !$0.title.isEmpty }
-        guard b.count > 0 else { throw Unreadable.empty }
+        if b.things.isEmpty { for i in b.chapters.indices { b.chapters[i].lines = b.chapters[i].lines.map(Things.bare) } }
+        guard b.count > 0 || !b.things.isEmpty else { throw Unreadable.empty }
         // 有的文件用了自己造的字码，哪种字体都写不出来，先说清楚
         let odd = b.chapters.reduce(0) { $0 + $1.lines.reduce(0) { $0 + $1.unicodeScalars.filter { (0xE000...0xF8FF).contains($0.value) || $0.value == 0xFFFD }.count } }
         if odd > 0 { b.notice = "有 \(odd) 个字在原文件里就是坏的，会显示成空格子" }
@@ -167,14 +178,14 @@ enum Reader {
     // MARK: 带标题的文字
 
     /// 一段段的字按标题分章。没有标题样式，就按「第几章」来认
-    static func divide(_ blocks: [Markup.Block], _ stem: String) -> Draft {
+    static func divide(_ blocks: [Markup.Block], _ stem: String, rich: Bool = false) -> Draft {
         var b = Draft()
         (b.title, b.author) = names(stem)
         var bs = blocks
         // 开头唯一的一个大标题是书名
         let top = bs.filter { $0.level > 0 }.map(\.level).min() ?? 0
         if top > 0, bs.filter({ $0.level == top }).count == 1, let i = bs.firstIndex(where: { $0.level > 0 }), bs[i].level == top, bs[..<i].allSatisfy({ Tidy.blank($0.text) }), bs.contains(where: { $0.level > top }) {
-            b.title = Tidy.trim(bs[i].text); bs.remove(at: i)
+            b.title = Tidy.trim(Things.bare(bs[i].text)); bs.remove(at: i)
         }
         let levels = Set(bs.map(\.level)).subtracting([0]).sorted()
         guard let l = levels.first(where: { l in bs.filter { $0.level == l }.count >= 2 }) ?? levels.first else {
@@ -183,11 +194,13 @@ enum Reader {
         }
         var cur = Chapter(title: ""), part: String?
         for x in bs {
-            if x.level > 0, x.level <= l {
+            let keep = rich ? String(x.text.filter { Things.index($0) != nil }) : ""
+            if x.level > 0, x.level <= l, !rich || !Things.only(x.text) {
                 if !cur.lines.allSatisfy(Tidy.blank) { b.chapters.append(cur) }
-                let t = Tidy.trim(x.text).replacingOccurrences(of: "\n", with: " ")
+                let t = Tidy.trim(rich ? Things.bare(x.text) : x.text).replacingOccurrences(of: "\n", with: " ")
                 if x.level < l { part = t; cur = Chapter(title: t) } else { cur = Chapter(title: t, part: part) }
-            } else { cur.lines.append(x.text) }
+                if !keep.isEmpty { cur.lines.append(keep) }
+            } else { cur.lines.append(rich && x.level > 0 && !Things.only(x.text) && Things.look(x.text) == nil ? String(Things.head) + x.text : x.text) }
         }
         if !cur.lines.allSatisfy(Tidy.blank) || b.chapters.isEmpty { b.chapters.append(cur) }
         return b
@@ -259,6 +272,7 @@ enum Reader {
 
     private static func resolve(_ href: String, from: String) -> String {
         let h = href.split(separator: "#", omittingEmptySubsequences: false).first.map(String.init) ?? href
+        if h.isEmpty { return from }
         var parts = h.hasPrefix("/") ? [] : from.split(separator: "/").dropLast().map(String.init)
         for p in (h.removingPercentEncoding ?? h).split(separator: "/") { if p == ".." { _ = parts.popLast() } else if p != "." { parts.append(String(p)) } }
         return parts.joined(separator: "/")
@@ -280,13 +294,14 @@ enum Reader {
         var opf = ""
         Markup.scan(try z.read("META-INF/container.xml")) { if case .open("rootfile", let a) = $0, opf.isEmpty { opf = a["full-path"] ?? "" } }
         guard !opf.isEmpty else { throw Unreadable.broken }
-        var b = Draft(), items: [String: (href: String, kind: String, props: String)] = [:], spine: [String] = [], ncx: String?, reading = ""
+        var b = Draft(), items: [String: (href: String, kind: String, props: String)] = [:], spine: [String] = [], aside: [String] = [], cover: String?, ncx: String?, reading = ""
         Markup.scan(try z.read(opf)) { e in
             switch e {
             case .open(let n, let a):
                 reading = n
                 if n == "item", let id = a["id"], let h = a["href"] { items[id] = (resolve(h, from: opf), a["media-type"] ?? "", a["properties"] ?? "") }
-                if n == "itemref", let id = a["idref"], a["linear"] != "no" { spine.append(id) }
+                if n == "itemref", let id = a["idref"] { if a["linear"] != "no" { spine.append(id) } else { aside.append(id) } }
+                if n == "meta", a["name"] == "cover" { cover = a["content"] }
                 if n == "spine" { ncx = a["toc"] }
             case .close: reading = ""
             case .text(let t):
@@ -297,36 +312,159 @@ enum Reader {
         var marks: [Mark] = []
         if let nav = items.values.first(where: { $0.props.split(separator: " ").contains("nav") })?.href, let d = try? z.read(nav) { marks = navigation(d, nav) }
         if marks.isEmpty, let n = ncx.flatMap({ items[$0]?.href }) ?? items.values.first(where: { $0.kind == "application/x-dtbncx+xml" })?.href, let d = try? z.read(n) { marks = contents(d, n) }
+        // 先把每个文件拆成一段段，图和注释占着位置；spine 里标了 linear=no 的多半是注释，正文读完了再说
+        var pages: [Page] = [], at: [String: Int] = [:]
+        func add(_ href: String, _ main: Bool) {
+            guard at[href] == nil, let n = z.find(href), let d = try? z.read(n), let u = try? decode(d) else { return }
+            var raws: [Markup.Raw]? = []
+            let bs = Markup.html(u, raws: &raws).blocks
+            at[href] = pages.count; pages.append(Page(href: href, blocks: bs, raws: raws ?? [], main: main))
+        }
+        for id in spine { if let it = items[id], it.kind.contains("html") || it.kind.isEmpty, !it.props.split(separator: " ").contains("nav") { add(it.href, true) } }
+        for id in aside { if let it = items[id], it.kind.contains("html") { add(it.href, false) } }
+        guard pages.contains(where: { $0.main && !$0.blocks.isEmpty }) else { throw Unreadable("这本 EPUB 里没有读得出来的字") }
+        let made = settle(&pages, at, z)
+        b.things = made
+        if !made.isEmpty { b.source = Source { try z.read($0) } }
+        let face = items.values.first { $0.props.split(separator: " ").contains("cover-image") }?.href ?? cover.flatMap { items[$0]?.href }
+        if let f = face, let n = z.find(f), let d = try? z.read(n), let s = Things.size(d) {
+            b.cover = b.things.firstIndex { $0.file == n && $0.kind == .figure } ?? b.things.count
+            if b.cover == b.things.count { b.things.append(Thing(kind: .figure, file: n, w: s.w, h: s.h)); b.source = Source { try z.read($0) } }
+        }
         // 目录里有子目的那一条，是下面几章的卷名
         var all: [Markup.Block] = [], heads: [Int: Mark] = [:]
-        for id in spine {
-            guard let it = items[id], it.kind.contains("html") || it.kind.isEmpty, !it.props.split(separator: " ").contains("nav"), z.find(it.href) != nil else { continue }
-            let bs = Markup.html(try decode(try z.read(it.href))).blocks, from = all.count
+        for p in pages where p.main {
+            let bs = p.blocks.map { x -> Markup.Block in var x = x; if x.quote, !Things.only(x.text) { x.text = String(Things.quote) + x.text }; return x }, from = all.count
             all += bs
-            for m in marks where m.file == it.href {
-                let at = m.anchor.flatMap { a in bs.firstIndex { $0.mark == a } } ?? 0
+            for m in marks where m.file == p.href {
+                let at = m.anchor.flatMap { a in bs.firstIndex { $0.mark == a } ?? bs.firstIndex { $0.ids.contains(a) } } ?? 0
                 if heads[from + at] == nil || heads[from + at]!.part == nil && m.part != nil { heads[from + at] = m }      // 卷名和头一章在同一处，听那一章的
             }
         }
-        guard !all.isEmpty else { throw Unreadable("这本 EPUB 里全是图片，没有字") }
+        guard !all.isEmpty else { throw Unreadable.empty }
+        /// 比字的时候不算图和记号
+        func key(_ s: String) -> String { String(s.filter { !$0.isWhitespace && !Things.special($0) }) }
+        func plain(_ s: String) -> String { Tidy.trim(Things.bare(s)) }
         if heads.count < 2 {
-            let d = divide(all.map { Markup.Block(level: $0.level, text: $0.text) }, stem)
+            let d = divide(all.map { Markup.Block(level: $0.level, text: $0.text) }, stem, rich: true)
             if d.chapters.count > heads.count || heads.isEmpty { b.chapters = d.chapters; if b.title.isEmpty { b.title = d.title }; return b }
         }
-        func key(_ s: String) -> String { String(s.filter { !$0.isWhitespace }) }
         var cur = Chapter(title: ""), left = ""
         func push() { if !cur.lines.allSatisfy(Tidy.blank) { b.chapters.append(cur) } }
         for (i, x) in all.enumerated() {
             if let m = heads[i] { push(); cur = Chapter(title: m.title, part: m.part); left = key(m.title) }
-            // 正文开头又写了一遍题目，可能分成两行写
-            let t = key(x.text)
-            if !left.isEmpty, cur.lines.isEmpty, !t.isEmpty, left.hasPrefix(t) { left = String(left.dropFirst(t.count)); continue }
-            if !left.isEmpty, cur.lines.isEmpty, x.level > 0, t.contains(key(cur.title)) || Tidy.heading(x.text) != nil, x.text.count <= 40 { cur.title = Tidy.trim(x.text).replacingOccurrences(of: "\n", with: " "); left = ""; continue }
+            // 正文开头又写了一遍题目，可能分成两行写。题目上带着的图和注释留下来，放到正文头上
+            let t = key(x.text), keep = String(x.text.filter { Things.index($0) != nil })
+            func rest() { if !keep.isEmpty { cur.lines.append(keep) } }
+            let fresh = cur.lines.allSatisfy { Things.only($0) }
+            if !left.isEmpty, fresh, !t.isEmpty, left.hasPrefix(t) { left = String(left.dropFirst(t.count)); rest(); continue }
+            if !left.isEmpty, fresh, x.level > 0, t.contains(key(cur.title)) || Tidy.heading(plain(x.text)) != nil, x.text.count <= 40 { cur.title = plain(x.text).replacingOccurrences(of: "\n", with: " "); left = ""; rest(); continue }
+            if t.isEmpty, fresh { cur.lines.append(x.text); continue }
             left = ""
-            cur.lines.append(x.text)
+            cur.lines.append(x.level > 0 && !Things.only(x.text) && Things.look(x.text) == nil ? String(Things.head) + x.text : x.text)
         }
         push()
         return b
+    }
+
+    private struct Page { let href: String; var blocks: [Markup.Block]; let raws: [Markup.Raw]; let main: Bool }
+
+    /// 占着位置的一样样认出来：注释找到它的字，图量好大小，分清是插图还是代替字的小图
+    private static func settle(_ pages: inout [Page], _ at: [String: Int], _ z: Zip) -> [Thing] {
+        var things: [Thing] = [], known: [String: Int] = [:], notes: [String: Int] = [:], gone = Set<[Int]>(), swap: [[Int]: String] = [:]
+        func raw(_ c: Character) -> Int? { c.unicodeScalars.first.flatMap { $0.value >= Things.raw ? Int($0.value - Things.raw) : nil } }
+        func put(_ t: Thing) -> String { guard things.count < Things.most else { return t.text }; things.append(t); return String(Things.char(things.count - 1)) }
+        func target(_ href: String, _ from: String) -> (page: Int, id: String)? {
+            let p = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            guard p.count == 2, !p[1].isEmpty else { return nil }
+            return at[p[0].isEmpty ? from : resolve(p[0], from: from)].map { ($0, p[1].removingPercentEncoding ?? p[1]) }
+        }
+        var index: [Int: [String: [Int]]] = [:]                              // 每个文件里，哪个编号罩着哪几段
+        func blocks(_ p: Int, _ id: String) -> [Int] {
+            if index[p] == nil { var m: [String: [Int]] = [:]; for (i, b) in pages[p].blocks.enumerated() { for x in Set(b.ids) { m[x, default: []].append(i) } }; index[p] = m }
+            return index[p]![id] ?? []
+        }
+        let order = pages.indices.sorted { (pages[$0].main ? 0 : 1, $0) < (pages[$1].main ? 0 : 1, $1) }
+
+        // 一、注释。读到一个记号，去它指的地方看看是不是注释；是，就把那几段收进来，正文里不再重复
+        for p in order {
+            for (i, b) in pages[p].blocks.enumerated() where !gone.contains([p, i]) {
+                for c in b.text {
+                    guard let r = raw(c), case .ref(let href, let label, let sure, let icon) = pages[p].raws[r] else { continue }
+                    if href.isEmpty { swap[[p, r]] = put(Thing(kind: .note, text: label)); continue }                    // 注释就写在说明里
+                    func back() { swap[[p, r]] = icon.map { String(Character(Unicode.Scalar(Things.raw + UInt32($0))!)) } ?? label }
+                    guard let t = target(href, pages[p].href) else { back(); continue }
+                    let name = "\(t.page)#\(t.id)"
+                    if let n = notes[name] { swap[[p, r]] = String(Things.char(n)); continue }
+                    let found = blocks(t.page, t.id).filter { !gone.contains([t.page, $0]) }
+                    guard !found.isEmpty, found.count <= 12, !(t.page == p && found.contains(i)) else { back(); continue }
+                    let bs = found.map { pages[t.page].blocks[$0] }, whole = bs.map(\.text).joined(separator: "\n"), hints = bs[0].hints
+                    guard whole.count <= 4000, !bs.contains(where: { $0.level > 0 }) else { back(); continue }
+                    // 凭什么说它是注释：书自己这么写着，或者它也指回来，或者开头是同一个记号
+                    let says = ["footnote", "endnote", "rearnote", "doc-note", "duokan"].contains { hints.contains($0) } || hints.split(separator: " ").contains { $0.contains("note") || $0.hasPrefix("fn") || $0.contains("zhu") }
+                    let returns = whole.contains { d in raw(d).map { if case .ref(let h, _, _, _) = pages[t.page].raws[$0], let o = target(h, pages[t.page].href) { return o.page == p && b.ids.contains(o.id) }; return false } ?? false }
+                    func digits(_ s: some StringProtocol) -> String { String(s.filter { $0.isNumber || "*＊†注".contains($0) }) }
+                    let first = whole.first { !Things.silent($0) }, shown = first.flatMap(raw).flatMap { n -> String? in if case .ref(_, let l, _, _) = pages[t.page].raws[n] { return l }; return nil } ?? String(Tidy.trim(Things.bare(whole)).prefix(6))
+                    let same = !digits(label).isEmpty && digits(shown).hasPrefix(digits(label))
+                    guard says && (sure || returns || same || icon != nil) || returns || sure && same else { back(); continue }
+                    // 注释里面的记号是用来跳回去的，去掉
+                    var text = "", n = 0
+                    for d in whole {
+                        guard Things.special(d) else { text.append(d); continue }
+                        if let k = raw(d) { if case .image(_, let alt, _) = pages[t.page].raws[k] { text += alt.isEmpty ? "□" : alt } else if case .ref(_, let l, _, _) = pages[t.page].raws[k], n > 0, !l.isEmpty, !returns { text += l } }
+                        n += 1
+                    }
+                    text = Tidy.trim(text.replacingOccurrences(of: "↩︎", with: "").replacingOccurrences(of: "↩", with: ""))
+                    if same, let e = lead(text, digits(label)) { text = Tidy.trim(text.dropFirst(e)) }
+                    guard !text.isEmpty else { back(); continue }
+                    swap[[p, r]] = put(Thing(kind: .note, text: text)); notes[name] = things.count - 1
+                    for f in found { gone.insert([t.page, f]) }
+                }
+            }
+        }
+
+        // 二、图和表格
+        for p in order where pages[p].main {
+            var out: [Markup.Block] = []
+            for (i, b) in pages[p].blocks.enumerated() where !gone.contains([p, i]) {
+                var text = "", after: [String] = []
+                let alone = b.text.allSatisfy { Things.special($0) || $0.isWhitespace } && b.text.filter { raw($0) != nil }.count == 1
+                func write(_ c: Character) {
+                    guard let r = raw(c) else { text.append(c); return }
+                    switch pages[p].raws[r] {
+                    case .table(let rows): text += put(Thing(kind: .table, rows: rows))
+                    case .media(let t): text += put(Thing(kind: .media, text: t))
+                    case .ref(_, let label, _, let icon):
+                        if let s = swap[[p, r]] { if s.count == 1, let k = raw(s.first!), k != r { write(s.first!) } else { text += s } }
+                        else if let k = icon { write(Character(Unicode.Scalar(Things.raw + UInt32(k))!)) } else { text += label }
+                    case .image(let src, let alt, let hints):
+                        guard let n = z.find(resolve(src, from: pages[p].href)) else { text += alt; return }
+                        func big(_ w: Int, _ h: Int) -> Bool { !(h <= 72 && w <= h * 4 || !alone && (hints.contains("gaiji") || hints.contains("inline") || hints.contains("em;")) && w <= h * 4) }
+                        if let k = known[n] { let t = things[k]; if t.kind == .figure, !alone { after.append(String(Things.char(k))) } else { text.append(Things.char(k)) }; return }
+                        guard let d = try? z.read(n), let s = Things.size(d).map({ (w: $0.w, h: $0.h) }) ?? (n.lowercased().hasSuffix("svg") ? Things.vector(d) : nil) else { text += alt; return }
+                        guard s.w > 3, s.h > 3 else { return }                                                          // 一个点的图是拿来占位子的
+                        let t = Thing(kind: big(s.w, s.h) ? .figure : .glyph, file: n, w: s.w, h: s.h, text: alt), k = put(t)
+                        known[n] = things.count - 1
+                        if t.kind == .figure, !alone { after.append(k) } else { text += k }
+                    }
+                }
+                for c in b.text { write(c) }
+                var x = b; x.text = text
+                if x.text.contains(where: { !$0.isWhitespace && !Things.silent($0) }) { out.append(x) }
+                else if let m = b.mark, !after.isEmpty { after[0] = after[0]; out.append(Markup.Block(text: after.removeFirst(), mark: m, ids: b.ids)) }
+                out += after.map { Markup.Block(text: $0, ids: b.ids) }
+            }
+            pages[p].blocks = out
+        }
+        return things
+    }
+
+    /// 注释开头自己又写了一遍的记号，占几个字
+    private static func lead(_ s: String, _ mark: String) -> Int? {
+        let c = Array(s)
+        var i = 0, got = ""
+        while i < c.count, i < 8, c[i].isNumber || "[]［］()（）〔〕【】*＊†注.．、:： ".contains(c[i]) { if c[i].isNumber || "*＊†注".contains(c[i]) { got.append(c[i]) }; i += 1 }
+        return got == mark ? i : nil
     }
 
     /// EPUB 3 的目录：nav 里一层层的 <ol>
