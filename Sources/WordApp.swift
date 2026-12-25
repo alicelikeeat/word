@@ -41,7 +41,6 @@ struct RootView: View {
             .padding(.bottom, 8)
         }
         .statusBarHidden()
-        .persistentSystemOverlays(desk.calm ? .hidden : .automatic)
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n).transition(.opacity) } }
         .animation(.easeOut(duration: 0.18), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
