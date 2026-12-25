@@ -166,7 +166,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "shots-${{ matrix.part }}", path: shots, if-no-files-found: ignore }
+        with: { name: "shots-${{ matrix.part }}", path: "shots/*.png", if-no-files-found: ignore }
 
   release:
     needs: [linux, test]
@@ -203,12 +203,12 @@ jobs:
         with: { fetch-depth: 0 }
       - name: Check the tested run
         run: |
-          # 可以写几次运行：[发布自 111 222]。安装包取第一次的；几次的 App 代码必须都和现在一字不差，每一份测试至少在其中一次里过了
+          # 可以写几次运行：[发布自 111 222]。安装包取第一次的；几次的 App 代码必须都和现在一字不差，每一份测试至少在其中一次里过了（看「Test」那一步；后面存截图没存上不算测试没过）
           RUNS=$(printf '%s' "$MSG" | grep -oE '\[发布自 [0-9 ]+\]' | grep -oE '[0-9]+'); RUN=$(echo $RUNS | cut -d' ' -f1); : > ok.txt
           for r in $RUNS; do
             SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r" --jq .head_sha); echo "run $r sha $SHA"
             git diff --exit-code "$SHA" HEAD -- Sources Library project.yml VERSION
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?per_page=50" --jq '.jobs[]|select(.conclusion=="success")|.name' | tee -a ok.txt
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?per_page=50" --jq '.jobs[]|select(.conclusion=="success" or any(.steps[]; .name=="Test" and .conclusion=="success"))|.name' | tee -a ok.txt
           done
           grep -qx linux ok.txt
           # 要过的是现在这份说明里写的每一份；最后一次运行的测试代码要和现在一样
