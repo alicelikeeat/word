@@ -238,6 +238,7 @@ enum Layout {
         out.carets = Array(repeating: .zero, count: chars.count + 1)
         guard total > 0 else { out.height = s.pitch; return out }
         let words = NSMutableAttributedString(string: str, attributes: [.font: face.font(s.size)])
+        dress(words, face.font(s.size))
         var one = [CGGlyph](repeating: 0, count: 1), adv = CGSize.zero
         CTFontGetGlyphsForCharacters(face.font(s.size), [0x6C38], &one, 1)                       // 永
         CTFontGetAdvancesForGlyphs(face.font(s.size), .horizontal, one, &adv, 1)
@@ -412,6 +413,18 @@ enum Layout {
         }
     }
 
+    /// 拍来的字体缺的字，一个个指定从哪款借。交给 CoreText 挑的话，它会顺着前一个字用下去，同一个「今」前后两个样
+    private static func dress(_ s: NSMutableAttributedString, _ font: UIFont) {
+        guard !Foundry.near(font.fontName).isEmpty, let list = font.fontDescriptor.object(forKey: .cascadeList) as? [UIFontDescriptor] else { return }
+        let t = s.string as NSString, from = list.map { UIFont(descriptor: $0, size: font.pointSize) }; var i = 0
+        func has(_ f: UIFont, _ u: [UInt16]) -> Bool { var g = [CGGlyph](repeating: 0, count: u.count); return CTFontGetGlyphsForCharacters(f, u, &g, u.count) }
+        while i < t.length {
+            let r = t.rangeOfComposedCharacterSequence(at: i), u = Array(t.substring(with: r).utf16); i = r.location + r.length
+            guard let c = u.first, c >= 0x2E80 || (0x2010...0x2027).contains(c), !has(font, u), let f = from.first(where: { has($0, u) }) else { continue }
+            s.addAttribute(.font, value: f, range: r)
+        }
+    }
+
     /// 让 CoreText 挑字体、补缺字、合并组合符号，位置我们自己排
     private static func shape(_ chars: [Character], _ font: UIFont) -> [[Piece]] {
         var out = [[Piece]](repeating: [], count: chars.count)
@@ -420,7 +433,8 @@ enum Layout {
         var map = [Int](); map.reserveCapacity(total)
         for (i, c) in chars.enumerated() { for _ in 0..<c.utf16.count { map.append(i) } }
         guard map.count == total else { return out }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: str, attributes: [.font: font, .ligature: 0]))
+        let words = NSMutableAttributedString(string: str, attributes: [.font: font, .ligature: 0]); dress(words, font)
+        let line = CTLineCreateWithAttributedString(words)
         for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
             let n = CTRunGetGlyphCount(run)
             guard n > 0, let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String] else { continue }

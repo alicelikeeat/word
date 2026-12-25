@@ -620,6 +620,13 @@ final class WordTests: XCTestCase {
         let shop = Foundry.shop()
         for x in shop { print("苹果字体 \(x.ps) \(x.name) \(x.kind)") }
         print("苹果字体一共", shop.count)
+        if shop.isEmpty {
+            // 模拟器列不出来，就照名字直接要一次，看看系统肯不肯给
+            for ps in ["STXingkaiSC-Light", "STXingkai-SC-Light", "STLibianSC-Regular", "STLibian-SC-Regular"] {
+                let box = Box(), done = XCTestExpectation(description: ps); Task.detached { box.ok = await Foundry.fetch(ps) { _ in }; done.fulfill() }
+                _ = XCTWaiter.wait(for: [done], timeout: 20); print("苹果字体 照名字要", ps, box.ok.map(String.init) ?? "20 秒没完")
+            }
+        }
         try XCTSkipIf(shop.isEmpty, "这台模拟器列不出能下的字体")
         XCTAssertEqual(Set(shop.map(\.ps)).count, shop.count); XCTAssertEqual(Set(shop.map(\.name)).count, shop.count)
         XCTAssertFalse(shop.contains { $0.name.isEmpty })
