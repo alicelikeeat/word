@@ -387,6 +387,7 @@ final class WordUITests: XCTestCase {
         app.buttons["目录"].tap(); sleep(1); app.buttons["章-1"].tap(); sleep(3)
         for n in ["page", "scroll", "sutra", "bound"] {
             if n != "page" { app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-\(n)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3) }
+            app.buttons["目录"].tap(); sleep(1); app.buttons["章-1"].tap(); sleep(3)
             shot("72-图-\(n)-1")
             if n == "page" { swipe(at(0.5, 0.75), at(0.5, 0.2)) } else { swipe(at(0.15, 0.4), at(0.75, 0.4)) }
             sleep(3); shot("73-图-\(n)-2")
@@ -394,6 +395,7 @@ final class WordUITests: XCTestCase {
             sleep(3); shot("74-图-\(n)-3")
         }
         app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-page"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+        app.buttons["目录"].tap(); sleep(1); app.buttons["章-1"].tap(); sleep(3)
         // 注释在记号旁边弹出来，再点一下收起；没有起键盘
         let n = app.descendants(matching: .any).matching(identifier: "footnote").firstMatch
         XCTAssertTrue(n.waitForExistence(timeout: 10)); let f = n.frame; tap(f.midX, f.midY); sleep(2)

@@ -24,8 +24,7 @@ final class ThingTests: XCTestCase {
         let c = b.chapters.map { $0.lines.map { show($0, b.things) } }
         XCTAssertEqual(c[0], ["<figure:cover.jpg>"])
         XCTAssertEqual(c[1], [
-            "<note:选自张岱《陶庵梦忆》卷三。>",
-            "崇祯五年十二月，余住西<glyph:g1.png湖>。大雪三日<note:大雪三日，见《陶庵梦忆》。>，湖中人鸟声俱绝。",
+            "<note:选自张岱《陶庵梦忆》卷三。>崇祯五年十二月，余住西<glyph:g1.png湖>。大雪三日<note:大雪三日，见《陶庵梦忆》。>，湖中人鸟声俱绝。",
             "<figure:wide.jpg雪后的湖山>", "图一　雪后的湖山",
             "是日更定矣，余拏一小<glyph:g2.png>，拥毳衣炉火，<b>独往湖心亭看雪</b>。雾凇沆砀，<b>天与云与山与水</b>，上下一白。",
             "<h>湖上影子", "<q>湖上影子，惟长堤一痕、湖心亭一点、与余舟一芥，", "<q>舟中人两三粒而已。",
@@ -101,8 +100,8 @@ final class ThingTests: XCTestCase {
 
     func testWords() throws {
         let b = try book(), l = b.chapters[1].lines
-        XCTAssertEqual(Things.words(l[1], b.things), "崇祯五年十二月，余住西湖。大雪三日，湖中人鸟声俱绝。")
-        XCTAssertEqual(Things.words(l[2], b.things, spoken: true), "图：雪后的湖山")
+        XCTAssertEqual(Things.words(l[0], b.things), "崇祯五年十二月，余住西湖。大雪三日，湖中人鸟声俱绝。")
+        XCTAssertEqual(Things.words(l[1], b.things, spoken: true), "图：雪后的湖山")
         XCTAssertEqual(b.count, b.chapters.reduce(0) { $0 + $1.lines.reduce(0) { $0 + Things.words($1, []).filter { !$0.isWhitespace }.count } })
         for (t, y) in [("[1]", true), ("①", true), ("*", true), ("注3", true), ("〔12〕", true), ("第一回", false), ("a", false), ("12345", false), ("注", true), ("见", false)] { XCTAssertEqual(Markup.noted(t), y, t) }
     }

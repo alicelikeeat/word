@@ -468,12 +468,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let near = bounds.insetBy(dx: -bounds.width * 0.8, dy: -bounds.height * 0.6), gone = near.insetBy(dx: -bounds.width * 0.5, dy: -bounds.height * 0.5)
         for p in board.plates {
             guard let s = board.scroll(p.stream) else { continue }
-            let r = screen(p.rect, in: s)
+            let r = screen(p.rect, in: s), o = origin(s).y, fade = p.form.flat && !isFar ? (o + 744 * k - lifted)...(o + 784 * k - lifted) : nil
             if let v = plates[p.key] {
-                if gone.intersects(r) { v.place(r) } else { v.removeFromSuperview(); plates[p.key] = nil }
+                if gone.intersects(r) { v.place(r, fade: fade) } else { v.removeFromSuperview(); plates[p.key] = nil }
             } else if near.intersects(r), !isFar || plates.count < 16 {
                 let v = PlateView(p, look(of: p)) { [weak self] in self?.wake() }
-                insertSubview(v, at: 0); v.place(r); plates[p.key] = v
+                insertSubview(v, at: 0); v.place(r, fade: fade); plates[p.key] = v
             }
         }
         for (key, v) in plates where v.superview == nil { plates[key] = nil }

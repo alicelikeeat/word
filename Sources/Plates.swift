@@ -12,11 +12,25 @@ enum Pictures {
         return UIImage(cgImage: i)
     }
 
+    /// 是不是白底的图：缩成小小一张，数一数白的地方占多少
+    static func pale(_ i: UIImage) -> Bool {
+        guard let c = i.cgImage else { return true }
+        var g = [UInt8](repeating: 255, count: 32 * 32)
+        g.withUnsafeMutableBytes { raw in
+            guard let x = CGContext(data: raw.baseAddress, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            x.setFillColor(gray: 1, alpha: 1); x.fill(CGRect(x: 0, y: 0, width: 32, height: 32)); x.interpolationQuality = .medium; x.draw(c, in: CGRect(x: 0, y: 0, width: 32, height: 32))
+        }
+        return g.filter { $0 > 228 }.count > 32 * 32 * 45 / 100
+    }
+
     /// 图、表格、放不了的东西，都变成一张能放的图
     @MainActor static func image(_ t: Thing, _ folder: URL, _ face: Face, _ ink: UIColor, _ size: CGSize, _ done: @escaping (UIImage?) -> Void) {
         guard t.kind == .figure, !t.file.isEmpty else { return done(Grids.draw(t, face, ink)) }
         let u = folder.appendingPathComponent(t.file)
-        if u.pathExtension == "svg" { return Vector.draw(u, size, done) }
+        if u.pathExtension == "svg" {
+            let k = min(size.width / CGFloat(max(1, t.w)), size.height / CGFloat(max(1, t.h)))
+            return Vector.draw(u, CGSize(width: CGFloat(t.w) * k, height: CGFloat(t.h) * k)) { done($0 ?? Grids.draw(Thing(kind: .figure, text: t.text), face, ink)) }
+        }
         let most = max(size.width, size.height) * 3
         DispatchQueue.global(qos: .userInitiated).async {
             let i = load(u, most)
@@ -48,7 +62,7 @@ enum Pictures {
     private var over = false
     private func finish(_ i: UIImage?) { guard !over else { return }; over = true; done(i); Self.busy.removeAll { $0 === self } }
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
-        let c = WKSnapshotConfiguration(); c.rect = CGRect(origin: .zero, size: size); c.snapshotWidth = NSNumber(value: Double(size.width) * 2)
+        let c = WKSnapshotConfiguration(); c.rect = CGRect(origin: .zero, size: size); c.snapshotWidth = NSNumber(value: Double(size.width))
         w.takeSnapshot(with: c) { [weak self] i, _ in self?.finish(i) }
     }
     func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { finish(nil) }
@@ -72,13 +86,21 @@ final class PlateView: UIView {
             backgroundColor = SlipView.paper.map { UIColor(patternImage: $0) } ?? .white
             layer.shadowColor = UIColor.black.cgColor; layer.shadowOpacity = 0.28; layer.shadowRadius = 2; layer.shadowOffset = CGSize(width: 0, height: 1)
             if l.dark { alpha = 0.86 }
-        } else { layer.compositingFilter = "multiplyBlendMode" }
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
     func same(_ p: Board.Plate, _ l: Look) -> Bool { p.stream == plate.stream && p.thing == plate.thing && p.rect.size == plate.rect.size && p.bag === plate.bag && l == look }
 
-    func place(_ r: CGRect) {
+    /// fade：白页下边是印章，图和字一样到那里淡进纸里
+    func place(_ r: CGRect, fade: ClosedRange<CGFloat>? = nil) {
+        if let f = fade, r.maxY > f.lowerBound, r.height > 1 {
+            let g = layer.mask as? CAGradientLayer ?? { let g = CAGradientLayer(); g.colors = [UIColor.black.cgColor, UIColor.clear.cgColor]; layer.mask = g; return g }()
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            g.frame = CGRect(origin: .zero, size: r.size)
+            g.startPoint = CGPoint(x: 0.5, y: (f.lowerBound - r.minY) / r.height); g.endPoint = CGPoint(x: 0.5, y: (f.upperBound - r.minY) / r.height)
+            CATransaction.commit()
+        } else if layer.mask != nil { layer.mask = nil }
         let edge: CGFloat = look.mounted ? 7 * r.width / max(1, plate.rect.width) : 0
         if frame != r { frame = r }
         image.frame = bounds.insetBy(dx: edge, dy: edge)
@@ -89,6 +111,8 @@ final class PlateView: UIView {
         Pictures.image(t, plate.bag.folder, Multiverse.face(look.face), UIColor(red: CGFloat(look.ink.x), green: CGFloat(look.ink.y), blue: CGFloat(look.ink.z), alpha: 1), want) { [weak self] i in
             guard let self else { return }
             self.image.image = i
+            // 白底的线描、图表，白底就是纸；照片和彩图本来有自己的颜色，盖在纸上，不让纸色染脏
+            if !self.look.mounted { self.layer.compositingFilter = t.kind != .figure || i.map(Pictures.pale) ?? true ? "multiplyBlendMode" : nil }
             self.fitTable()
             if self.image.alpha == 0 { UIView.animate(withDuration: 0.25) { self.image.alpha = 1 } }
             self.ready()

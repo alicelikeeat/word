@@ -361,6 +361,10 @@ enum Reader {
             if !left.isEmpty, fresh, x.level > 0, t.contains(key(cur.title)) || Tidy.heading(plain(x.text)) != nil, x.text.count <= 40 { cur.title = plain(x.text).replacingOccurrences(of: "\n", with: " "); left = ""; rest(); continue }
             if t.isEmpty, fresh { cur.lines.append(x.text); continue }
             left = ""
+            // 题目上的注释号写在头一段前面，不单独占一行
+            if x.level == 0, let l = cur.lines.last, !t.isEmpty, l.allSatisfy({ c in Things.index(c).map { b.things[$0].kind == .note } ?? false }) {
+                cur.lines[cur.lines.count - 1] = x.text.first == Things.quote ? String(Things.quote) + l + x.text.dropFirst() : l + x.text; continue
+            }
             cur.lines.append(x.level > 0 && !Things.only(x.text) && Things.look(x.text) == nil ? String(Things.head) + x.text : x.text)
         }
         push()
