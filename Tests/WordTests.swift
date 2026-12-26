@@ -120,16 +120,21 @@ final class WordTests: XCTestCase {
 
     /// 材质库里的每一份都读得出来，照片、颜色、出处齐全
     func testLibraryIsComplete() {
-        XCTAssertEqual(Multiverse.materials.map(\.id), ["paper-old", "indigo-gold", "silk", "lacquer-shell", "paper-new", "paper-book"])
-        XCTAssertEqual(Multiverse.materials.map(\.craft), [.ink, .gold, .silk, .shell, .press, .ink])
-        XCTAssertEqual(Multiverse.materials.map(\.dark), [false, true, false, true, false, false])
+        let old = Multiverse.materials.prefix(6), new = Multiverse.materials.dropFirst(6)
+        XCTAssertEqual(old.map(\.id), ["paper-old", "indigo-gold", "silk", "lacquer-shell", "paper-new", "paper-book"])
+        XCTAssertEqual(old.map(\.craft), [.ink, .gold, .silk, .shell, .press, .ink])
+        XCTAssertEqual(old.map(\.dark), [false, true, false, true, false, false])
+        // 原来六种一点不变；新加的十二种会反光，各自配着一门手艺
+        for m in old { XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }
+        XCTAssertEqual(new.map(\.id), ["bronze", "stone", "bamboo", "fleck", "purple", "goldleaf", "crackle", "jade", "enamel", "silk-gold", "kesi", "peacock"])
+        for m in new { XCTAssertNotNil(m.ground, m.id); XCTAssertNotNil(Skin.find(m.pair), m.id) }
         for m in Multiverse.materials {
             XCTAssertFalse(m.work.isEmpty, m.id); XCTAssertEqual(m.license, "CC0-1.0", m.id)
             let f = Library.folder.appending(path: m.id)
             let c = Photos.pixels(f.appending(path: "base.jpg"), Photos.width, Photos.height, gray: false)
             XCTAssertTrue(c != nil, m.id); XCTAssertTrue(Photos.pixels(f.appending(path: "height.jpg"), Photos.width, Photos.height, gray: true) != nil, m.id)
             // 照片的平均颜色和标着的底色对得上
-            guard let c else { continue }
+            guard let c, m.ground == nil else { continue }           // 会反光的那些，标的是照着光画出来的颜色
             let some = stride(from: 0, to: c.count, by: 4 * 997), n = Float(some.underestimatedCount)
             var sum = SIMD3<Float>.zero
             for i in some { sum += SIMD3(Float(c[i]), Float(c[i + 1]), Float(c[i + 2])) }
@@ -157,9 +162,9 @@ final class WordTests: XCTestCase {
     /// 显存里的照片必须和文件里的一模一样，差一段纸上就有白块
     func testPhotosReachTheGPUWhole() throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), queue = try XCTUnwrap(device.makeCommandQueue())
-        let start = Date(), t = try XCTUnwrap(Photos.materials(device, queue))
+        let start = Date(), all = Array(Multiverse.materials.prefix(8)), t = try XCTUnwrap(Photos.materials(device, queue, all))
         print("材料读入用了 \(Date().timeIntervalSince(start)) 秒")
-        let w = Photos.width, h = Photos.height, one = w * h * 4, all = Multiverse.materials
+        let w = Photos.width, h = Photos.height, one = w * h * 4
         let back = try XCTUnwrap(device.makeBuffer(length: one * all.count, options: .storageModeShared))
         let cb = try XCTUnwrap(queue.makeCommandBuffer()), b = try XCTUnwrap(cb.makeBlitCommandEncoder())
         for i in all.indices {
@@ -281,6 +286,55 @@ final class WordTests: XCTestCase {
         for _ in 0..<50 { let n = Multiverse.random(not: u); XCTAssertNotEqual(n.face, u.face); XCTAssertNotEqual(n.material, u.material); u = n }
         XCTAssertEqual(Set(Multiverse.materials.map(\.id)).count, Multiverse.materials.count)
         XCTAssertEqual(Set(Multiverse.faces.map(\.id)).count, Multiverse.faces.count)
+    }
+
+    // MARK: 字的材质
+
+    /// 十七种手艺编号不重，都有样子图；小字配哪种底都读得清
+    func testSkinsAreReadableOnEveryGround() {
+        XCTAssertEqual(Skin.all.count, 17); XCTAssertEqual(Set(Skin.all.map(\.id)).count, 17)
+        for s in Skin.all {
+            XCTAssertNotNil(Photos.image(Library.folder.appending(path: "skins/\(s.id).jpg")), s.id)
+            for m in Multiverse.materials {
+                let p = Skin.packed(s, on: m)
+                XCTAssertEqual(p.count, 6); XCTAssertEqual(p[0].w, Float(s.craft))
+                for c in [p[4], p[5]] { let v = SIMD3(c.x, c.y, c.z); XCTAssertGreaterThan(Maker.contrast(m.base + (v - m.base) * m.depth, m.base), 4.2, "\(s.name) 写在 \(m.name)") }
+            }
+        }
+        let plain = Skin.packed(nil, on: Multiverse.material("paper-old"))
+        XCTAssertEqual(plain[0].w, -1); XCTAssertEqual(plain[1].w, -1)
+    }
+
+    /// 换底时字跟着换成那种底配的手艺；自己挑过的不动
+    func testSkinIsSavedWithTheUniverse() throws {
+        var u = Universe(); XCTAssertNil(u.skin); u.skin = "diamond"
+        XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)).skin, "diamond")
+        XCTAssertNil(try JSONDecoder().decode(Universe.self, from: Data(#"{"face":"xia","material":"silk"}"#.utf8)).skin)
+    }
+
+    private func glyph(_ c: Character, _ n: Int) -> [UInt8] {
+        var d = [UInt8](repeating: 0, count: n * n); let f = Multiverse.face("mashan").font(CGFloat(n) * 0.62)
+        d.withUnsafeMutableBytes { raw in
+            let x = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+            UIGraphicsPushContext(x); x.translateBy(x: 0, y: CGFloat(n)); x.scaleBy(x: 1, y: -1)
+            NSString(string: String(c)).draw(at: CGPoint(x: CGFloat(n) * 0.17, y: CGFloat(n) * 0.1), withAttributes: [.font: f, .foregroundColor: UIColor.white]); UIGraphicsPopContext()
+        }
+        return d
+    }
+
+    /// 切钻石：盖得住整个字，不溢出，不碎；有洞的字洞还在
+    func testAnyCharacterCanBeCut() {
+        let n = 512, start = Date()
+        for c in "夜回永" {
+            let g = glyph(c, n); var ids = [UInt8](repeating: 0, count: n * n * 2), t = [Float](repeating: 0, count: 420 * 16)
+            let k = Int(gem_cut(g, Int32(n), 0.6, 7, 420, 2, &ids, &t)); XCTAssertGreaterThan(k, 20, "\(c)"); XCTAssertLessThan(k, 260, "\(c)")
+            var inside = 0, hit = 0, over = 0
+            for i in 0..<n * n { let on = ids[i * 2] > 0 || ids[i * 2 + 1] & 15 > 0; if g[i] > 200 { inside += 1; if on { hit += 1 } } else if g[i] == 0, on { over += 1 } }
+            XCTAssertGreaterThan(Double(hit) / Double(inside), 0.96, "\(c)"); XCTAssertLessThan(Double(over) / Double(inside), 0.06, "\(c)")
+            XCTAssertEqual(t[0], 15); XCTAssertEqual(t[1], Float(k)); XCTAssertFalse(t.contains { !$0.isFinite }, "\(c)")
+            for row in Int32(0)...1 { var st = [Float](repeating: 0, count: 48); let m = gem_set(g, Int32(n), 1, row, &st); XCTAssertGreaterThanOrEqual(m, row == 0 ? 1 : 0); XCTAssertLessThanOrEqual(m, 6) }
+        }
+        print("切三个字用了 \(Date().timeIntervalSince(start)) 秒")
     }
 
     // MARK: 四种样子

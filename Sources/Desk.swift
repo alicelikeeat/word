@@ -127,6 +127,7 @@ final class Desk: NSObject, UITextViewDelegate {
         // 截图用：把第一卷换到指定的宇宙
         if let i = args.firstIndex(of: "-world"), i + 2 < args.count, !paper.streams.isEmpty {
             paper.streams[0].universe = Universe(face: args[i + 1], material: args[i + 2], form: i + 3 < args.count ? Form(rawValue: args[i + 3])?.rawValue : nil)
+            paper.streams[0].universe.skin = i + 4 < args.count && Skin.find(args[i + 4]) != nil ? args[i + 4] : Multiverse.material(args[i + 2]).pair
         }
         if args.contains("-dark") { view.overrideUserInterfaceStyle = .dark }
         #endif
@@ -597,6 +598,9 @@ final class Desk: NSObject, UITextViewDelegate {
         view.read(view.current, at: 0)
     }
 
+    /// 单换字的材质；空的是用底子原来的写法
+    func wear(skin: String?) { universe.skin = skin; dress() }
+
     func wear(face: String? = nil, material: String? = nil) {
         if let face { universe.face = face; universe.hand = nil }
         guard let material else { return dress() }
@@ -604,6 +608,8 @@ final class Desk: NSObject, UITextViewDelegate {
         let id = view.current
         view.stock(paper.streams.filter { $0.id != id }.map(\.universe.material) + [material]) { [weak self] in
             guard let self, self.view.current == id else { return }
+            // 字的材质还是上一种底配的那一门，就跟着换成新底配的；自己挑过的不动
+            if self.universe.skin == Multiverse.material(self.universe.material).pair { self.universe.skin = Multiverse.material(material).pair }
             self.universe.material = material
             self.dress()
         }
@@ -726,7 +732,7 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     /// 穿越：随便去一个没去过的宇宙
-    func jump() { let n = Multiverse.random(not: universe); wear(face: n.face, material: n.material) }
+    func jump() { let n = Multiverse.random(not: universe); universe.skin = Multiverse.material(universe.material).pair; wear(face: n.face, material: n.material) }
 
     private func dress() {
         if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { paper.streams[s].universe = universe }

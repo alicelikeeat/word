@@ -38,5 +38,7 @@ for i in ids:
     # 正文 20 点，标准要求 3 以上，这里要到 4
     print(i, "字和底的对比", round(c, 1))
     if c < 4: bad.append(f"{i}: 字看不清 {c:.1f}")
+for i in __import__("re").findall(r'Skin\(id: "([\w-]+)"', (root.parent / "Sources/Skins.swift").read_text()):
+    if not (root / "skins" / f"{i}.jpg").exists(): bad.append(f"字的材质 {i} 没有样子图")
 print("\n".join(bad) or f"{len(ids)} 份都齐")
 sys.exit(bool(bad))

@@ -37,6 +37,78 @@
       "name": "书页",
       "path": "paper-book/material.json",
       "license": "CC0-1.0"
+    },
+    {
+      "id": "bronze",
+      "name": "青铜",
+      "path": "bronze/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "stone",
+      "name": "石碑",
+      "path": "stone/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "bamboo",
+      "name": "竹",
+      "path": "bamboo/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "fleck",
+      "name": "洒金笺",
+      "path": "fleck/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "purple",
+      "name": "紫笺",
+      "path": "purple/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "goldleaf",
+      "name": "金箔",
+      "path": "goldleaf/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "crackle",
+      "name": "裂纹瓷",
+      "path": "crackle/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "jade",
+      "name": "古玉",
+      "path": "jade/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "enamel",
+      "name": "珐琅",
+      "path": "enamel/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "silk-gold",
+      "name": "青绸",
+      "path": "silk-gold/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "kesi",
+      "name": "缂丝地",
+      "path": "kesi/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "peacock",
+      "name": "孔雀羽",
+      "path": "peacock/material.json",
+      "license": "CC0-1.0"
     }
   ]
 }
