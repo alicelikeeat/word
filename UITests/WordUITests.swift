@@ -24,7 +24,7 @@ final class WordUITests: XCTestCase {
     /// 帧数、写还是读、字体、材质、改了几处、第几卷、展开多远、远近
     private var probe: [String] { app.staticTexts["probe"].label.components(separatedBy: "|") }
     private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-    private func book(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
+    private func book(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND identifier != '批的哪一句'", s)).firstMatch }
     private func tap(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap() }
     private func swipe(_ a: XCUICoordinate, _ b: XCUICoordinate) { a.press(forDuration: 0.02, thenDragTo: b) }
     /// 等键盘真的起来了再打字，等字真的到了纸上再往下走
@@ -408,7 +408,7 @@ final class WordUITests: XCTestCase {
 
     /// 四种样子里都试：上下怎么滑都还在这一本，点一下是批注、长按才改字，点角上的印才出来，出来以后点一下照样写
     func testCalm() {
-        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain"]; app.launch(); sleep(6)
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(5)
         // 平时：斜着划还是在读，不换卷；明明白白往上拉才换
         let here = probe[5]
         swipe(at(0.25, 0.6), at(0.66, 0.42)); sleep(2); XCTAssertEqual(probe[5], here, "斜着划换卷了"); XCTAssertGreaterThan(Int(probe[6]) ?? 0, 30)
