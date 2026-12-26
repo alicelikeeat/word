@@ -300,9 +300,11 @@ final class WordTests: XCTestCase {
             for m in Multiverse.materials {
                 let p = Skin.packed(s, on: m)
                 XCTAssertEqual(p.count, 6); XCTAssertEqual(p[0].w, Float(s.craft))
-                for c in [p[4], p[5]] { let v = SIMD3(c.x, c.y, c.z); XCTAssertGreaterThan(Maker.contrast(m.base + (v - m.base) * m.depth, m.base), 4.2, "\(s.name) 写在 \(m.name)") }
+                for (c, want) in [(p[4], s.text), (p[5], s.mine)] { let v = SIMD3(c.x, c.y, c.z); XCTAssertGreaterThan(Maker.contrast(m.base + (v - m.base) * m.depth, m.base), Skin.vivid(want) > 0.3 ? 3.1 : 4.2, "\(s.name) 写在 \(m.name)") }
             }
         }
+        // 青铜上的小字还是金的，石碑上的还是朱的
+        for (k, m) in [("inlay", "bronze"), ("vermilion", "stele")] { let c = Skin.packed(Skin.find(k), on: Multiverse.material(m))[4]; XCTAssertGreaterThan(Skin.vivid(SIMD3(c.x, c.y, c.z)), 0.4, m); XCTAssertGreaterThan(c.x, 0.33, m) }
         let plain = Skin.packed(nil, on: Multiverse.material("paper-old"))
         XCTAssertEqual(plain[0].w, -1); XCTAssertEqual(plain[1].w, -1)
     }
