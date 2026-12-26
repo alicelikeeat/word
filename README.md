@@ -99,6 +99,7 @@
 | `Desk.swift` | 读、写、圈、升级、换宇宙 |
 | `AI.swift` | 苹果的本机模型（Foundation Models）。文字不离开手机 |
 | `Latin.swift` | 英文字体的清单，和每种中文字体配哪一种 |
+| `Twin.swift` | 中英对照：拆开对照书、把两个版本的章和段对齐、把译文挂到原文那一段上 |
 | `Universe.swift` | 字体的清单，和怎么读一份材质 |
 | `WordApp.swift` | 印章和纸条。界面里没有玻璃 |
 
