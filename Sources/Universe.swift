@@ -65,8 +65,8 @@ struct Material: Identifiable {
     /// 换上这种底时，字先配哪门手艺
     let pair: String?
     var own: Bool { id.hasPrefix("own-") }
-    /// 底的脾气。kind：0 平常，1 洒金，2 孔雀羽，3 绸缎，4 金箔；look：高光、凹凸、磨得多平、明暗；temper：吸水、软、顺纹、脆（负的是韧）
-    struct Ground { let kind: Int, look: SIMD4<Float>, temper: SIMD4<Float> }
+    /// 底的脾气。quiet：小字底下的花纹淡几成；kind：0 平常，1 洒金，2 孔雀羽，3 绸缎，4 金箔；look：高光、凹凸、磨得多平、明暗；temper：吸水、软、顺纹、脆（负的是韧）
+    struct Ground { let kind: Int, look: SIMD4<Float>, temper: SIMD4<Float>; var quiet: Float = 0 }
     /// 原来几种底的脾气：漆不吸水也不软，绢软，纸吸水
     var temper: SIMD4<Float> { craft == .shell ? .zero : craft == .silk ? SIMD4(0.4, 1, 0, 0) : SIMD4(0.9, 0.8, 0, 0) }
     /// 照片从哪里来
@@ -117,7 +117,7 @@ struct Material: Identifiable {
         painting = rgb("painting") ?? (light ? .zero : text * 0.8)
         strength = (value("painting_strength") as? NSNumber)?.floatValue ?? 1
         func four(_ v: Any?) -> SIMD4<Float>? { (v as? [NSNumber]).flatMap { $0.count == 4 ? SIMD4($0[0].floatValue, $0[1].floatValue, $0[2].floatValue, $0[3].floatValue) : nil } }
-        if let g = value("ground") as? [String: Any], let k = (g["kind"] as? NSNumber)?.intValue, (0...4).contains(k), let l = four(g["look"]), let t = four(g["temper"]) { ground = Ground(kind: k, look: l, temper: t) } else { ground = nil }
+        if let g = value("ground") as? [String: Any], let k = (g["kind"] as? NSNumber)?.intValue, (0...4).contains(k), let l = four(g["look"]), let t = four(g["temper"]) { ground = Ground(kind: k, look: l, temper: t, quiet: min(0.8, max(0, (g["quiet"] as? NSNumber)?.floatValue ?? 0))) } else { ground = nil }
         pair = value("pair") as? String
         let s = j["source"] as? [String: Any]
         work = s?["work"] as? String ?? ""; holder = s?["name"] as? String ?? ""

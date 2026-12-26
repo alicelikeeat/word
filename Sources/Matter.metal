@@ -19,7 +19,7 @@ struct Inst {
 // u[2] 光、夜里、几块圈选；u[3] 字模每点多少像素、每卷多高、卷与卷隔多远、键盘把印章抬高了多少
 // u[4..6] 圈选；u[7...] 卷子，三格一卷：右上角在屏幕哪里、多长、画从哪里开始；
 // 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸
-// h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的；最后一格是闪光能比白纸亮多少）
+// h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的）。正文那格的最后一个数：整数是题目到哪里为止，小数是小字底下的花纹淡几成；最后一格是闪光能比白纸亮多少
 constant int SEL = 4, ROW = 7, EACH = 3, ST = 5, HS = 6;
 constant float PXPT = 2.975, DRY = 5.;                                  // 照片里 2600 像素 = 画心 874 点
 
@@ -111,6 +111,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     float2 two = gly.sample(s, uv, pg, level(lb)).xy; float cov = two.x, a = gly.sample(s, uv, pg, level(max(.55, lb))).x;
     float inner = gly.sample(s, uv, pg, level(max(2.4, lb + 1.))).x;
     float4 pap = photo(tex, i.mat, i.lp, i.row, u); float fb = pap.w * near; float3 rel = pap.rgb / max(q[0].rgb, float3(.02));
+    if (h[1].w > -.5 && i.ink != 2) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
     bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
     float3 tone = ai ? q[3].rgb : worn ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
 
@@ -159,11 +160,20 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         Craft c = craft(tex, ra, rb, i.mat, i.lp, i.row, i.pos.xy / u[0].w, u, h);
         c.page = uint(i.relief + .5); c.at = i.uv; c.scale = float2(i.cell / (i.span * PXPT)); c.lo2 = i.lo + .5 / 1024.; c.hi2 = i.lo + i.cell - .5 / 1024.;
         c.org0 = px - (i.uv - i.lo) / c.scale; c.px1 = PXPT / (u[0].z * u[0].w); c.ids = ids; c.leaf = uint(i.relief + .5); c.fine = float2(4096.); bool stone = c.hd.kind >= 15 && c.hd.kind <= 17;
-        if (stone) { c.cut = cuts + (i.gem < 0 ? 0 : i.gem); if (i.gem < 0 || c.cut[0].y < .5) { c.hd.kind = 14; stone = false; } }        // 钻石还没切好，先是一个银的、金的字
-        float ready = smoothstep(.2, .5, c.A(px).y) * near;             // 还没量好的先按平常的写法画
+        // 钻石还没切好，先是一块没开的暗料（镶钻的先是金字），切好了慢慢亮起来；位子不够、切不了的一直是银字
+        float grow = 1.; float3 raw = c.hd.kind == 15 ? c.hd.c1 * .14 : c.hd.c1;
+        if (stone) {
+            c.cut = cuts + (i.gem < 0 ? 0 : i.gem);
+            if (i.gem < 0) { c.hd.kind = 14; stone = false; }
+            else if (c.cut[0].y < .5) { c.hd.kind = 14; c.hd.c1 = raw; stone = false; }
+            else { float dt = u[1].x - c.cut[0].w; grow = u[1].x <= 0. || dt < 0. ? 1. : smoothstep(0., .5, dt); }
+        }
+        float have = smoothstep(.2, .5, c.A(px).y), ready = have * near; // 还没量好的先按平常的写法画，淡淡一个字影
+        out *= mix(.42, 1., have); a *= mix(.42, 1., have);
         if (ready > 0) {
             float3 b0, t = gam(c.shade(px, b0)); b0 = gam(b0);
-            if (stone) { float un = c.cut[0].z; float2 w = px - c.org0; float g = star(w, i.s0, un, c.px1) + star(w, i.s1, un, c.px1) + star(w, i.s2, un, c.px1) + star(w, i.s3, un, c.px1); t = 1. - (1. - saturate(t)) * (1. - saturate(float3(1., .99, .965) * g * 1.3)); blaze = h[5].w * smoothstep(.35, 1., g) * ready; }
+            if (stone && grow < 1.) { Craft d = c; d.hd.kind = 14; d.hd.c1 = raw; float3 b1; t = mix(gam(d.shade(px, b1)), t, grow); }
+            if (stone) { float un = c.cut[0].z; float2 w = px - c.org0; float g = star(w, i.s0, un, c.px1) + star(w, i.s1, un, c.px1) + star(w, i.s2, un, c.px1) + star(w, i.s3, un, c.px1); g *= grow; t = 1. - (1. - saturate(t)) * (1. - saturate(float3(1., .99, .965) * g * 1.3)); blaze = h[5].w * smoothstep(.35, 1., g) * ready; }
             float2 e = min(i.uv - i.lo, i.lo + i.cell - i.uv) / i.cell;
             t = mix(b0, t, smoothstep(0., .04, min(e.x, e.y))); float3 z = 1. - t / max(b0, .004); float a2 = saturate(max(z.x, max(z.y, z.z)));
             out = mix(out, max(t - (1. - a2) * b0, 0.), ready); a = mix(a, a2, ready);
@@ -241,7 +251,9 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
     if (in > 0) {
         constant float4 *q = m + mat * ST; float4 c = photo(tex, mat, lp, float(at), u); bool dark = q[3].w > .5; constant float4 *h = hs + at * HS;
         if (h[1].w > -.5) {                                             // 新的底：走近了照着光画
-            float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, lp, float(at), p, u, h); far = mix(far, gam(g.ground(lp * PXPT)), w); } c.rgb = far;
+            float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, lp, float(at), p, u, h); far = mix(far, gam(g.ground(lp * PXPT)), w); }
+            // 过了题目，花纹就淡下去，让小字好读。整数是题目到哪里为止，小数是淡几成
+            float run = r[1].z == 1 ? lp.y : -lp.x; far = mix(far, q[0].rgb, fract(h[4].w) * smoothstep(-12., 44., run - floor(h[4].w))); c.rgb = far;
         }
         float d = scene(lp, r, land, hill, u) * q[4].w;
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));

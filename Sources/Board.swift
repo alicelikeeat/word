@@ -27,6 +27,8 @@ struct Board {
         var length: CGFloat = 0, height: CGFloat = Layout.height
         /// 从哪里开始是画；远山铺到哪里为止。没有画的，画在很远的地方
         var paint: CGFloat = 1e6, hills: CGFloat = 0
+        /// 题目到哪里为止：竖排是离卷首多远，白页是多低。没有题目是零
+        var head: CGFloat = 0
         /// 栏线画到哪里为止
         var frame: CGFloat = 0
         /// 书的前面、后面还有没有一页
@@ -100,6 +102,7 @@ struct Board {
             else if let last, last != .title, last != g.ink { d += 13 }
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? 64 : style.top, layout: l, count: g.chars.count))
             d += l.width; last = g.ink
+            if i == 0, g.ink == .title { s.head = d }
         }
         s.text = d
         s.tail = own ? 26 : tail ?? d + 86
@@ -128,6 +131,7 @@ struct Board {
             let l = layout(of: g, in: st, style, from, old)
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? (form == .sutra ? 104 : 198) : style.top, layout: l, count: g.chars.count))
             d += l.width
+            if i == 0, g.ink == .title { s.head = d }
             carry = g.ink == .print ? (d - grid.pitch, l.carets.last?.y ?? 0) : nil
         }
         s.text = d
@@ -147,6 +151,7 @@ struct Board {
             if end { s.tail = y }
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -(Layout.pageWidth - Layout.margin), y: y, layout: l, count: g.chars.count, of: g.ink == .twin && i > 0 ? (st.segs[i - 1].id, st.segs[i - 1].chars.count) : nil))
             y += l.height; last = g.ink
+            if i == 0, g.ink == .title { s.head = y }
         }
         if s.tail == 0 { s.tail = own ? 92 : y + 64 }
         s.text = y; s.length = Layout.pageWidth; s.height = max(Layout.height, y + 260)

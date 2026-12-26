@@ -292,6 +292,14 @@ final class WordTests: XCTestCase {
 
     // MARK: 字的材质
 
+    /// 切好的钻石存下来，再拿出来一位不差
+    func testCutDiamondsAreKept() throws {
+        let g = try XCTUnwrap(Layout.title(Array("夜"), face: Multiverse.face("mashan"), small: Multiverse.face("kai")).glyphs.first), u = try XCTUnwrap(Atlas.shelf(g, 64, 3))
+        let cut: [Float] = [15, 2, 1.5, 0, 0.25, -3, 7, 1e-3], ids = (0..<64 * 64 * 8).map { UInt8($0 & 255) }
+        Atlas.keep(u, cut, ids); let back = try XCTUnwrap(Atlas.fetch(u)); XCTAssertEqual(back.cut, cut); XCTAssertEqual(back.ids, ids)
+        try Data([1, 2, 3]).write(to: u); XCTAssertNil(Atlas.fetch(u)); try? FileManager.default.removeItem(at: u)
+    }
+
     /// 十七种手艺编号不重，都有样子图；小字配哪种底都读得清
     func testSkinsAreReadableOnEveryGround() {
         XCTAssertEqual(Skin.all.count, 17); XCTAssertEqual(Set(Skin.all.map(\.id)).count, 17)
@@ -305,6 +313,8 @@ final class WordTests: XCTestCase {
         }
         // 青铜上的小字还是金的，石碑上的还是朱的
         for (k, m) in [("inlay", "bronze"), ("vermilion", "stele")] { let c = Skin.packed(Skin.find(k), on: Multiverse.material(m))[4]; XCTAssertGreaterThan(Skin.vivid(SIMD3(c.x, c.y, c.z)), 0.4, m); XCTAssertGreaterThan(c.x, 0.33, m) }
+        // 花纹只在小字底下淡：整数是题目到哪里，小数是淡几成
+        let busy = Skin.packed(Skin.find("inlay"), on: Multiverse.material("bronze"), head: 210.4)[4].w; XCTAssertEqual(busy, 210.6, accuracy: 0.01)
         let plain = Skin.packed(nil, on: Multiverse.material("paper-old"))
         XCTAssertEqual(plain[0].w, -1); XCTAssertEqual(plain[1].w, -1)
     }
