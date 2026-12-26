@@ -62,8 +62,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     // MARK: Metal
 
     private var queue: MTLCommandQueue!
-    private var paperPipe: MTLRenderPipelineState!
-    private var glyphPipe: MTLRenderPipelineState!
+    /// 两套：平常的八位颜色；钻石的闪光要比白纸还亮时，换成能放得下更亮的那一套
+    private var pipes: [MTLPixelFormat: (paper: MTLRenderPipelineState, glyph: MTLRenderPipelineState)] = [:]
+    /// 闪光比白纸亮多少；0 是不用
+    private var blaze: Float = 0
     private var atlas: Atlas!
     private var materials: MTLBuffer?
     private var photos: MTLTexture?, land: MTLTexture?, hills: MTLTexture?
@@ -130,12 +132,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func setUpMetal() {
         guard let device, let lib = device.makeDefaultLibrary() else { return }
         queue = device.makeCommandQueue()
-        func pipe(_ v: String, _ f: String, blend: Bool) -> MTLRenderPipelineState? {
+        func pipe(_ v: String, _ f: String, _ format: MTLPixelFormat, blend: Bool) -> MTLRenderPipelineState? {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = lib.makeFunction(name: v)
             d.fragmentFunction = lib.makeFunction(name: f)
             let c = d.colorAttachments[0]!
-            c.pixelFormat = colorPixelFormat
+            c.pixelFormat = format
             if blend {
                 c.isBlendingEnabled = true
                 c.sourceRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .one
@@ -143,8 +145,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
             return try? device.makeRenderPipelineState(descriptor: d)
         }
-        paperPipe = pipe("paperV", "paperF", blend: false)
-        glyphPipe = pipe("glyphV", "glyphF", blend: true)
+        for f in [colorPixelFormat, .rgba16Float] { if let a = pipe("paperV", "paperF", f, blend: false), let b = pipe("glyphV", "glyphF", f, blend: true) { pipes[f] = (a, b) } }
         land = Photos.painting("landscape.jpg", device, queue)
         hills = Photos.painting("hills.jpg", device, queue)
         glyphScale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
@@ -585,7 +586,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     func draw(in view: MTKView) {
-        guard paperPipe != nil, glyphPipe != nil, atlas != nil, materials != nil, bounds.width > 0 else { isPaused = true; return }
+        guard !pipes.isEmpty, atlas != nil, materials != nil, bounds.width > 0 else { isPaused = true; return }
         let t = now, dt = CGFloat(min(0.05, max(0, t - last)))
         last = t
         let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
@@ -635,6 +636,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if let o = off[current] { off[current] = (o * k * s).rounded() / s / k }
             if let d = down[current] { down[current] = (d * k * s).rounded() / s / k }
         }
+        brighten(hot)
         placeCaret(); placeSlips(); placePlates(); placeCovers(); placeMarks()
         // 最后这一张没画上去就不能停，不然屏幕会停在半路上
         let drawn = render(t: busy ? t : 0)
@@ -649,9 +651,29 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private static let plain = false
     #endif
 
+    #if DEBUG
+    /// 测试机的屏幕没有更亮的余地，用这个硬走一遍那条路
+    private static let bright = ProcessInfo.processInfo.arguments.contains("-bright")
+    #else
+    private static let bright = false
+    #endif
+
+    /// 眼前是钻石，屏幕又有余地，就让闪光比白纸亮。远看、省电、发热时不用
+    private func brighten(_ hot: Bool) {
+        let room = Self.bright ? 3 : window?.screen.potentialEDRHeadroom ?? 1
+        let gem = Skin.find(here?.universe.skin)?.stone == true, calm = !hot && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        let on = gem && calm && !isFar && room > 1.2
+        blaze = on ? Float(pow(min(room, 4), 1 / 2.2) - 1) : 0
+        let format: MTLPixelFormat = on ? .rgba16Float : .bgra8Unorm
+        guard colorPixelFormat != format, pipes[format] != nil, let m = layer as? CAMetalLayer else { return }
+        colorPixelFormat = format
+        m.wantsExtendedDynamicRangeContent = on
+        m.colorspace = on ? CGColorSpace(name: CGColorSpace.extendedSRGB) : nil
+    }
+
     /// 画一张；屏幕还没腾出地方时返回 false，下一次再画
     private func render(t: Float) -> Bool {
-        guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return false }
+        guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let pipe = pipes[drawable.texture.pixelFormat], let cb = queue.makeCommandBuffer() else { return false }
         frames += 1
         let f = { (v: CGFloat) in Float(v) }
         let e = opened(k)
@@ -675,7 +697,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.form.flat ? inset * e : 0)))
         }
-        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material)) } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 6)
+        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze) } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 6)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
 
         atlas.upload(cb)
@@ -687,11 +709,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         enc.setFragmentTexture(atlas.texture, index: 0)
         enc.setFragmentTexture(photos, index: 2); enc.setFragmentTexture(land, index: 3); enc.setFragmentTexture(hills, index: 4)
         if !Self.plain {
-            enc.setRenderPipelineState(paperPipe)
+            enc.setRenderPipelineState(pipe.paper)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
         if let instances, instanceCount > 0 {
-            enc.setRenderPipelineState(glyphPipe)
+            enc.setRenderPipelineState(pipe.glyph)
             enc.setVertexBuffer(instances, offset: 0, index: 0)
             enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instanceCount)
         }

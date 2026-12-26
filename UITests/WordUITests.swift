@@ -194,6 +194,9 @@ final class WordUITests: XCTestCase {
             XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(8)
             shot("70-\(i)-\(w[1])")
         }
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-bright", "-world", "mashan", "lacquer-shell", "page", "diamond"]; app.launch()      // 更亮的那一路也走一遍
+        XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(8)
+        shot("70-更亮的钻石")
         app.buttons["宇宙"].tap(); sleep(3)
         shot("71-面板")
         find(app.buttons["字材-baguette"], "字材-"); app.buttons["字材-baguette"].tap(); sleep(1)

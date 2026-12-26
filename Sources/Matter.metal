@@ -19,7 +19,7 @@ struct Inst {
 // u[2] 光、夜里、几块圈选；u[3] 字模每点多少像素、每卷多高、卷与卷隔多远、键盘把印章抬高了多少
 // u[4..6] 圈选；u[7...] 卷子，三格一卷：右上角在屏幕哪里、多长、画从哪里开始；
 // 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸
-// h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的）
+// h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的；最后一格是闪光能比白纸亮多少）
 constant int SEL = 4, ROW = 7, EACH = 3, ST = 5, HS = 6;
 constant float PXPT = 2.975, DRY = 5.;                                  // 照片里 2600 像素 = 画心 874 点
 
@@ -147,7 +147,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         a *= mix(1., keep, saturate(i.dry * 9.) * near);
         if (kind != 1 && kind != 3) a *= 1. - i.dry * (1.2 - two.y) * mix(1.5, .34, smoothstep(50., 110., i.span));
     }
-    float shine = 0;
+    float shine = 0, blaze = 0;
     if (i.wet > .001 && near > 0) {                                     // 刚写下：水还鼓着，迎光的一边亮一线
         float2 o = float2(3.5, 4.5) / 2048.; float w = i.wet * near;
         float up = gly.sample(s, uv - o, pg, level(1.6)).x, dn = gly.sample(s, uv + o, pg, level(1.6)).x;
@@ -163,7 +163,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         float ready = smoothstep(.2, .5, c.A(px).y) * near;             // 还没量好的先按平常的写法画
         if (ready > 0) {
             float3 b0, t = gam(c.shade(px, b0)); b0 = gam(b0);
-            if (stone) { float un = c.cut[0].z; float2 w = px - c.org0; float g = star(w, i.s0, un, c.px1) + star(w, i.s1, un, c.px1) + star(w, i.s2, un, c.px1) + star(w, i.s3, un, c.px1); t = 1. - (1. - saturate(t)) * (1. - saturate(float3(1., .99, .965) * g * 1.3)); }
+            if (stone) { float un = c.cut[0].z; float2 w = px - c.org0; float g = star(w, i.s0, un, c.px1) + star(w, i.s1, un, c.px1) + star(w, i.s2, un, c.px1) + star(w, i.s3, un, c.px1); t = 1. - (1. - saturate(t)) * (1. - saturate(float3(1., .99, .965) * g * 1.3)); blaze = h[5].w * smoothstep(.35, 1., g) * ready; }
             float2 e = min(i.uv - i.lo, i.lo + i.cell - i.uv) / i.cell;
             t = mix(b0, t, smoothstep(0., .04, min(e.x, e.y))); float3 z = 1. - t / max(b0, .004); float a2 = saturate(max(z.x, max(z.y, z.z)));
             out = mix(out, max(t - (1. - a2) * b0, 0.), ready); a = mix(a, a2, ready);
@@ -173,7 +173,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     float4 page = u[ROW + int(i.row + .5) * EACH + 1]; float y = i.lp.y - page.w;          // 翻出这一卷上下边的不画
     if (page.z == 1) fade *= 1 - (1 - u[1].z) * smoothstep(744., 784., y + u[3].w);      // 白页的字到了印章那里就淡进纸里，不压着印章；键盘起来，印章抬高多少它也抬高多少
     fade *= step(0., y) * step(y, u[3].y);
-    return float4(out * night(u, q), a) * fade;
+    return float4(out * night(u, q) + float3(1., .99, .965) * blaze, a) * fade;       // 屏幕亮得过白纸时，钻石的闪光真的比纸亮；别处一点不变
 }
 
 // ---- 卷子 ----
