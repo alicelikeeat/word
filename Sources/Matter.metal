@@ -252,8 +252,8 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
         constant float4 *q = m + mat * ST; float4 c = photo(tex, mat, lp, float(at), u); bool dark = q[3].w > .5; constant float4 *h = hs + at * HS;
         if (h[1].w > -.5) {                                             // 新的底：走近了照着光画
             float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, lp, float(at), p, u, h); far = mix(far, gam(g.ground(lp * PXPT)), w); }
-            // 过了题目，花纹就淡下去，让小字好读。整数是题目到哪里为止，小数是淡几成
-            float run = r[1].z == 1 ? lp.y : -lp.x; far = mix(far, q[0].rgb, fract(h[4].w) * smoothstep(-12., 44., run - floor(h[4].w))); c.rgb = far;
+            // 过了题目，花纹就淡下去，让小字好读。整数是题目到哪里为止，小数是淡几成。深底再沉一点，浅底再亮一点，字更跳得出来
+            float run = r[1].z == 1 ? lp.y : -lp.x; far = mix(far, saturate(q[0].rgb * (dark ? .76 : 1.12)), fract(h[4].w) * smoothstep(-12., 44., run - floor(h[4].w))); c.rgb = far;
         }
         float d = scene(lp, r, land, hill, u) * q[4].w;
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));
