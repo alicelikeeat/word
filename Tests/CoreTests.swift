@@ -265,4 +265,31 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)).latin, "fell")
         XCTAssertNil(try JSONDecoder().decode(Universe.self, from: Data(#"{"face":"xia","material":"silk"}"#.utf8)).latin)
     }
+
+    // MARK: 中英对照
+
+    private let zh = ["第一章", "元丰六年十月十二日夜，解衣欲睡，月色入户，欣然起行。", "念无与为乐者，遂至承天寺寻张怀民。", "怀民亦未寝，相与步于中庭。", "庭下如积水空明，水中藻、荇交横，盖竹柏影也。", "何夜无月？何处无竹柏？但少闲人如吾两人者耳。"]
+    private let en = ["Chapter One", "On the night of the twelfth day of the tenth month of the sixth year of Yuanfeng, I had undressed for bed when moonlight came in at the door, and I got up gladly to walk.",
+                      "Thinking there was no one to share the pleasure with, I went to Chengtian Temple to look for Zhang Huaimin.", "Huaimin was not asleep either, and we strolled together in the courtyard.",
+                      "The courtyard looked like a pool of clear water, with waterweed crossing in it: the shadows of bamboo and cypress.", "What night has no moon? What place has no bamboo and cypress? Only there are few idle men like the two of us."]
+
+    func testBilingualBookComesApart() throws {
+        let both = zip(zh, en).flatMap { [$0, $1] }, t = try XCTUnwrap(Twin.unzip(both))
+        XCTAssertEqual(t.text, zh); XCTAssertEqual((0..<6).map { t.twin[$0] }, en)
+        let back = try XCTUnwrap(Twin.unzip(zip(en, zh).flatMap { [$0, "* * *", $1] }))               // 英文在前，中间夹着星号
+        XCTAssertEqual(back.text.filter { $0 != "* * *" }, en); XCTAssertEqual(back.twin.count, 6)
+        XCTAssertNil(Twin.unzip(zh)); XCTAssertNil(Twin.unzip(en)); XCTAssertNil(Twin.unzip([])); XCTAssertNil(Twin.unzip(zh + en))      // 前半本中文、后半本英文，不是对照
+        XCTAssertNil(Twin.unzip(["他说：", "OK", "然后走了，走了很远很远的路，天也黑了。", "Yes", "又回来了，坐下来喝了一大碗茶，什么也没说。", "No", "天亮了，大家都起来了，吵吵嚷嚷的。", "Hi"]))      // 中文小说里几句洋文对白
+    }
+
+    func testTwoEditionsLineUp() {
+        XCTAssertEqual(Twin.pair(zh, en), Dictionary(uniqueKeysWithValues: en.enumerated().map { ($0, $1) }))
+        // 译本把两段并成一段
+        var joined = en; joined[2] += " " + en[3]; joined.remove(at: 3)
+        let p = Twin.pair(zh, joined); XCTAssertEqual(p[3], joined[2]); XCTAssertNil(p[2]); XCTAssertEqual(p[4], en[4]); XCTAssertEqual(p[5], en[5])
+        // 译本把一段拆成两段
+        let split = Array(en[..<5]) + ["What night has no moon? What place has no bamboo and cypress?", "Only there are few idle men like the two of us."]
+        XCTAssertEqual(Twin.pair(zh, split)[5], split[5] + "\n" + split[6]); XCTAssertEqual(Twin.pair(zh, split)[4], en[4])
+        XCTAssertTrue(Twin.pair([], en).isEmpty); XCTAssertTrue(Twin.pair(zh, ["* * *"]).isEmpty)
+    }
 }
