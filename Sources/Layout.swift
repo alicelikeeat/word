@@ -169,14 +169,14 @@ enum Layout {
         let name = Array(chars[..<dot]), count = CGFloat(max(1, name.reversed().drop { $0.isWhitespace }.count)), room: CGFloat = sutra ? 470 : 440
         var size = min(sutra ? 74 : 33, room / count / max(1, face.scale * 0.96)), out = SegLayout()
         while true {
-            out = column(name, font: face.font(size), style: Style(size: size, pitch: wide, track: sutra ? 1.06 : 1.08, top: 0, bottom: 9999))
+            out = column(name, font: face.font(size), style: Style(size: size, pitch: wide, track: sutra ? 1.06 : 1.08, top: 0, bottom: 9999), face: face)
             out.height -= CGFloat(name.count) - count > 0 ? size : 0             // 题目后面的空格不算
             guard out.height > room + 1, size > 14 else { break }
             size *= 0.94
         }
         if dot < chars.count {
             let who = Array(chars[(dot + 1)...]), lead = who.prefix { $0.isWhitespace }.count, fs: CGFloat = sutra ? 21 : 23
-            let w = column(Array(who.dropFirst(lead)), font: small.font(fs), style: Style(size: fs, pitch: wide, track: 1.12, top: 0, bottom: 9999))
+            let w = column(Array(who.dropFirst(lead)), font: small.font(fs), style: Style(size: fs, pitch: wide, track: 1.12, top: 0, bottom: 9999), face: small)
             let y = max(out.height + 24, (sutra ? 735 : 742) - top - w.height)
             out.glyphs += w.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + y, char: $0.char + dot + 1 + lead, mid: $0.mid) }
             out.carets += Array(repeating: CGPoint(x: -wide / 2, y: y), count: lead) + w.carets.map { CGPoint(x: $0.x, y: $0.y + y) }
@@ -239,12 +239,18 @@ enum Layout {
         out.carets = Array(repeating: .zero, count: chars.count + 1)
         guard total > 0 else { out.height = s.pitch; return out }
         let words = NSMutableAttributedString(string: str, attributes: [.font: face.font(s.size)])
-        dress(words, face.font(s.size))
+        dress(words, face.font(s.size), face.latin)
         var one = [CGGlyph](repeating: 0, count: 1), adv = CGSize.zero
         CTFontGetGlyphsForCharacters(face.font(s.size), [0x6C38], &one, 1)                       // 永
         CTFontGetAdvancesForGlyphs(face.font(s.size), .horizontal, one, &adv, 1)
         let tuck = min(0, s.size * widest - adv.width)                                            // 太宽就收回来这么多
         if tuck < -0.5 { for (i, c) in chars.enumerated() where kinds[i] == .full { words.addAttribute(NSAttributedString.Key.kern, value: tuck, range: NSRange(location: starts[i], length: c.utf16.count)) } }
+        if face.latin != nil {                                                                    // 中文和英文挨着，中间空一点
+            for i in chars.indices.dropLast() where (kinds[i] == .full && kinds[i + 1] == .side) || (kinds[i] == .side && kinds[i + 1] == .full) {
+                words.addAttribute(NSAttributedString.Key.kern, value: s.size * 0.14 + (tuck < -0.5 && kinds[i] == .full ? tuck : 0), range: NSRange(location: starts[i], length: chars[i].utf16.count))
+            }
+        }
+        let whole = Latin.english(given)
         for (i, k) in kinds.enumerated() where k == .note || k == .glyph {
             let w = k == .note ? s.size * 0.58 : small(bag!.list[Things.index(given[i])!], s.size).width + 1
             words.addAttribute(NSAttributedString.Key(kCTRunDelegateAttributeName as String), value: Gap.of(w, s.size), range: NSRange(location: starts[i], length: 1))
@@ -255,7 +261,7 @@ enum Layout {
             let n = max(1, CTTypesetterSuggestLineBreak(setter, at, Double(measure))), last = min(at + n, total), top = CGFloat(line) * s.pitch
             var ct = CTTypesetterCreateLine(setter, CFRange(location: at, length: n))
             // 占满的一行两头对齐，段末不动
-            if last < total, !chars[map[last - 1]].isNewline, let j = CTLineCreateJustifiedLine(ct, 1, Double(measure)) { ct = j }
+            if last < total, !chars[map[last - 1]].isNewline, !whole || CTLineGetTypographicBounds(ct, nil, nil, nil) > Double(measure) * 0.93, let j = CTLineCreateJustifiedLine(ct, 1, Double(measure)) { ct = j }
             for run in CTLineGetGlyphRuns(ct) as? [CTRun] ?? [] {
                 let m = CTRunGetGlyphCount(run)
                 guard m > 0, let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String] else { continue }
@@ -271,7 +277,7 @@ enum Layout {
                         let t = bag!.list[Things.index(given[ch])!], z = small(t, s.size)
                         out.glyphs.append(stamp(t, bag!, face.font(s.size), z.height, s.inset + ps[k].x + z.width / 2, top + s.pitch * 0.5, ch)); continue
                     }
-                    let mid = CGPoint(x: ad[k].width / 2, y: fs * 0.36)
+                    let mid = CGPoint(x: ad[k].width / 2, y: (name == face.latin?.ps ? face.font(s.size).pointSize : fs) * 0.36)       // 英文和中文坐在同一条线上
                     out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k], thin: mended.thin), font: font, x: s.inset + ps[k].x + mid.x / mended.scale + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
                 }
             }
@@ -293,6 +299,7 @@ enum Layout {
         let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
         let at = chars[..<dot].indices.filter { !chars[$0].isWhitespace }, n = at.count
         let words = chars[..<dot].split(whereSeparator: \.isWhitespace)
+        if Latin.english(Array(chars[..<dot])) { return english(chars, dot, face: face, small: small) }
         if n > 12 || words.count > 1 && Tidy.heading(String(words[0])) != nil { return chapter(chars, face: face) }
         out.carets = Array(repeating: .zero, count: chars.count + 1)
         let rows: [Int] = n <= 1 ? [n] : n <= 4 ? [(n + 1) / 2, n / 2] : n <= 8 ? [(n + 1) / 2, n / 2] : stride(from: 0, to: n, by: 5).map { min(5, n - $0) }
@@ -304,7 +311,7 @@ enum Layout {
             if n == 2, r == 1 { y -= step * 0.20 }                       // 两个字的题目，下面那个往上咬一口
             for c in 0..<count {
                 let k = at[i]
-                for p in shape([chars[k]], face.font(size))[0] {
+                for p in shape([chars[k]], face.font(size), face.latin)[0] {
                     let fs = CTFontGetSize(p.font)
                     out.glyphs.append(PlacedGlyph(key: GlyphKey(font: CTFontCopyPostScriptName(p.font) as String, size: fs, glyph: p.glyph, thin: p.thin), font: p.font,
                                                   x: x0 + (CGFloat(c) + 0.5) * step, y: y + step / 2, char: k, mid: CGPoint(x: p.adv / 2, y: fs * 0.36)))
@@ -324,6 +331,27 @@ enum Layout {
             if !beside { y = top + 22 }
         }
         out.height = y
+        return out
+    }
+
+    /// 英文题目：一个词不拆开，排成几行大字，最长的词正好放得下；作者小字在下面
+    private static func english(_ chars: [Character], _ dot: Int, face: Face, small: Face) -> SegLayout {
+        let name = Array(chars[..<dot]), font = face.font(100)
+        var wide: CGFloat = 1                                      // 最长的词，按字号 100 量
+        for w in name.split(whereSeparator: \.isWhitespace) {
+            var n: CGFloat = 0
+            for p in shape(Array(w), font, face.latin).joined() { n += p.adv }
+            wide = max(wide, n)
+        }
+        let size = min(name.count > 28 ? 40 : 66, max(20, (measure - 8) / wide * 100))
+        var out = lines(name, face: face, style: Style(size: size, pitch: size * 1.16, track: 1))
+        out.pitch = 1; out.size = size
+        guard dot < chars.count else { return out }
+        let who = Array(chars[(dot + 1)...]), lead = who.prefix { $0.isWhitespace }.count, top = out.height + 8
+        let l = lines(Array(who.dropFirst(lead)), face: small, style: Style(size: 15, pitch: 22, track: 1))
+        out.glyphs += l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + top, char: $0.char + dot + 1 + lead, mid: $0.mid) }
+        out.carets += Array(repeating: CGPoint(x: 0, y: top), count: lead) + l.carets.map { CGPoint(x: $0.x, y: $0.y + top) }
+        out.height = top + 22
         return out
     }
 
@@ -359,7 +387,7 @@ enum Layout {
         }
         var size = max(38, min(rows > 1 ? 52 : 71, (bottom - 64) / count / max(1, face.scale * 0.96))), out = SegLayout()
         while true {
-            out = column(name, font: face.font(size), style: Style(size: size, pitch: size * 1.08, track: 1, top: 0, bottom: bottom - 64))
+            out = column(name, font: face.font(size), style: Style(size: size, pitch: size * 1.08, track: 1, top: 0, bottom: bottom - 64), face: face)
             // 有的字体字身比字号宽，排下来多出一行，就再小一点
             guard size > 38, out.width > size * 1.08 * (rows + 0.5) else { break }
             size = max(38, size * 0.95)
@@ -371,7 +399,7 @@ enum Layout {
         out.width += shift + 6
         guard dot < chars.count else { return out }
         let who = Array(chars[(dot + 1)...]), lead = who.prefix { $0.isWhitespace }.count
-        let w = column(Array(who.dropFirst(lead)), font: small.font(14), style: Style(size: 14, pitch: 24, track: 1.14, top: 0, bottom: 400))
+        let w = column(Array(who.dropFirst(lead)), font: small.font(14), style: Style(size: 14, pitch: 24, track: 1.14, top: 0, bottom: 400), face: small)
         let x = -out.width + 2, y = max(0, min(269, bottom - 64 - w.height))
         out.glyphs += w.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x + x, y: $0.y + y, char: $0.char + dot + 1 + lead, mid: $0.mid) }
         out.carets += Array(repeating: CGPoint(x: x - 12, y: y), count: lead) + w.carets.map { CGPoint(x: $0.x + x, y: $0.y + y) }
@@ -415,7 +443,14 @@ enum Layout {
     }
 
     /// 拍来的字体缺的字，一个个指定从哪款借。交给 CoreText 挑的话，它会顺着前一个字用下去，同一个「今」前后两个样
-    private static func dress(_ s: NSMutableAttributedString, _ font: UIFont) {
+    /// 英文那几截换成配好的英文字体
+    private static func dress(_ s: NSMutableAttributedString, _ font: UIFont, _ latin: Latin?) {
+        defer {
+            if let latin, let f = english(latin, font) {
+                let chars = Array(s.string); var at = [0]; for c in chars { at.append(at.last! + c.utf16.count) }
+                for r in Latin.runs(chars) { s.addAttribute(.font, value: f, range: NSRange(location: at[r.lowerBound], length: at[r.upperBound] - at[r.lowerBound])) }
+            }
+        }
         guard !Foundry.near(font.fontName).isEmpty, let list = font.fontDescriptor.object(forKey: .cascadeList) as? [UIFontDescriptor] else { return }
         let t = s.string as NSString, from = list.map { UIFont(descriptor: $0, size: font.pointSize) }; var i = 0
         func has(_ f: UIFont, _ u: [UInt16]) -> Bool { var g = [CGGlyph](repeating: 0, count: u.count); return CTFontGetGlyphsForCharacters(f, u, &g, u.count) }
@@ -426,15 +461,21 @@ enum Layout {
         }
     }
 
+    /// 配在这款中文字体旁边，英文该多大：照中文的字面来
+    private static func english(_ l: Latin, _ font: UIFont) -> UIFont? {
+        let s: CGFloat = font.pointSize * CGFloat(l.k) * Multiverse.breadth(font.fontName) / 91
+        return UIFont(name: l.ps, size: s).map { UIFont(descriptor: $0.fontDescriptor.addingAttributes([.cascadeList: [font.fontDescriptor]]), size: s) }
+    }
+
     /// 让 CoreText 挑字体、补缺字、合并组合符号，位置我们自己排
-    private static func shape(_ chars: [Character], _ font: UIFont) -> [[Piece]] {
+    private static func shape(_ chars: [Character], _ font: UIFont, _ latin: Latin? = nil) -> [[Piece]] {
         var out = [[Piece]](repeating: [], count: chars.count)
         let str = String(chars), total = (str as NSString).length
         guard total > 0 else { return out }
         var map = [Int](); map.reserveCapacity(total)
         for (i, c) in chars.enumerated() { for _ in 0..<c.utf16.count { map.append(i) } }
         guard map.count == total else { return out }
-        let words = NSMutableAttributedString(string: str, attributes: [.font: font, .ligature: 0]); dress(words, font)
+        let words = NSMutableAttributedString(string: str, attributes: [.font: font, .ligature: 0]); dress(words, font, latin)
         let line = CTLineCreateWithAttributedString(words)
         for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
             let n = CTRunGetGlyphCount(run)
@@ -453,11 +494,12 @@ enum Layout {
     private static let upright: [Character: Character] = ["“": "「", "”": "」", "‘": "『", "’": "』"]
 
     private static func column(_ given: [Character], font: UIFont, style s: Style, from: CGFloat = 0, bag: Things.Bag? = nil, face: Face? = nil) -> SegLayout {
+        let latin = face?.latin
         // 洋文词里的 ’ 是撇号，不是引号；占位的不交给字体
         let chars = given.indices.map { i -> Character in given[i] == "’" && i > 0 && given[i - 1].isASCII && given[i - 1].isLetter ? given[i] : Things.special(given[i]) ? "\u{2060}" : upright[given[i]] ?? given[i] }
         var out = SegLayout()
         out.pitch = s.pitch; out.size = s.size
-        let pieces = shape(chars, font), kinds = given.indices.map { Things.special(given[$0]) ? kind(given[$0], bag) : kind(chars[$0]) }, room = s.bottom - s.top, one = s.size * s.track
+        let pieces = shape(chars, font, latin), kinds = given.indices.map { Things.special(given[$0]) ? kind(given[$0], bag) : kind(chars[$0]) }, room = s.bottom - s.top, one = s.size * s.track
         out.carets.reserveCapacity(chars.count + 1)
         var col = 0, y = from, filled = false
         var cx: CGFloat { -(CGFloat(col) + 0.5) * s.pitch }
@@ -496,6 +538,8 @@ enum Layout {
                 if y > 0, y + n > room, n <= room { next() }
             }
             // 点号、问号和收尾的引号可以挂在行外；开头的引号不留在行尾
+            // 中文和英文挨着，中间空一点
+            if latin != nil, y > 0, i > 0, (k == .side) != (kinds[i - 1] == .side), k == .full || kinds[i - 1] == .full { y += s.size * 0.14 }
             if y > 0 {
                 if k == .open { if y + h + one > room + 0.5 { next() } }
                 else if ![.point, .mark, .close, .newline, .space, .silent, .note].contains(k), y + h > room + 0.5 { next() }

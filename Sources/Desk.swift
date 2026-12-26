@@ -598,6 +598,9 @@ final class Desk: NSObject, UITextViewDelegate {
         view.read(view.current, at: 0)
     }
 
+    /// 单换英文；空的就跟着中文字体配
+    func wear(latin: String?) { universe.latin = latin; dress() }
+
     /// 单换字的材质；空的是用底子原来的写法
     func wear(skin: String?) { universe.skin = skin; dress() }
 

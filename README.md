@@ -98,6 +98,7 @@
 | `Outside.swift` `Shortcuts.swift` | 玩家自己的接口，和快捷指令 |
 | `Desk.swift` | 读、写、圈、升级、换宇宙 |
 | `AI.swift` | 苹果的本机模型（Foundation Models）。文字不离开手机 |
+| `Latin.swift` | 英文字体的清单，和每种中文字体配哪一种 |
 | `Universe.swift` | 字体的清单，和怎么读一份材质 |
 | `WordApp.swift` | 印章和纸条。界面里没有玻璃 |
 
@@ -119,7 +120,7 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 
 ## 许可
 
-十八种随 App 附带的字体，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
+随 App 附带的中文字体十八种、英文字体十一种，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
 
 | 字体 | 来源 | 许可 | 改动 |
 | --- | --- | --- | --- |
@@ -132,6 +133,9 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 | 站酷小薇体 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 去掉了九个写坏的字：回圃圄圊崮徊痼蛔庭 |
 | 霞鹜文楷 GB | [lxgw/LxgwWenKaiGB](https://github.com/lxgw/LxgwWenKaiGB) | OFL 1.1 | 无 |
 | 思源宋体（Noto Serif SC） | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 中等字重，只留常用的一万多个字 |
+| EB Garamond（正、斜）、Italianno、Pinyon Script、Caveat、Cinzel、Courier Prime | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 只留拉丁字母，粗细定成一种 |
+| IM Fell English、Uncial Antiqua、UnifrakturMaguntia | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 无 |
+| Word English Sans | 由 [Source Sans 3](https://github.com/adobe-fonts/source-sans) 裁剪 | OFL 1.1 | 只留拉丁字母，按许可改了名 |
 
 毛笔的墨法是看着黄庭坚《廉颇蔺相如传》（约 1095 年，[大都会博物馆](https://www.metmuseum.org/art/collection/search/39918)，公有领域）定的。
 

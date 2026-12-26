@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "Word",
     targets: [
-        .target(name: "Word", path: "Sources", sources: ["Form.swift", "Model.swift", "Texts.swift", "AI.swift", "Request.swift", "Zip.swift", "Things.swift", "Markup.swift", "Tidy.swift", "Reader.swift", "Shelf.swift"]),
+        .target(name: "Word", path: "Sources", sources: ["Form.swift", "Latin.swift", "Model.swift", "Texts.swift", "AI.swift", "Request.swift", "Zip.swift", "Things.swift", "Markup.swift", "Tidy.swift", "Reader.swift", "Shelf.swift"]),
         .testTarget(name: "WordTests", dependencies: ["Word"], path: "Tests", exclude: ["Books", "Fonts"], sources: ["CoreTests.swift", "BookTests.swift", "ThingTests.swift"])
     ]
 )

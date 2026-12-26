@@ -23,6 +23,8 @@ struct Face: Identifiable, Hashable {
     var cursive = false
     /// 缺的字先从哪几款里借；空的照字体的路数找
     var near: [String] = []
+    /// 英文换成哪一款；空的用它自己带的字母
+    var latin: Latin?
     static let kai = "LXGWWenKaiGB-Medium"
 
     enum Kind: String, CaseIterable, Identifiable {
@@ -200,6 +202,8 @@ enum Multiverse {
         "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "ZhiMangXing-Regular": (70.7, 7.2),
         "LongCang-Regular": (75.4, 5.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "NotoSerifSC-Medium": (91, 6.1)]
     private static func gauge(_ ps: String) -> (face: CGFloat, stroke: CGFloat)? { build[ps] ?? Foundry.cards.first { $0.ps == ps }.map { ($0.face, $0.stroke) } }
+    /// 中文字面有多大，字号按 100 算。英文照着它配
+    static func breadth(_ ps: String) -> CGFloat { gauge(ps)?.face ?? 91 }
     /// 用 other 的字补 main 的缺：缩放多少，笔画再削掉字号的几分之几
     static func mend(_ main: String, with other: String) -> (scale: CGFloat, thin: CGFloat) {
         guard main != other, let a = gauge(main), let b = gauge(other) else { return (1, 0) }
@@ -224,14 +228,17 @@ enum Multiverse {
 
     /// 一段字该用什么字体：题目和你写的字，选什么就是什么；
     /// 书的正文要读得下去，行草换成配好的楷书、行楷；AI 的批注一律小楷
-    static func face(for ink: Ink, in st: Stream) -> Face {
+    /// english：这一段整个是英文，花体要换成读得下去的
+    static func face(for ink: Ink, in st: Stream, english: Bool = false) -> Face {
         let f = face(st.universe.face)
-        switch ink {
-        case .title: return f
-        case .mine: return st.universe.hand.map(face) ?? f
-        case .ai: return face("kai")
-        case .print: return body(f)
+        var out = switch ink {
+        case .title: f
+        case .mine: st.universe.hand.map(face) ?? f
+        case .ai: face("kai")
+        case .print: body(f)
         }
+        out.latin = Latin.pick(st.universe.latin, face: out.id, title: ink == .title, english: english)
+        return out
     }
 
     static func random(not u: Universe) -> Universe {

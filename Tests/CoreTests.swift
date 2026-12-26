@@ -241,4 +241,28 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try open("我的", mine), Universe(face: "kuaile", material: "silk", form: "page"))
         XCTAssertEqual(try open("我的", #"{"face":"mashan","material":"paper-old","form":"scroll"}"#, 3).face, "mashan")       // 新版里自己选回来的，不再动
     }
+
+    func testEnglishRunsKeepChinesePunctuation() {
+        func cut(_ t: String) -> [String] { let c = Array(t); return Latin.runs(c).map { String(c[$0]) } }
+        XCTAssertEqual(cut("夜游 Moonlight at Chengtian, 1083。"), ["Moonlight at Chengtian, 1083"])
+        XCTAssertEqual(cut("他说“你好”——然后走了…"), [])
+        XCTAssertEqual(cut("读 Emma（1815）和 “Persuasion” 两本"), ["Emma", "1815", "Persuasion"])
+        XCTAssertEqual(cut("don’t 不要 (café) 好"), ["don’t", "(café)"])
+        XCTAssertEqual(cut("“Yes,” she said—quietly."), ["“Yes,” she said—quietly."])
+        XCTAssertEqual(cut("一二三"), []); XCTAssertEqual(cut(""), []); XCTAssertEqual(cut("？！"), [])
+        XCTAssertTrue(Latin.english(Array("The moon, 1083"))); XCTAssertFalse(Latin.english(Array("1083"))); XCTAssertFalse(Latin.english(Array("月 moon")))
+    }
+
+    func testEnglishPairing() throws {
+        XCTAssertEqual(Latin.pick(nil, face: "lingfei", title: true, english: false)?.id, "cinzel")
+        XCTAssertEqual(Latin.pick(nil, face: "lingfei", title: false, english: false)?.id, "garamond-italic")    // 罗马碑刻没有小写，只做题目
+        XCTAssertEqual(Latin.pick(nil, face: "xia", title: false, english: true)?.id, "garamond")
+        XCTAssertEqual(Latin.pick(nil, face: "qiu", title: false, english: true)?.id, "fell")
+        XCTAssertEqual(Latin.pick("fraktur", face: "xia", title: false, english: true)?.id, "fraktur")            // 自己指定的不改
+        XCTAssertNil(Latin.pick(nil, face: "hei", title: true, english: true))
+        XCTAssertTrue(Latin.pairs.values.allSatisfy { Latin.find($0) != nil }); XCTAssertEqual(Set(Latin.all.map(\.id)).count, Latin.all.count)
+        var u = Universe(); u.latin = "fell"
+        XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)).latin, "fell")
+        XCTAssertNil(try JSONDecoder().decode(Universe.self, from: Data(#"{"face":"xia","material":"silk"}"#.utf8)).latin)
+    }
 }

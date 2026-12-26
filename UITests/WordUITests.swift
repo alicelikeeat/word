@@ -214,6 +214,24 @@ final class WordUITests: XCTestCase {
         let a = probe[0]; sleep(3); XCTAssertEqual(probe[0], a)      // 静下来就不画了
     }
 
+    /// 英文：跟着中文字体配，也能单挑；中文不动
+    func testLatin() {
+        for (i, w) in [["song", "paper-new", "page"], ["xuan", "indigo-gold", "sutra"], ["xia", "paper-old", "scroll"]].enumerated() {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world"] + w; app.launch()
+            XCTAssertTrue(app.buttons["新的一卷"].waitForExistence(timeout: 60)); sleep(4)
+            app.buttons["新的一卷"].tap(); sleep(2)
+            write("夜游 Moonlight 1083"); app.buttons["收起"].exists ? app.buttons["收起"].tap() : (); sleep(3)
+            shot("80-\(i)-\(w[0])")
+        }
+        app.buttons["宇宙"].tap(); sleep(3)
+        app.buttons["字路-英文"].tap(); sleep(2)
+        shot("81-英文")
+        find(app.buttons["英文-fraktur"], "英文-"); app.buttons["英文-fraktur"].tap(); sleep(2)
+        XCTAssertTrue(app.buttons["英文-fraktur"].isSelected)
+        app.buttons["好了"].tap(); sleep(3)
+        shot("82-哥特体")
+    }
+
     func test4Universes() {
         app.buttons["宇宙"].tap(); sleep(2)
         shot("14-换字换纸")

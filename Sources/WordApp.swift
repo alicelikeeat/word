@@ -456,6 +456,8 @@ struct UniversePanel: View {
 struct FaceShelf: View {
     let desk: Desk
     @State private var kind: Face.Kind
+    /// 在挑英文
+    @State private var latin = false
 
     init(desk: Desk) {
         self.desk = desk
@@ -468,13 +470,17 @@ struct FaceShelf: View {
             HStack(spacing: 0) {
                 // 一款也没有、苹果那边也列不出来的那一路，不摆个空架子
                 ForEach(Face.Kind.allCases.filter { k in k == .own || desk.faces.contains { $0.kind == k } || desk.shop.contains { $0.kind == k } }) { k in
-                    Button { kind = k } label: {
-                        Text(k.rawValue).font(Kit.font(16)).foregroundStyle(k == kind ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 36).contentShape(.rect)
+                    Button { kind = k; latin = false } label: {
+                        Text(k.rawValue).font(Kit.font(16)).foregroundStyle(k == kind && !latin ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 36).contentShape(.rect)
                     }
-                    .buttonStyle(Press()).accessibilityIdentifier("字路-\(k.rawValue)").accessibilityAddTraits(k == kind ? .isSelected : [])
+                    .buttonStyle(Press()).accessibilityIdentifier("字路-\(k.rawValue)").accessibilityAddTraits(k == kind && !latin ? .isSelected : [])
                 }
+                Button { latin = true } label: {
+                    Text("英文").font(Kit.font(16)).foregroundStyle(latin ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 36).contentShape(.rect)
+                }
+                .buttonStyle(Press()).accessibilityIdentifier("字路-英文").accessibilityAddTraits(latin ? .isSelected : [])
             }.padding(.horizontal, 8)
-            ScrollViewReader { r in
+            if latin { letters(now) } else { ScrollViewReader { r in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(desk.faces.filter { $0.kind == kind }) { f in
@@ -497,9 +503,40 @@ struct FaceShelf: View {
                 }
                 .onAppear { r.scrollTo(now.id, anchor: .center); desk.browse() }
                 .onChange(of: desk.universe.face) { kind = Multiverse.face(desk.universe.face).kind; r.scrollTo(desk.universe.face, anchor: .center) }
-            }
-            Text(kind == .own && now.kind != .own ? "拍自己写的、碑帖、招牌都行；TTF、OTF、TTC 文件也行。只存在这部手机里" : note(now)).font(Kit.font(12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
+            } }
+            Text(latin ? note(english: now) : kind == .own && now.kind != .own ? "拍自己写的、碑帖、招牌都行；TTF、OTF、TTC 文件也行。只存在这部手机里" : note(now)).font(Kit.font(12)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字体说明")
         }
+    }
+
+    /// 英文字体：头一格是跟着中文字体配的，后面的自己指定
+    private func letters(_ now: Face) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                letter(nil, Latin.find(Latin.pairs[now.id]))
+                ForEach(Latin.all) { letter($0, $0) }
+            }.padding(.horizontal, 12)
+        }
+    }
+
+    private func letter(_ l: Latin?, _ shown: Latin?) -> some View {
+        let on = desk.universe.latin == l?.id, f = shown.flatMap { UIFont(name: $0.ps, size: 27 * $0.k) } ?? .systemFont(ofSize: 26)
+        return Button { desk.wear(latin: l?.id) } label: {
+            VStack(spacing: 2) {
+                Text("Moon").font(Font(f)).lineLimit(1).fixedSize().frame(minWidth: 58).frame(height: 42)
+                Text(l?.name ?? "跟着配").font(Kit.font(12)).opacity(0.8)
+            }
+            .foregroundStyle(on ? Kit.red : Kit.ink)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .overlay(Rectangle().strokeBorder(Kit.red.opacity(on ? 0.7 : 0), lineWidth: 1))
+            .contentShape(.rect)
+        }
+        .buttonStyle(Press()).accessibilityLabel(l?.name ?? "跟着配").accessibilityIdentifier("英文-\(l?.id ?? "auto")").accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func note(english f: Face) -> String {
+        if let l = Latin.find(desk.universe.latin) { return l.body == nil ? "英文都用\(l.name)" : "英文题目用\(l.name)，正文用\(Latin.find(l.body)?.name ?? "")" }
+        guard let l = Latin.find(Latin.pairs[f.id]) else { return "\(f.name)用它自己带的字母" }
+        return "\(f.name)配\(l.name)；整段英文换成好读的"
     }
 
     private func more(_ t: String, _ s: String, _ id: String, _ go: @escaping () -> Void) -> some View {

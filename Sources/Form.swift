@@ -44,9 +44,11 @@ struct Universe: Codable, Hashable {
     var hand: String?
     /// 字自己的材质；空的就用底子配好的写法
     var skin: String?
+    /// 英文用哪一款；空的就用和中文字体配好的那一款
+    var latin: String?
     /// 沉浸着读的时候，竖排的卷子可以临时横过来排，上下滑着读。只管眼前，不存盘
     var lying = false
-    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin }
+    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin }
     /// 本来是什么样子
     var base: Form { form.flatMap(Form.init) ?? .scroll }
     var shape: Form {

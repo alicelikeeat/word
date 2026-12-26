@@ -306,6 +306,25 @@ final class WordTests: XCTestCase {
     }
 
     /// 换底时字跟着换成那种底配的手艺；自己挑过的不动
+    /// 英文换成配好的字体，和中文坐在一条线上，差不多大；中文一个字不动
+    func testEnglishTakesItsOwnFont() {
+        XCTAssertTrue(Latin.all.allSatisfy { UIFont(name: $0.ps, size: 20) != nil }, "\(Latin.all.filter { UIFont(name: $0.ps, size: 20) == nil }.map(\.ps))")
+        let chars = Array("夜游 Moonlight 承天寺 1083")
+        for id in ["song", "xia", "qiu", "lingfei", "xuan"] {
+            var f = Multiverse.face(id); let was = Layout.lines(chars, face: f, style: .page)
+            f.latin = Latin.pick(nil, face: id, title: false, english: false)
+            let l = Layout.lines(chars, face: f, style: .page), en = l.glyphs.filter { $0.key.font == f.latin!.ps }
+            XCTAssertEqual(en.count, 13, id); XCTAssertEqual(l.glyphs.count, was.glyphs.count, id)
+            XCTAssertEqual(l.glyphs.filter { $0.char < 2 }.map(\.key), was.glyphs.filter { $0.char < 2 }.map(\.key), id)
+            func base(_ g: PlacedGlyph) -> CGFloat { g.y + g.mid.y }
+            XCTAssertLessThan(abs(base(l.glyphs[0]) - base(en[0])), 0.01, id)
+            let v = Layout.seg(chars, face: f, style: .print); XCTAssertEqual(v.glyphs.filter { $0.key.font == f.latin!.ps }.count, 13, id)
+        }
+        var f = Multiverse.face("xia"); f.latin = Latin.find("italianno")
+        let t = Layout.poster(Array("The Great Gatsby · F. Scott Fitzgerald"), face: f, small: f)
+        XCTAssertEqual(t.carets.count, 39); XCTAssertLessThan(t.glyphs.map(\.x).max()!, Layout.measure + 12)
+    }
+
     func testSkinIsSavedWithTheUniverse() throws {
         var u = Universe(); XCTAssertNil(u.skin); u.skin = "diamond"
         XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)).skin, "diamond")
