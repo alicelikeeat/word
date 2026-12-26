@@ -15,6 +15,16 @@ struct Seg: Identifiable {
     var text: String { String(chars) }
 }
 
+/// 批注：记在原文外面的话。原文一个字不动，这里只记着它说的是哪几个字
+struct Gloss: Identifiable, Equatable {
+    let id: Int
+    /// 头一个字到末一个字的编号；中间改过、添过字，也还认得是这一截
+    var ids: [UInt32]
+    var text: String
+}
+/// 存盘的样子：说的是哪几个字，和它在这一页第几个字。排版以后位置会变，就照字去找
+struct SavedGloss: Codable, Equatable { var quote: String; var at: Int; var of: Int; var text: String }
+
 /// 一卷：一篇书，或者你自己写的一篇。x 记着展开到哪里（离卷首多远），y 记着白页翻到多低
 struct Stream: Identifiable {
     let id: Int
@@ -29,11 +39,15 @@ struct Stream: Identifiable {
     var page = 0, pages = 0
     /// 这本书的图、注释、表格
     var bag: Things.Bag?
+    /// 批在这一页上的话
+    var glosses: [Gloss] = []
+    /// 书上本来的字动过几回
+    var touched = 0
     var mine: Bool { segs.allSatisfy { $0.ink == .mine } }
 }
 
 struct SavedSeg: Codable, Equatable { var ink: Ink; var text: String; var cont: Bool }
-struct SavedStream: Codable { var title: String; var x: Double; var y: Double; var segs: [SavedSeg]; var universe: Universe?; var book: String?; var page: Int? }
+struct SavedStream: Codable { var title: String; var x: Double; var y: Double; var segs: [SavedSeg]; var universe: Universe?; var book: String?; var page: Int?; var glosses: [SavedGloss]? }
 /// 第 1 版是一张无边的纸，每栏有自己的位置；第 2 版是一卷卷摞着的手卷，x 是展开到哪里，lastY 是停在第几卷
 struct SavedPaper: Codable { var version = 3; var streams: [SavedStream]; var lastX: Double?; var lastY: Double? }
 
@@ -95,7 +109,7 @@ final class Paper {
     /// 收起没写字的地方，把拆开的书并回原样
     func tidy() {
         for s in streams.indices {
-            streams[s].segs.removeAll { ($0.ink == .mine || $0.ink == .ai) && $0.chars.allSatisfy(\.isWhitespace) }
+            streams[s].segs.removeAll { ($0.ink == .mine || $0.ink == .ai) && $0.chars.allSatisfy(\.isWhitespace) || $0.ink == .print && $0.chars.isEmpty }
             var out: [Seg] = []
             for g in streams[s].segs {
                 if g.cont, let l = out.last, l.ink == g.ink {
@@ -104,6 +118,7 @@ final class Paper {
                 } else { out.append(g) }
             }
             streams[s].segs = out
+            mend(s)
         }
         streams.removeAll { $0.segs.isEmpty }
     }
@@ -120,13 +135,17 @@ final class Paper {
         if c.things ?? 0 > 0 { s.bag = Things.Bag(Shelf.things(c.id), Shelf.home(c.id).appendingPathComponent("图"), cover: c.cover) }
         nextSeg += 1
         s.segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) }
-        streams.insert(s, at: min(max(0, i), streams.count))
+        s.touched = l.touched ?? 0
+        let n = min(max(0, i), streams.count)
+        streams.insert(s, at: n)
+        anchor(l.glosses ?? [], in: n)
         return s.id
     }
 
     /// 眼前这一页写成能存的样子
     func leaf(_ s: Int, x: Double, y: Double, pending: (seg: Int, text: String)? = nil) -> Leaf {
-        Leaf(segs: streams[s].segs.map { SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont) }, x: x, y: y)
+        Leaf(segs: streams[s].segs.map { SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont) }, x: x, y: y,
+             glosses: saved(s), touched: streams[s].touched > 0 ? streams[s].touched : nil)
     }
 
     /// 翻到第 n 页。眼前这一页要先存好
@@ -134,6 +153,8 @@ final class Paper {
         guard let id = streams[s].book, let l = Shelf.leaf(id, n) else { return nil }
         streams[s].page = n
         streams[s].segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) }
+        streams[s].touched = l.touched ?? 0
+        anchor(l.glosses ?? [], in: s)
         return l
     }
 
@@ -147,6 +168,104 @@ final class Paper {
         while b < old.chars.count - a, b < new.count - a, old.chars[old.chars.count - 1 - b] == new[new.count - 1 - b] { b += 1 }
         streams[s].segs[g].chars = new
         streams[s].segs[g].ids = Array(old.ids[..<a]) + freshIDs(new.count - a - b) + Array(old.ids[(old.ids.count - b)...])
+        if old.ink == .print, old.chars != new { streams[s].touched += 1 }
+        if !streams[s].glosses.isEmpty { mend(s, near: streams[s].segs[..<g].reduce(0) { $0 + $1.chars.count } + max(0, min(a, new.count - 1))) }
+    }
+
+    // MARK: 批注
+
+    /// 这一卷的字排成一串
+    private func strip(_ s: Int) -> (ids: [UInt32], chars: [Character]) { (streams[s].segs.flatMap(\.ids), streams[s].segs.flatMap(\.chars)) }
+
+    /// 一条批注说的那几个字，现在排在第几到第几个。字都没了就是空的
+    private static func reach(_ g: Gloss, _ ids: [UInt32]) -> Range<Int>? {
+        let want = Set(g.ids)
+        guard let a = ids.firstIndex(where: want.contains), let b = ids.lastIndex(where: want.contains) else { return nil }
+        return a..<b + 1
+    }
+
+    /// 给一段里的几个字加一条批注
+    @discardableResult
+    func gloss(_ seg: Int, _ r: Range<Int>, _ text: String) -> Int? {
+        guard let (s, g) = find(seg), !r.isEmpty, r.upperBound <= streams[s].segs[g].ids.count else { return nil }
+        defer { nextSeg += 1 }
+        streams[s].glosses.append(Gloss(id: nextSeg, ids: Array(streams[s].segs[g].ids[r]), text: text))
+        return nextSeg
+    }
+    func setGloss(_ id: Int, _ text: String) { for s in streams.indices { if let i = streams[s].glosses.firstIndex(where: { $0.id == id }) { streams[s].glosses[i].text = text } } }
+    func dropGloss(_ id: Int) { for s in streams.indices { streams[s].glosses.removeAll { $0.id == id } } }
+
+    /// 每条批注落在哪几段的哪几个字上
+    func glossed(_ s: Int) -> [(gloss: Gloss, spans: [(seg: Int, range: Range<Int>)])] {
+        guard !streams[s].glosses.isEmpty else { return [] }
+        let ids = strip(s).ids
+        return streams[s].glosses.compactMap { g in
+            guard let r = Self.reach(g, ids) else { return nil }
+            var at = 0, out: [(seg: Int, range: Range<Int>)] = []
+            for x in streams[s].segs {
+                let c = r.clamped(to: at..<at + x.chars.count)
+                if !c.isEmpty { out.append((x.id, c.lowerBound - at..<c.upperBound - at)) }
+                at += x.chars.count
+            }
+            return (g, out)
+        }
+    }
+
+    /// 批注说的原话
+    func quote(_ id: Int) -> String {
+        for s in streams.indices { if let g = streams[s].glosses.first(where: { $0.id == id }) { let t = strip(s); return Self.reach(g, t.ids).map { String(t.chars[$0]) } ?? "" } }
+        return ""
+    }
+
+    /// 写成能存的样子
+    func saved(_ s: Int) -> [SavedGloss]? {
+        let all = streams[s].glosses.filter { !$0.text.allSatisfy(\.isWhitespace) }
+        guard !all.isEmpty else { return nil }
+        let t = strip(s)
+        return all.map { g in
+            let r = Self.reach(g, t.ids) ?? 0..<0
+            return SavedGloss(quote: String(t.chars[r]), at: r.lowerBound, of: t.chars.count, text: g.text)
+        }
+    }
+
+    /// 存下的批注，在这一卷现在的字里认回自己的位置。原处的字对不上（排过版、补过图），就去找同样的字；
+    /// 找不着也不丢，停在差不多的地方
+    func anchor(_ all: [SavedGloss], in s: Int) {
+        streams[s].glosses = []
+        let t = strip(s)
+        guard !all.isEmpty, !t.ids.isEmpty else { return }
+        func plain(_ c: Character) -> Bool { c.isLetter || c.isNumber }
+        var bare: [Int]?
+        for g in all {
+            let q = Array(g.quote), n = q.count
+            var r: Range<Int>?
+            if n > 0, g.at >= 0, g.at + n <= t.chars.count, t.chars[g.at..<g.at + n].elementsEqual(q) { r = g.at..<g.at + n }
+            let guess = g.of > 0 ? Int(Double(g.at) / Double(g.of) * Double(t.chars.count)) : g.at, key = q.filter(plain)
+            if r == nil, !key.isEmpty {
+                let b = bare ?? t.chars.indices.filter { plain(t.chars[$0]) }; bare = b
+                var i = 0
+                while i + key.count <= b.count {
+                    if t.chars[b[i]] == key[0], (0..<key.count).allSatisfy({ t.chars[b[i + $0]] == key[$0] }), r == nil || abs(b[i] - guess) < abs(r!.lowerBound - guess) { r = b[i]..<b[i + key.count - 1] + 1 }
+                    i += 1
+                }
+            }
+            let at = min(t.ids.count - 1, max(0, guess))
+            defer { nextSeg += 1 }
+            streams[s].glosses.append(Gloss(id: nextSeg, ids: Array(t.ids[r ?? at..<at + 1]), text: g.text))
+        }
+    }
+
+    /// 批的那几个字整个删掉了、换掉了：批注留下，挪到旁边的字上
+    private func mend(_ s: Int, near: Int? = nil) {
+        guard !streams[s].glosses.isEmpty else { return }
+        let ids = strip(s).ids
+        guard !ids.isEmpty else { return }
+        for i in streams[s].glosses.indices where Self.reach(streams[s].glosses[i], ids) == nil {
+            // 编号是一路往上发的：挑编号最靠近的那个字，就是原来的邻居
+            let was = streams[s].glosses[i].ids.first ?? 0
+            let to = near.flatMap { ids.indices.contains($0) ? ids[$0] : nil } ?? ids.min { ($0 > was ? $0 - was : was - $0) < ($1 > was ? $1 - was : was - $1) }!
+            streams[s].glosses[i].ids = [to]
+        }
     }
 
     /// 在一段后面插进一段（AI 的白话、解释）
@@ -160,6 +279,7 @@ final class Paper {
     func remove(_ seg: Int) {
         guard let (s, g) = find(seg) else { return }
         streams[s].segs.remove(at: g)
+        mend(s)
     }
 
     /// 把一处改动过的段落摆出来：没变的字保留编号，所以会自己游过去
@@ -174,6 +294,7 @@ final class Paper {
         guard let (s, g) = find(seg) else { return }
         streams[s].segs[g].chars = rev.result
         streams[s].segs[g].ids = rev.parts.flatMap { $0.same || !$0.on ? $0.oldIDs : $0.new.isEmpty ? [] : $0.newIDs }
+        mend(s)
     }
 
     /// 顺着纸把你写的字收成一篇
@@ -194,13 +315,13 @@ final class Paper {
     #endif
 
     func snapshot(last: (Double, Double)?, pending: (seg: Int, text: String)? = nil) -> SavedPaper {
-        SavedPaper(streams: streams.map { st in
+        SavedPaper(streams: streams.enumerated().map { i, st in
             // 还没决定留不留的改动，存盘时按原文存
             // 书的字存在书架上，这里只记是哪一本、第几页
             st.book != nil ? SavedStream(title: st.title, x: st.x, y: st.y, segs: [], universe: st.universe, book: st.book, page: st.page) :
             SavedStream(title: st.title, x: st.x, y: st.y, segs: st.segs.map {
                 SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont)
-            }, universe: st.universe)
+            }, universe: st.universe, glosses: saved(i))
         }, lastX: last?.0, lastY: last?.1)
     }
 
@@ -216,6 +337,7 @@ final class Paper {
             }
             addStream(title: st.title, x: old ? 0 : st.x, y: old ? 0 : st.y, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
                       universe: old ? Texts.dress(st.title, st.universe) : p.version < 3 ? Texts.renew(st.title, st.universe) : st.universe ?? Universe())
+            anchor(st.glosses ?? [], in: streams.count - 1)
         }
     }
 }

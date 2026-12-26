@@ -37,10 +37,17 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var calm = false
     func immerse(_ on: Bool, quiet: Bool = false) {
         if on { hint = false; picking = false; contents = false; footnote = nil; clearChoice() }
+        if !on { endNoting() }
         calm = on; view.calm = on
+        drawMarks()
         UserDefaults.standard.set(on, forKey: "calm")
         if !quiet { buzz(); say(on ? "只剩这一本了，上下滑也不会换书。点右下角的「沉」出来" : "出来了，上下滑能换书") }
     }
+    /// 沉浸时点一句，在旁边批一句。原文不动
+    private(set) var noting: Noting?
+    /// 写批注的纸条有多高，好把那一句让出来
+    @ObservationIgnored var noteHigh: CGFloat = 110 { didSet { if abs(noteHigh - oldValue) > 1 { exposeNoted() } } }
+    struct Noting: Equatable { let id: Int, quote: String, old: Bool; var text: String }
     var contents = false { didSet { if contents { hint = false; stopWriting(); clearChoice() } } }
     /// 已经在 Word 文件夹里的书
     private(set) var nearby: [URL] = []
@@ -136,6 +143,7 @@ final class Desk: NSObject, UITextViewDelegate {
         seen()
         footnote = nil
         picking = false; contents = false; tidied = nil
+        endNoting()
         stopWriting()
     }
 
@@ -144,6 +152,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func tapped(_ p: CGPoint, in id: Int) {
         if picking || contents || tidied != nil { picking = false; contents = false; tidied = nil; return }
         guard arrival == nil else { return }
+        if noting != nil { endNoting(); return }
         if choice != nil, working == nil { clearChoice(); return }
         if footnote != nil { footnote = nil; return }
         seen()
@@ -167,6 +176,18 @@ final class Desk: NSObject, UITextViewDelegate {
             }
         }
         if pending != nil { keep(); hit = view.board.hit(p, in: id) }
+        if calm {
+            // 沉浸时点一下是批注，不碰原文。正在改字的时候，点这一段是挪光标，点别处是写完了
+            if let pen = penSeg {
+                if case .char(pen, let i) = hit { write(in: pen, at: i) } else { stopWriting() }
+            } else if case .char(let seg, _) = hit, let b = view.board.box(seg) { annotate(seg, at: min(view.board.index(in: b, at: p, caret: false), b.count - 1)) }
+            return
+        }
+        reach(hit)
+    }
+
+    /// 在这里落笔：自己的字接着写，书里的句子后面另起一行，空处接在最后
+    private func reach(_ hit: Board.Hit) {
         switch hit {
         case .char(let seg, let i):
             guard let (s, g) = paper.find(seg) else { return }
@@ -196,6 +217,59 @@ final class Desk: NSObject, UITextViewDelegate {
         }
     }
 
+    // MARK: 批注
+
+    /// 批这一句；批过了就翻出原来写的
+    func annotate(_ seg: Int, at i: Int) {
+        guard calm, noting == nil, let (s, g) = paper.find(seg) else { return }
+        stopWriting(); footnote = nil
+        let c = paper.streams[s].segs[g].chars
+        guard c.indices.contains(i) else { return }
+        if let old = paper.glossed(s).last(where: { $0.spans.contains { $0.seg == seg && $0.range.contains(i) } })?.gloss {
+            noting = Noting(id: old.id, quote: spoken(s, Array(paper.quote(old.id)), aloud: true), old: true, text: old.text)
+        } else {
+            var r = Sentence.whole(c, at: i)
+            while let f = r.first, c[f].isWhitespace || c[f].isNewline { r = f + 1..<r.upperBound }
+            while let l = r.last, c[l].isWhitespace || c[l].isNewline { r = r.lowerBound..<l }
+            guard !r.isEmpty, !Tidy.blank(spoken(s, c[r])), let n = paper.gloss(seg, r, "") else { return }
+            noting = Noting(id: n, quote: spoken(s, c[r]), old: false, text: "")
+        }
+        drawMarks(); exposeNoted(); buzz()
+    }
+
+    func noted(_ t: String) {
+        guard let n = noting, n.text != t else { return }
+        noting?.text = t
+        paper.setGloss(n.id, t); save()
+    }
+
+    /// 写完了。一个字没写的不留
+    func endNoting(drop: Bool = false) {
+        guard let n = noting else { return }
+        noting = nil
+        if drop || Tidy.trim(n.text).isEmpty { paper.dropGloss(n.id) }
+        view.selection = (0, [])
+        drawMarks(); view.lower(); save()
+    }
+
+    /// 说的是哪几个字，在屏幕上圈出来
+    private func exposeNoted() {
+        guard let n = noting, let s = paper.streams.firstIndex(where: { $0.glosses.contains { $0.id == n.id } }) else { return }
+        let r = (paper.glossed(s).first { $0.gloss.id == n.id }?.spans ?? []).flatMap { p in view.board.box(p.seg).map { view.board.rects($0, p.range) } ?? [] }
+        view.selection = (paper.streams[s].id, r)
+        view.expose(r, in: paper.streams[s].id, under: noteHigh)
+    }
+
+    /// 批过的句子旁边画一道线。平时不画
+    private func drawMarks() {
+        guard calm else { view.marks = []; return }
+        view.marks = paper.streams.indices.flatMap { s in paper.glossed(s).compactMap { (g, spans) -> PaperView.Mark? in
+            guard g.id != noting?.id, let f = spans.first else { return nil }
+            let l = spans.flatMap { p in view.board.box(p.seg).map { view.board.lines($0, p.range) } ?? [] }
+            return PaperView.Mark(id: g.id, seg: f.seg, char: f.range.lowerBound, text: g.text, lines: l, flat: paper.streams[s].universe.shape.flat, stream: paper.streams[s].id, dark: Multiverse.material(paper.streams[s].universe.material).dark)
+        } }
+    }
+
     func look(at p: Board.Plate) {
         guard let s = view.board.scroll(p.stream) else { return }
         stopWriting()
@@ -220,6 +294,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 长按：先圈住整段，手指再走就圈一截
     func held(_ p: CGPoint, in id: Int) {
+        if calm { return press(p, in: id) }
         guard working == nil, case .char(let hitSeg, let hitIndex) = view.board.hit(p, in: id), let at = paper.find(hitSeg) else { return }
         let ids = paper.streams[at.s].segs[at.g].ids
         guard !ids.isEmpty else { return }
@@ -234,7 +309,32 @@ final class Desk: NSObject, UITextViewDelegate {
         showChoice(); buzz()
     }
 
+    /// 沉浸时长按才动字：光标落进手指按着的地方，书里的字也能改、能添
+    private func press(_ p: CGPoint, in id: Int) {
+        guard working == nil, arrival == nil else { return }
+        endNoting(); clearChoice(); footnote = nil
+        if pending != nil { keep() }
+        let hit = view.board.hit(p, in: id)
+        guard case .char(let seg, let i) = hit, let (s, g) = paper.find(seg), paper.streams[s].segs[g].ink == .print else { reach(hit); return buzz() }
+        // 上一处的口子先合上，合上以后这一段可能换了编号，按那个字重新找
+        let ids = paper.streams[s].segs[g].ids
+        guard !ids.isEmpty else { return }
+        let last = i >= ids.count, key = ids[min(i, ids.count - 1)]
+        stopWriting(keepKeyboard: true)
+        guard let (now, n) = paper.whereIs(key), let (a, b) = paper.find(now) else { return }
+        let c = paper.streams[a].segs[b].chars
+        var to = last ? n + 1 : n
+        while to < c.count, c[to] == Things.head || c[to] == Things.quote || c[to] == Things.boldOn { to += 1 }      // 看不见的记号后面才是字
+        write(in: now, at: to); buzz()
+    }
+
     func circled(to p: CGPoint) {
+        // 沉浸时按着走，光标跟着手指
+        if calm, let seg = penSeg, let b = view.board.box(seg), let (s, g) = paper.find(seg), pen.markedTextRange == nil {
+            let c = paper.streams[s].segs[g].chars, at = min(view.board.index(in: b, at: p), c.count)
+            pen.selectedRange = NSRange(location: String(c[..<at]).utf16.count, length: 0)
+            return
+        }
         guard var c = choice, let a = holdStart, let b = view.board.box(c.seg) else { return }
         let i = min(view.board.index(in: b, at: p, caret: false), b.count - 1)
         guard !c.whole || abs(i - a) > 0 else { return }
@@ -388,7 +488,7 @@ final class Desk: NSObject, UITextViewDelegate {
         guard let r = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
         let f = view.convert(r, from: nil)
         view.keyboard = max(0, view.bounds.height - f.minY)
-        if writing, view.keyboard > 0 { view.revealCaret() } else { view.lower() }
+        if noting != nil { exposeNoted() } else if writing, view.keyboard > 0 { view.revealCaret() } else { view.lower() }
     }
 
     // MARK: 升级
@@ -757,6 +857,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func turn(to n: Int, end: Bool = false) {
         footnote = nil
         contents = false
+        endNoting()
         if pending != nil { keep() }
         stopWriting(); clearChoice(); tidied = nil
         guard let s = paper.streams.firstIndex(where: { $0.id == view.current }), let b = paper.streams[s].book, n >= 0, n < paper.streams[s].pages else { return }
@@ -820,7 +921,11 @@ final class Desk: NSObject, UITextViewDelegate {
         let old = paper.streams[s].segs, new = Shelf.tidy(old.map { SavedSeg(ink: $0.ink, text: $0.text, cont: $0.cont) }, nil, &n)
         guard n.total > 0 else { return say(n.words) }
         if new.count == old.count { for (g, w) in zip(old, new) where g.text != w.text { paper.setText(g.id, Array(w.text)) } }          // 没动的字留在原处，动了的游过去
-        else { paper.streams[s].segs = new.map { paper.makeSeg($0.ink, $0.text, cont: $0.cont) } }
+        else {
+            let kept = paper.saved(s) ?? []
+            paper.streams[s].segs = new.map { paper.makeSeg($0.ink, $0.text, cont: $0.cont) }
+            paper.anchor(kept, in: s)
+        }
         paper.streams[s].segs.removeAll { $0.chars.isEmpty }
         tidied = Tidied(stream: id, book: nil, count: n, before: old, after: paper.streams[s].segs.map(\.text))
         refresh(); save(); buzz()
@@ -832,7 +937,9 @@ final class Desk: NSObject, UITextViewDelegate {
         tidied = nil
         if t.book != nil { return untidyBook() }
         guard let s = paper.streams.firstIndex(where: { $0.id == t.stream }), paper.streams[s].segs.map(\.text) == t.after else { return say("排完又写过字了，这一卷不退") }
+        let kept = paper.saved(s) ?? []
         paper.streams[s].segs = t.before
+        paper.anchor(kept, in: s)
         refresh(); save(); buzz()
     }
 
@@ -859,7 +966,7 @@ final class Desk: NSObject, UITextViewDelegate {
     // MARK: 去哪
 
     func overview() {
-        footnote = nil
+        footnote = nil; endNoting()
         nearby = FilePicker.nearby()
         seen(); stopWriting(); clearChoice()
         view.showAll()
@@ -902,6 +1009,7 @@ final class Desk: NSObject, UITextViewDelegate {
             for i in charIndex(r.location)..<max(charIndex(r.location), min(ids.count, charIndex(r.location + r.length))) { tint[ids[i]] = 5 }
         }
         view.refresh(paper, tint: tint, animated: animated, turning: turning)
+        drawMarks()
         placePen()
     }
 

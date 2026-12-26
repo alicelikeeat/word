@@ -270,6 +270,24 @@ struct Board {
         return out
     }
 
+    /// 一段字一行一行（一栏一栏）各占多长，画批注的线用
+    func lines(_ b: Box, _ r: Range<Int>) -> [CGRect] {
+        let l = b.layout, cs = l.carets
+        var out: [CGRect] = [], i = max(0, r.lowerBound)
+        let end = min(r.upperBound, cs.count - 1)
+        func across(_ c: CGPoint) -> CGFloat { l.flat ? c.y : c.x }
+        func along(_ c: CGPoint) -> CGFloat { l.flat ? c.x : c.y }
+        while i < end {
+            var j = i
+            while j + 1 < end, abs(across(cs[j + 1]) - across(cs[i])) < 1 { j += 1 }
+            let same = abs(across(cs[j + 1]) - across(cs[j])) < 1 && along(cs[j + 1]) > along(cs[j])
+            let a = along(cs[i]), z = same ? along(cs[j + 1]) : along(cs[j]) + l.size
+            if z - a > 1 { out.append(l.flat ? CGRect(x: b.x + a, y: b.y + cs[i].y, width: z - a, height: l.pitch) : CGRect(x: b.x + cs[i].x - l.pitch / 2, y: b.y + a, width: l.pitch, height: z - a)) }
+            i = j + 1
+        }
+        return out
+    }
+
     /// index 所在的自然段
     static func paragraph(_ c: [Character], at index: Int) -> Range<Int> {
         guard !c.isEmpty else { return 0..<0 }

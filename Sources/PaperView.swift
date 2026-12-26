@@ -89,6 +89,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 印在纸上的图和表格：只放眼前和左右各一屏的，走远了就收走
     private var plates: [Int: PlateView] = [:]
     private var covers: [Int: CoverView] = [:]
+    /// 批过的句子，旁边一道细细的朱线。只在沉浸时有
+    struct Mark: Equatable { let id: Int, seg: Int, char: Int, text: String, lines: [CGRect], flat: Bool, stream: Int, dark: Bool }
+    var marks: [Mark] = [] { didSet { if marks != oldValue { placeMarks(); wake() } } }
+    private let scratch = CAShapeLayer()
     let caret = UIView()
     private var caretAt: (id: Int, point: CGPoint, size: CGFloat, flat: Bool)?
     var keyboard: CGFloat = 0 { didSet { if keyboard != oldValue { wake() } } }
@@ -112,6 +116,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         accessibilityIdentifier = "paper"
         setUpMetal()
         setUpGestures()
+        scratch.fillColor = nil; scratch.lineCap = .round; scratch.lineJoin = .round
+        layer.addSublayer(scratch)
         caret.isUserInteractionEnabled = false
         caret.layer.cornerRadius = 1
         caret.isHidden = true
@@ -378,6 +384,43 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                              : CGRect(x: p.x - c.size * k / 2, y: p.y - 0.5, width: c.size * k, height: 2)
     }
 
+    private func placeMarks() {
+        guard !marks.isEmpty || scratch.path != nil else { return }
+        let p = UIBezierPath()
+        for m in marks where !isFar {
+            guard let s = board.scroll(m.stream) else { continue }
+            for r in m.lines {
+                let q = screen(r, in: s)
+                guard q.intersects(bounds) else { continue }
+                if m.flat { p.move(to: CGPoint(x: q.minX + 1, y: q.maxY - 3 * k)); p.addLine(to: CGPoint(x: q.maxX - 1, y: q.maxY - 3 * k)) }
+                else { p.move(to: CGPoint(x: q.maxX - 2.5 * k, y: q.minY + 1)); p.addLine(to: CGPoint(x: q.maxX - 2.5 * k, y: q.maxY - 1)) }
+            }
+        }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        scratch.path = p.isEmpty ? nil : p.cgPath
+        scratch.lineWidth = 1.3
+        scratch.strokeColor = (marks.first?.dark == true ? UIColor(red: 0.86, green: 0.36, blue: 0.27, alpha: 0.95) : UIColor(red: 0.70, green: 0.20, blue: 0.14, alpha: 0.9)).cgColor
+        CATransaction.commit()
+    }
+
+    /// 底下盖着写批注的纸条和键盘，把说的那一句让出来
+    func expose(_ rects: [CGRect], in id: Int, under cover: CGFloat) {
+        guard let s = board.scroll(id), let first = rects.first else { return }
+        let r = rects.dropFirst().reduce(first) { $0.union($1) }, low = bounds.height - max(keyboard, safeAreaInsets.bottom) - cover - 16
+        if s.form.flat {
+            let d = flight?.id == id ? flight!.d1 : down[id] ?? 0
+            guard (r.minY - d) * baseK < 50 || (r.maxY - d) * baseK > low else { return }
+            fly(k: baseK, y: top(s, baseK), id: id, off: 0, down: max(0, min(r.minY - 60 / baseK, max(d, r.maxY - low / baseK))), dur: 0.36)
+            return
+        }
+        let o = flight?.id == id ? flight!.o1 : off[id] ?? 0, right = bounds.width + (o + r.maxX) * baseK, left = bounds.width + (o + r.minX) * baseK
+        // 一句跨了几栏，先保住开头那一栏
+        let want = right > bounds.width - 4 || left < 20 && right < bounds.width * 0.6 ? max(0, -r.maxX - 24) : o
+        let ty = top(s, baseK) - max(0, min(r.minY * baseK - 40, r.maxY * baseK - low))
+        guard abs(want - o) > 0.5 || abs((flight?.y1 ?? camY) - ty) > 0.5 else { return }
+        fly(k: baseK, y: ty, id: id, off: want, dur: 0.36)
+    }
+
     /// 光标快走出屏幕，或者被键盘挡住时，才动镜头
     func revealCaret() {
         guard let c = caretAt, let s = board.scroll(c.id) else { return }
@@ -576,7 +619,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if let o = off[current] { off[current] = (o * k * s).rounded() / s / k }
             if let d = down[current] { down[current] = (d * k * s).rounded() / s / k }
         }
-        placeCaret(); placeSlips(); placePlates(); placeCovers()
+        placeCaret(); placeSlips(); placePlates(); placeCovers(); placeMarks()
         // 最后这一张没画上去就不能停，不然屏幕会停在半路上
         let drawn = render(t: busy ? t : 0)
         if !busy, drawn { isPaused = true }
@@ -868,6 +911,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 e.open = { [weak self] in self?.desk?.tapped(q, in: b.stream) }
                 out.append(e)
             }
+        }
+        for m in marks {
+            guard let s = board.scroll(m.stream), let r = m.lines.first.map({ screen($0, in: s) }), r.intersects(bounds) else { continue }
+            let e = one(-(1 << 48) - m.id)
+            e.accessibilityFrameInContainerSpace = r
+            e.accessibilityLabel = "批注：\(m.text)"; e.accessibilityIdentifier = "批注记号"; e.accessibilityTraits = .button
+            e.open = { [weak self] in self?.desk?.annotate(m.seg, at: m.char) }
+            out.append(e)
         }
         kept = now
         return out

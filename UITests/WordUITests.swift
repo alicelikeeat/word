@@ -375,7 +375,38 @@ final class WordUITests: XCTestCase {
 
     // MARK: 沉浸着读
 
-    /// 四种样子里都试：上下怎么滑都还在这一本，点一下照样写，点角上的印才出来
+    private var slip: XCUIElement { app.descendants(matching: .any).matching(identifier: "批注").firstMatch }
+    private func mark(_ s: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '批注记号' AND label CONTAINS %@", s)).firstMatch }
+
+    /// 沉浸时点一句是批注，原文一字不动；长按才改字
+    private func annotate(_ n: Int, _ f: String) {
+        let words = n == 0 ? "元丰六年" : "崇祯五年", b = book(words); XCTAssertTrue(b.waitForExistence(timeout: 10))
+        let r = b.frame, old = b.label, p = n == 0 ? CGPoint(x: r.maxX - 18, y: r.minY + 50) : CGPoint(x: r.midX, y: r.minY + 30)
+        tap(p.x, p.y)
+        XCTAssertTrue(slip.waitForExistence(timeout: 10), "没有批注的纸条 \(probe)"); XCTAssertEqual(probe[1], "r")
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2)
+        for _ in 0..<3 where !((slip.value as? String)?.contains("此处甚好") ?? false) { app.typeText("此处甚好"); sleep(3) }
+        shot("66-批注-\(f)-写"); XCTAssertEqual(book(words).label, old, "批注动了原文")
+        if app.keyboards.firstMatch.exists { XCTAssertLessThanOrEqual(app.buttons["好了"].frame.maxY, app.keyboards.firstMatch.frame.minY + 2) }
+        app.buttons["好了"].tap(); sleep(3)
+        XCTAssertFalse(slip.exists); XCTAssertFalse(app.keyboards.firstMatch.exists); XCTAssertTrue(mark("此处甚好").exists, "没有批注的记号"); shot("67-批注-\(f)-记号")
+        // 再点这一句，翻出来看，键盘不起；点纸面收起
+        let m = mark("此处甚好").frame; tap(m.midX, m.midY); sleep(2)
+        XCTAssertTrue(slip.exists); XCTAssertFalse(app.keyboards.firstMatch.exists); XCTAssertTrue(app.buttons["删掉"].exists); XCTAssertEqual(slip.value as? String, "此处甚好"); shot("68-批注-\(f)-翻看")
+        tap(app.frame.midX, app.frame.height * 0.3); sleep(2); XCTAssertFalse(slip.exists)
+        // 空着走开的不留
+        tap(p.x, app.frame.height * 0.5); sleep(2); if slip.exists, app.buttons["删掉"].exists == false { app.buttons["好了"].tap(); sleep(2) } else if slip.exists { app.buttons["好了"].tap(); sleep(2) }
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "批注记号").count, 1)
+        // 长按：光标落进原文，就地添字
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).press(forDuration: 1); sleep(1)
+        XCTAssertEqual(probe[1], "w", "长按没有落笔"); write("新添"); shot("63-沉浸里长按改字-\(f)")
+        let now = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '新添'")).firstMatch.label
+        XCTAssertEqual(now.replacingOccurrences(of: "新添", with: ""), old, "没有添在原文里")
+        swipe(at(0.5, 0.4), at(0.5, 0.25)); sleep(3); XCTAssertEqual(probe[1], "r"); XCTAssertEqual(probe[5], "\(n)"); XCTAssertTrue(book("新添").exists)
+        XCTAssertTrue(app.buttons["离开沉浸阅读"].exists); XCTAssertFalse(app.buttons["看全部"].exists)
+    }
+
+    /// 四种样子里都试：上下怎么滑都还在这一本，点一下是批注、长按才改字，点角上的印才出来，出来以后点一下照样写
     func testCalm() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain"]; app.launch(); sleep(6)
         // 平时：斜着划还是在读，不换卷；明明白白往上拉才换
@@ -399,13 +430,14 @@ final class WordUITests: XCTestCase {
             sleep(2); XCTAssertEqual(probe[5], "\(n)"); XCTAssertEqual(probe[page ? 9 : 6], "0")
             // 捏拢也不会退到看全部
             app.pinch(withScale: 0.3, velocity: -2); sleep(3); XCTAssertEqual(probe[7], "near"); XCTAssertEqual(probe[5], "\(n)")
-            if n == 0 {
-                tap(app.frame.midX, app.frame.height * 0.4); write("静处写一句"); XCTAssertEqual(probe[1], "w"); shot("63-沉浸里写字")
-                swipe(at(0.5, 0.4), at(0.5, 0.25)); sleep(3); XCTAssertEqual(probe[1], "r"); XCTAssertEqual(probe[5], "0"); XCTAssertTrue(book("静处写").exists)
-                XCTAssertFalse(app.buttons["看全部"].exists)
-            }
+            if n == 0 || n == 2 { annotate(n, f) }
             app.buttons["离开沉浸阅读"].tap(); sleep(2); if n == 0 { shot("65-写过字再离开") }
             XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 5), "没出来 \(probe)")
+            if n == 0 {
+                // 出来以后和原来一样：看不见批注的记号，点一下就写
+                XCTAssertFalse(mark("此处甚好").exists); tap(app.frame.midX, app.frame.height * 0.4); write("出来写一句"); XCTAssertEqual(probe[1], "w"); XCTAssertFalse(slip.exists)
+                swipe(at(0.4, 0.4), at(0.6, 0.4)); sleep(3); XCTAssertEqual(probe[1], "r"); XCTAssertTrue(book("出来写").exists)
+            }
         }
         // 记得住：沉浸着离开，再打开还是沉浸
         app.buttons["沉浸阅读"].tap(); sleep(6)

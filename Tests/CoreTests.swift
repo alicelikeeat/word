@@ -38,6 +38,59 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(p.streams[0].segs.map(\.text), ["甲乙丙。丁戊己。"])
     }
 
+    /// 批注记在旁边：原文不动，前后改字、排版、拆开合上、存了再读，都还指着原来那句
+    func testGlossesStayWithTheirWords() throws {
+        let t = "甲乙丙。丁戊己。庚辛。", (p, s) = book(t)
+        let a = try XCTUnwrap(p.gloss(s, 4..<8, "批中间")), z = try XCTUnwrap(p.gloss(s, 8..<11, "批末尾"))
+        XCTAssertNil(p.gloss(s, 3..<3, "空的")); XCTAssertNil(p.gloss(s, 9..<40, "出界"))
+        XCTAssertEqual(p.streams[0].segs.map(\.text), [t]); XCTAssertEqual(p.manuscript, ""); XCTAssertEqual(p.streams[0].touched, 0)
+        XCTAssertEqual(p.quote(a), "丁戊己。")
+        // 在前面拆开写一句
+        let new = p.open(after: 0, in: s)!; p.setText(new, Array("我的话")); p.tidy()
+        XCTAssertEqual(p.quote(a), "丁戊己。"); XCTAssertEqual(p.glossed(0).map { $0.spans.count }, [1, 1])
+        // 说的那句里头改字、添字
+        let g = try XCTUnwrap(p.glossed(0).first?.spans.first).seg, c = p.streams[0].segs[p.find(g)!.g].chars
+        p.setText(g, Array(String(c).replacingOccurrences(of: "丁戊己", with: "丁戊新己")))
+        XCTAssertEqual(p.quote(a), "丁戊新己。"); XCTAssertEqual(p.quote(z), "庚辛。"); XCTAssertEqual(p.streams[0].touched, 1)
+        // 整句删掉：批注还在，靠到旁边的字上
+        p.setText(g, Array("庚辛。"))
+        XCTAssertEqual(p.streams[0].glosses.count, 2); XCTAssertEqual(p.quote(a).count, 1); XCTAssertEqual(p.quote(z), "庚辛。")
+        // 存了再读
+        let q = Paper(); q.load(try JSONDecoder().decode(SavedPaper.self, from: JSONEncoder().encode(p.snapshot(last: nil))))
+        XCTAssertEqual(q.streams[0].glosses.map(\.text), ["批中间", "批末尾"]); XCTAssertEqual(q.quote(q.streams[0].glosses[1].id), "庚辛。")
+        XCTAssertEqual(q.manuscript, "我的话")
+        p.setGloss(z, "改过"); p.dropGloss(a); XCTAssertEqual(p.streams[0].glosses.map(\.text), ["改过"])
+        p.setGloss(z, " "); XCTAssertNil(p.saved(0))
+    }
+
+    /// 换了断行、标点，照字找回来；同样的话有好几处，找最近的
+    func testGlossesFindTheirWordsAgain() {
+        let (p, _) = book("雪下了。 雪下\n了 。他说：雪下了。完")
+        p.anchor([SavedGloss(quote: "雪下了。", at: 11, of: 18, text: "一"), SavedGloss(quote: "没有这句", at: 17, of: 18, text: "二"), SavedGloss(quote: "雪下了。", at: 0, of: 18, text: "三")], in: 0)
+        let g = p.glossed(0)
+        XCTAssertEqual(g.map(\.gloss.text), ["一", "二", "三"])
+        XCTAssertEqual(g[2].spans[0].range, 0..<4); XCTAssertEqual(g[0].spans[0].range.lowerBound, 15); XCTAssertEqual(g[1].spans[0].range.count, 1)
+    }
+
+    /// 批注挂在到处乱改的书上，哪回都不丢
+    func testGlossesSurviveAnything() {
+        var r = SystemRandomNumberGenerator()
+        for _ in 0..<60 {
+            let (p, _) = book("甲乙丙。丁戊己。庚辛。\n壬癸子丑。寅卯。"); var n = 0
+            for step in 0..<20 {
+                let k = p.streams[0].segs.indices.randomElement(using: &r)!, s = p.streams[0].segs[k]
+                switch Int.random(in: 0..<4, using: &r) {
+                case 0 where !s.chars.isEmpty: let a = Int.random(in: 0..<s.chars.count, using: &r); if p.gloss(s.id, a..<min(s.chars.count, a + 3), "批\(step)") != nil { n += 1 }
+                case 1 where s.ink == .print && !s.chars.isEmpty: if let w = p.open(after: Int.random(in: 0..<s.chars.count, using: &r), in: s.id) { p.setText(w, Array("新\(step)")); p.tidy() }
+                case 2 where s.chars.count > 4: var c = s.chars; c.removeSubrange(1..<3); p.setText(s.id, c); p.tidy()
+                default: p.setText(s.id, s.chars + Array("尾")); p.tidy()
+                }
+                XCTAssertEqual(p.streams[0].glosses.count, n); XCTAssertEqual(p.glossed(0).count, n)
+                let ids = p.streams[0].segs.flatMap(\.ids); XCTAssertEqual(Set(ids).count, ids.count)
+            }
+        }
+    }
+
     func testSentenceEndTakesClosingQuote() {
         let c = Array("王曰：「何必见戴？」又一句。")
         XCTAssertEqual(Sentence.end(c, from: 5), 10)

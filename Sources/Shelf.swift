@@ -28,6 +28,10 @@ struct BookCard: Codable, Equatable, Identifiable {
 struct Leaf: Codable, Equatable {
     var segs: [SavedSeg]
     var x = 0.0, y = 0.0
+    /// 批注另外记着，不和正文混在一起
+    var glosses: [SavedGloss]?
+    /// 书上本来的字动过几回
+    var touched: Int?
     var mine: String { segs.filter { $0.ink == .mine && !$0.text.allSatisfy(\.isWhitespace) }.map(\.text).joined(separator: "\n\n") }
     /// 自己和 AI 添的字；和排版前比一比就知道后来有没有动过笔
     var added: [String] { segs.filter { $0.ink == .mine || $0.ink == .ai }.map(\.text) }
@@ -139,10 +143,21 @@ enum Shelf {
         guard let old = card(id) else { throw Unreadable.broken }
         // 旧书里只看书本身的字：每一处自己写的，记下前面紧挨着的十六个字，和在全书的几分之几
         func letter(_ c: Character) -> Bool { c.isLetter || c.isNumber }
-        var trail: [Character] = [], total = 0, adds: [(seg: SavedSeg, key: [Character], at: Int)] = [], start = 0
+        var trail: [Character] = [], total = 0, adds: [(seg: SavedSeg, key: [Character], at: Int)] = [], start = 0, notes: [(gloss: SavedGloss, key: [Character], at: Int)] = []
         for n in old.pages.indices {
             guard let l = leaf(id, n) else { throw Unreadable.broken }
+            // 重读一遍会把改过的原文换回去，那就不补
+            if l.touched != nil { throw Unreadable("这本书的原文你改过，补图会把改的字换回去，就先不补了") }
             if n == page { start = total }
+            for g in l.glosses ?? [] {
+                // 批注也跟着走：记下它说的那句话末尾的十六个字
+                var left = g.at + g.quote.count, key: [Character] = [], at = total
+                for s in l.segs {
+                    for c in s.text { guard left > 0 else { break }; left -= 1; if letter(c), s.ink != .mine, s.ink != .ai { key.append(c); at += 1 } }
+                    if left <= 0 { break }
+                }
+                notes.append((g, Array(key.suffix(16)), at))
+            }
             for s in l.segs {
                 if s.ink == .mine || s.ink == .ai { adds.append((s, trail, total)); continue }
                 for c in s.text where letter(c) { trail.append(c); total += 1 }
@@ -178,7 +193,12 @@ enum Shelf {
                 if end < ch.count { leaves[p.page].segs.insert(SavedSeg(ink: s.ink, text: String(ch[end...]), cont: true), at: p.seg + 1) }
                 leaves[p.page].segs.insert(new, at: p.seg + 1)
             }
-            for (n, l) in leaves.enumerated() where !l.added.isEmpty { try save(l, n, of: c.id) }
+            for g in notes {
+                let p = spot[max(0, find(g.key, g.at) - 1)], before = leaves[p.page].segs[..<min(p.seg, leaves[p.page].segs.count)].reduce(0) { $0 + $1.text.count }
+                let of = leaves[p.page].segs.reduce(0) { $0 + $1.text.count }
+                leaves[p.page].glosses = (leaves[p.page].glosses ?? []) + [SavedGloss(quote: g.gloss.quote, at: max(0, before + p.char + 1 - g.gloss.quote.count), of: of, text: g.gloss.text)]
+            }
+            for (n, l) in leaves.enumerated() where !l.added.isEmpty || l.glosses != nil { try save(l, n, of: c.id) }
             c = card(c.id) ?? c
             let now = Int(Double(start) / Double(max(1, total)) * Double(text.count))
             return (c, max(0, (first.firstIndex { $0 > now } ?? first.count) - 1))
@@ -247,7 +267,7 @@ enum Shelf {
         var kept = 0
         for n in c.pages.indices {
             guard let old: Leaf = read(file(id, n, before: true)), let now = leaf(id, n) else { continue }
-            if old.added == now.added { try write(Leaf(segs: old.segs, x: now.x, y: now.y), file(id, n)); try? fm.removeItem(at: file(id, n, before: true)) } else { kept += 1 }
+            if old.added == now.added, now.touched == old.touched { try write(Leaf(segs: old.segs, x: now.x, y: now.y, glosses: now.glosses, touched: old.touched), file(id, n)); try? fm.removeItem(at: file(id, n, before: true)) } else { kept += 1 }
         }
         c.tidied = kept > 0
         try save(c)

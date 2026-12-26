@@ -166,13 +166,14 @@ struct Banner: View {
 struct Dock: View {
     let desk: Desk
 
-    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking, arriving, contents, tidied }
+    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking, arriving, contents, tidied, noting }
     private var phase: Phase {
         if desk.arrival != nil { return .arriving }
         if desk.contents { return .contents }
         if desk.tidied != nil { return .tidied }
         if desk.working != nil { return .working }
         if desk.picking { return .picking }
+        if desk.noting != nil { return .noting }
         if desk.choice?.done == true { return .choice }
         if desk.pending != nil { return .pending }
         if desk.writing { return .writing }
@@ -190,6 +191,7 @@ struct Dock: View {
             case .arriving: ArrivalPanel(desk: desk).transition(slide)
             case .contents: ContentsPanel(desk: desk).transition(slide)
             case .tidied: tidied.transition(slide)
+            case .noting: NotePanel(desk: desk).transition(slide)
             }
         }
         .animation(.easeOut(duration: 0.24), value: phase)
@@ -307,6 +309,35 @@ struct Dock: View {
         .padding(.horizontal, 10)
         .fixedSize()
         .sheet()
+    }
+}
+
+/// 批注的纸条：上面是说的哪一句，下面写。点纸面、一划就收起来，写了的留着
+struct NotePanel: View {
+    let desk: Desk
+    @State private var text = ""
+    @FocusState private var on: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(desk.noting?.quote ?? "").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.6)).lineLimit(1).truncationMode(.tail)
+                .padding(.horizontal, 18).padding(.top, 12).accessibilityIdentifier("批的哪一句")
+            TextField("批一句", text: $text, prompt: Text("批一句").foregroundStyle(Kit.ink.opacity(0.35)), axis: .vertical).font(Kit.font(19)).foregroundStyle(Kit.red).tint(Kit.red).lineLimit(1...4).lineSpacing(4)
+                .focused($on).padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 44).accessibilityIdentifier("批注")
+            HStack(spacing: 0) {
+                if desk.noting?.old == true { word("删掉", Kit.ink) { desk.endNoting(drop: true) } }
+                Spacer(minLength: 0)
+                word("好了", Kit.red) { desk.endNoting() }
+            }
+        }
+        .contentShape(.rect).onTapGesture { on = true }
+        .sheet()
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { desk.noteHigh = $0 }
+        .onAppear { text = desk.noting?.text ?? ""; if desk.noting?.old == false { on = true } }
+        .onChange(of: text) { desk.noted(text) }
+    }
+    private func word(_ t: String, _ c: Color, _ act: @escaping () -> Void) -> some View {
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(18)).foregroundStyle(c).padding(.horizontal, 18).frame(height: 44).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: "批注-" + t, act: act))
     }
 }
 

@@ -183,6 +183,25 @@ final class BookTests: XCTestCase {
         }
     }
 
+    /// 批在书上的话跟着那一页走：翻页、排版、撤回都还在；原文一个字不动
+    func testGlossesInABook() throws {
+        let c = try shelve("b-gbk.txt", tidy: false), p = Paper(); _ = p.addBook(c, universe: Universe())
+        let plain = Shelf.leaf(c.id, 0)!, seg = p.streams[0].segs[2], words = String(seg.text.prefix(6))
+        XCTAssertNil(plain.glosses)
+        XCTAssertNotNil(p.gloss(seg.id, 0..<6, "这里好"))
+        try Shelf.save(p.leaf(0, x: 0, y: 0), 0, of: c.id)
+        XCTAssertEqual(Shelf.leaf(c.id, 0)!.segs, plain.segs); XCTAssertEqual(Shelf.card(c.id)?.pages[0].mine, 0)
+        func seen() throws -> String { XCTAssertNotNil(p.turn(0, to: 0)); XCTAssertEqual(p.streams[0].glosses.map(\.text), ["这里好"]); return p.quote(try XCTUnwrap(p.streams[0].glosses.first).id) }
+        XCTAssertNotNil(p.turn(0, to: 1)); XCTAssertTrue(p.streams[0].glosses.isEmpty); XCTAssertEqual(try seen(), words)
+        _ = try Shelf.tidy(c.id); XCTAssertEqual(try seen().filter(\.isLetter), words.filter(\.isLetter))
+        XCTAssertEqual(try Shelf.untidy(c.id), 0); XCTAssertEqual(try seen(), words); XCTAssertEqual(Shelf.leaf(c.id, 0)!.segs, plain.segs)
+        // 长按改过原文：改的字留得住，排版以后撤回也不会把它冲掉
+        _ = try Shelf.tidy(c.id); XCTAssertNotNil(p.turn(0, to: 0))
+        let s = p.streams[0].segs[1]; p.setText(s.id, Array("改" + s.text)); p.tidy(); try Shelf.save(p.leaf(0, x: 0, y: 0), 0, of: c.id)
+        XCTAssertEqual(try Shelf.untidy(c.id), 1); XCTAssertTrue(Shelf.leaf(c.id, 0)!.segs[1].text.hasPrefix("改"))
+        XCTAssertThrowsError(try Shelf.refill(c.id, with: Reader.open(bytes("b-gbk.txt"), name: "b-gbk.txt"), page: 0))
+    }
+
     /// 几十万字、断了行的书：分好页，每页不超过上限，字一个不少，也不慢
     func testALongBook() throws {
         let paras = try sample().chapters.flatMap(\.paras).map { $0.replacingOccurrences(of: "\n", with: "") }
