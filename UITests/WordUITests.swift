@@ -218,9 +218,9 @@ final class WordUITests: XCTestCase {
     func testLatin() {
         for (i, w) in [["song", "paper-new", "page"], ["xuan", "indigo-gold", "sutra"], ["xia", "paper-old", "scroll"]].enumerated() {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world"] + w; app.launch()
-            XCTAssertTrue(app.buttons["新的一卷"].waitForExistence(timeout: 60)); sleep(4)
-            app.buttons["新的一卷"].tap(); sleep(2)
-            write("夜游 Moonlight 1083"); app.buttons["收起"].exists ? app.buttons["收起"].tap() : (); sleep(3)
+            XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6)
+            tap(app.frame.midX, app.frame.height * 0.42); write("夜游 Moonlight 1083"); shot("79-\(i)-\(w[0])-写")
+            swipe(at(0.5, 0.3), at(w[2] == "page" ? 0.5 : 0.6, 0.27)); sleep(4)
             shot("80-\(i)-\(w[0])")
         }
         app.buttons["宇宙"].tap(); sleep(3)
