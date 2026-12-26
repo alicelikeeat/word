@@ -27,13 +27,21 @@ void relief_edt(float *g, int n) {
     for (int y = 0; y < n; y++) { edt1(g + y * n, d, n, v, z); memcpy(g + y * n, d, sizeof(float) * n); }
     free(f); free(d); free(z); free(v);
 }
-void relief_blur(float *a, int n, float s, float *t) {
+void relief_blur(float *a, int n, float s, float *t) { relief_blur_in(a, n, n, n, s, t); }
+// 只抹一张大图里的一块：宽 W 高 H，一行跨 n 格。t 至少 W * H
+void relief_blur_in(float *a, int n, int W, int H, float s, float *t) {
     int r = (int)(2.6f * s + 1.f); if (r > 40) r = 40; float k[81], w = 0;
     for (int i = -r; i <= r; i++) w += k[i + r] = expf(-(float)(i * i) / (2 * s * s));
     for (int i = 0; i <= 2 * r; i++) k[i] /= w;
-    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { float o = 0; for (int i = -r; i <= r; i++) { int q = x + i; q = q < 0 ? 0 : q >= n ? n - 1 : q; o += k[i + r] * a[y * n + q]; } t[y * n + x] = o; }
-    memset(a, 0, sizeof(float) * n * n);
-    for (int y = 0; y < n; y++) for (int i = -r; i <= r; i++) { int q = y + i; q = q < 0 ? 0 : q >= n ? n - 1 : q; const float *p = t + q * n; float *o = a + y * n, c = k[i + r]; for (int x = 0; x < n; x++) o[x] += c * p[x]; }
+    // 两头垫上边上的值，一行一起加：加的先后不变，结果一位不差，快好几倍
+    float *pad = malloc(sizeof(float) * (W + 2 * r)); memset(t, 0, sizeof(float) * W * H);
+    for (int y = 0; y < H; y++) {
+        float *q = a + y * n, *o = t + y * W; memcpy(pad + r, q, sizeof(float) * W); for (int i = 0; i < r; i++) { pad[i] = q[0]; pad[W + r + i] = q[W - 1]; }
+        for (int i = 0; i <= 2 * r; i++) { const float *p = pad + i; float c = k[i]; for (int x = 0; x < W; x++) o[x] += c * p[x]; }
+        memset(q, 0, sizeof(float) * W);
+    }
+    free(pad);
+    for (int y = 0; y < H; y++) for (int i = -r; i <= r; i++) { int q = y + i; q = q < 0 ? 0 : q >= H ? H - 1 : q; const float *p = t + q * W; float *o = a + y * n, c = k[i + r]; for (int x = 0; x < W; x++) o[x] += c * p[x]; }
 }
 static float at(const float *a, int n, float x, float y) {
     x = fminf(fmaxf(x, 0), n - 1.001f); y = fminf(fmaxf(y, 0), n - 1.001f);

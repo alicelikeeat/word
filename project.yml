@@ -12,6 +12,7 @@ settings:
   configs:
     Debug:
       SWIFT_OPTIMIZATION_LEVEL: "-O"      # 读照片算得多，不优化的话测试慢得没法看
+      GCC_OPTIMIZATION_LEVEL: "2"          # 切钻石、量浮雕的 C 也一样，跟正式包一个速度
 targets:
   Word:
     type: application

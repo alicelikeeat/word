@@ -9,6 +9,7 @@
 void relief(const uint8_t *cov, int32_t n, float px, uint32_t seed, int32_t fine, uint16_t *a, uint8_t *b);
 void relief_edt(float *g, int n);
 void relief_blur(float *a, int n, float s, float *t);
+void relief_blur_in(float *a, int n, int W, int H, float s, float *t);
 uint16_t relief_half(float f);
 
 /// 把一个大字切成钻石：每一笔沿着边切出刻面，底下顺着笔势一道 V 形，再让光按折射率 2.42 走一遍。
