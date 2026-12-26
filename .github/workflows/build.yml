@@ -45,7 +45,7 @@ jobs:
             {"part": "locks", "only": "-only-testing:WordUITests/WordUITests/test9LockedAndFolder"},
             {"part": "mats", "only": "-only-testing:WordUITests/WordUITests/testMats"},
             {"part": "latin", "only": "-only-testing:WordUITests/WordUITests/testLatin"},
-            {"part": "twin", "only": "-only-testing:WordUITests/WordUITests/testTwin"},
+            {"part": "twin", "only": "-only-testing:WordUITests/WordUITests/testStuck"},
             {"part": "calm", "only": "-only-testing:WordUITests/WordUITests/testCalm"},
             {"part": "pics", "only": "-only-testing:WordUITests/WordUITests/testPictures"},
             {"part": "fonts", "only": "-only-testing:WordUITests/WordUITests/testOwnFont -only-testing:WordUITests/WordUITests/testRubbing"}]
@@ -131,6 +131,24 @@ jobs:
           # 先编译完再测，两样挤在一起，模拟器会慢到连不上
           xcodebuild build-for-testing "${O[@]}" > build.log 2>&1 || { grep -E "error" build.log; tail -20 build.log; exit 1; }
           grep -E "warning: .*Sources" build.log | sort -u || true
+          ( while true; do sleep 12; P=$(pgrep -x Word | head -1); [ -z "$P" ] && continue
+              sample "$P" 2 -file /tmp/s.txt >/dev/null 2>&1 || continue
+              python3 - <<'S' >> busy.txt
+          import re, time
+          t = open('/tmp/s.txt', errors='replace').read()
+          i = t.find('Thread_'); b = t[i:].split('\n\n')[0].split('\n')
+          e = [k for k, l in enumerate(b[1:], 1) if re.match(r'\s+\d+ Thread_', l)]
+          b = b[:e[0]] if e else b
+          top = int(re.search(r'(\d+)', b[0]).group(1)) if b else 0
+          idle = sum(int(m.group(1)) for l in b for m in [re.search(r'(\d+) mach_msg2_trap', l)] if m)
+          if top and idle < top * .5:
+              print('@@忙', time.strftime('%H:%M:%S'), top, idle)
+              for l in b:
+                  m = re.search(r'(\d+) (.*)', l)
+                  if m and int(m.group(1)) > top * .25: print('   ', m.group(1), m.group(2)[:150])
+          S
+            done ) &
+          W=$!; trap 'kill $W; tail -c 60000 busy.txt' EXIT
           for n in 1 2 3; do
             rm -rf result.xcresult; ok=0
             xcodebuild test-without-building "${O[@]}" -resultBundlePath result.xcresult ${{ matrix.only }} \

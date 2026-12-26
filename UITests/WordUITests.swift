@@ -254,6 +254,22 @@ final class WordUITests: XCTestCase {
         menu("章-1"); XCTAssertTrue(twin("quick brown fox").waitForExistence(timeout: 20)); shot("98-翻到下一页接着翻")
     }
 
+    /// 专查：在译文旁边写字会不会卡住。同一件事做六遍，每一步记下用了多久
+    func testStuck() {
+        func twin(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND identifier == 'twin'", s)).firstMatch }
+        for n in 1...6 {
+            var t = Date(); func lap(_ s: String) { print("量 第\(n)遍 \(s) \(Int(Date().timeIntervalSince(t) * 1000)) 毫秒"); t = Date() }
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "v-对照.txt"]; app.launch()
+            XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); lap("打开")
+            (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4)
+            let f = twin("Zhang Huaimin").frame; lap("放进去")
+            tap(f.midX, f.midY); until(1) { $0 == "w" }; lap("点译文")
+            write("我也去过", rest: 0); lap("写")
+            _ = book("寻张怀民").exists; lap("看一眼")
+            print("量", probe)
+        }
+    }
+
     func testLatin() {
         for (i, w) in [["song", "paper-new", "page"], ["xuan", "indigo-gold", "sutra"], ["xia", "paper-old", "scroll"]].enumerated() {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world"] + w; app.launch()
