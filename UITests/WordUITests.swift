@@ -378,6 +378,15 @@ final class WordUITests: XCTestCase {
     private var slip: XCUIElement { app.descendants(matching: .any).matching(identifier: "批注").firstMatch }
     private func mark(_ s: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == '批注记号' AND label CONTAINS %@", s)).firstMatch }
 
+    /// 往上划一下，等第 i 个数变大。测试机忙的时候偶尔会丢掉整个手势，丢了再划，最多三下
+    private func pull(_ i: Int, _ from: Int) {
+        for n in 1...3 {
+            swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(2)
+            if Int(probe[i]) ?? 0 > from { return }
+            print("这一划没动，第 \(n) 次", probe)
+        }
+    }
+
     /// 沉浸时点一句是批注，原文一字不动；长按才改字
     private func annotate(_ n: Int, _ f: String) {
         let words = n == 0 ? "元丰六年" : "崇祯五年", b = book(words); XCTAssertTrue(b.waitForExistence(timeout: 10))
@@ -399,10 +408,10 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "批注记号").count, 1)
         // 长按：光标落进原文，就地添字
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).press(forDuration: 1); sleep(1)
-        XCTAssertEqual(probe[1], "w", "长按没有落笔"); write("新添"); shot("63-沉浸里长按改字-\(f)")
-        let now = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '新添'")).firstMatch.label
-        XCTAssertEqual(now.replacingOccurrences(of: "新添", with: ""), old, "没有添在原文里")
-        swipe(at(0.5, 0.4), at(0.5, 0.25)); sleep(3); XCTAssertEqual(probe[1], "r"); XCTAssertEqual(probe[5], "\(n)"); XCTAssertTrue(book("新添").exists)
+        XCTAssertEqual(probe[1], "w", "长按没有落笔"); let add = n == 0 ? "新添" : "又添"; write(add); shot("63-沉浸里长按改字-\(f)")
+        let now = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", add)).firstMatch.label
+        XCTAssertEqual(now.replacingOccurrences(of: add, with: ""), old, "没有添在原文里")
+        swipe(at(0.5, 0.4), at(0.5, 0.25)); sleep(3); XCTAssertEqual(probe[1], "r"); XCTAssertEqual(probe[5], "\(n)"); XCTAssertTrue(book(add).exists)
         XCTAssertTrue(app.buttons["离开沉浸阅读"].exists); XCTAssertFalse(app.buttons["看全部"].exists)
     }
 
@@ -420,7 +429,7 @@ final class WordUITests: XCTestCase {
             let page = probe[8] == "page", from = Int(probe[page ? 9 : 6]) ?? 0
             print("沉浸", f, probe)
             // 往上划是往后读
-            swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(2); print("上滑以后", f, probe)
+            pull(page ? 9 : 6, from); print("上滑以后", f, probe)
             XCTAssertGreaterThan(Int(probe[page ? 9 : 6]) ?? 0, from, "\(probe)"); XCTAssertEqual(probe[5], "\(n)")
             shot("61-沉浸-\(f)")
             // 一直滑到底，再使劲甩，还是这一卷；往回滑到头也一样
@@ -451,7 +460,7 @@ final class WordUITests: XCTestCase {
         }
         // 长一点的一篇，横着能一路滑下去；记得住：沉浸着离开，再打开还是沉浸，还是横的，还停在那儿
         go(6); app.buttons["沉浸阅读"].tap(); sleep(6); app.buttons["横排"].tap(); sleep(4); print("横排 长文", probe); XCTAssertEqual(probe[8], "page"); shot("69-横排-长文")
-        let y = Int(probe[9]) ?? 0; swipe(at(0.5, 0.75), at(0.5, 0.35)); sleep(2); let read = Int(probe[9]) ?? 0; XCTAssertGreaterThan(read, y, "横排滑不动 \(probe)"); shot("69-横排-长文-往下"); sleep(3)
+        let y = Int(probe[9]) ?? 0; pull(9, y); let read = Int(probe[9]) ?? 0; XCTAssertGreaterThan(read, y, "横排滑不动 \(probe)"); shot("69-横排-长文-往下"); sleep(3)
         app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); sleep(6)
         XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 15)); shot("64-再打开"); print("再打开", read, probe); XCTAssertEqual(probe[5], "6"); XCTAssertEqual(probe[8], "page"); XCTAssertLessThan(abs((Int(probe[9]) ?? -999) - read), 40); XCTAssertTrue(app.buttons["竖排"].exists)
         app.buttons["离开沉浸阅读"].tap(); sleep(2); XCTAssertEqual(probe[8], "scroll", "离开沉浸没有竖回来"); print("沉浸 走完", probe)
