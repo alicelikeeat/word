@@ -167,11 +167,11 @@ final class BookTests: XCTestCase {
             XCTAssertTrue(laid[1].text.hasPrefix("On the twelfth")); XCTAssertTrue(laid[11].text.hasPrefix("Only there"))
             XCTAssertFalse(p.streams[0].segs.contains { $0.ink == .twin }); XCTAssertFalse(p.leaf(0, x: 0, y: 0).segs.contains { $0.ink == .twin })
             // 在第二段中间写字：这一段断成两截，译文跟着后半截；改了原文、删了一整段也不乱
-            let two = laid[2]
-            XCTAssertTrue(two.text.contains("念无与为乐者"))
+            let two = laid[8]
+            XCTAssertTrue(two.text.contains("何夜无月"))
             let mine = try XCTUnwrap(p.open(after: 3, in: two.id)); p.setText(mine, Array("我也睡不着"))
             let now = p.streams[0].laid.filter { $0.ink != .title }
-            XCTAssertEqual(now[(now.firstIndex { $0.id == mine } ?? 0)...].first { $0.ink == .twin }?.text, laid[3].text)
+            XCTAssertEqual(now[(now.firstIndex { $0.id == mine } ?? 0)...].first { $0.ink == .twin }?.text, laid[9].text)
             p.setText(laid[4].id, []); p.tidy()
             XCTAssertFalse(p.streams[0].laid.contains { $0.text == laid[5].text }); XCTAssertEqual(p.streams[0].laid.filter { $0.ink == .twin }.count, 5)
             // 竖排不打断，问得到
