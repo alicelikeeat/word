@@ -25,7 +25,7 @@ final class Atlas {
     private(set) var shape: MTLTexture, grain: MTLTexture
     /// 切好的钻石：每一点是第几片（比字模细一倍），和每一片的光路。用到钻石才备
     private(set) var chips: MTLTexture, cuts: MTLBuffer
-    static let room = 160_000                                 // 光路一共放多少格，一格四个数
+    static let room = 320_000                                 // 光路一共放多少格，一格四个数
     private var cutUsed = 0
     private var fold: [Int: Int] = [:]                        // 字模的哪一页，对着起伏的哪一页
     private var blank = false, bare = false                   // 旧的起伏、旧的切面还没擦
@@ -114,7 +114,7 @@ final class Atlas {
         guard let page = fold[from] ?? (fold.count < Self.folds ? fold.count : nil) else { return }
         fold[from] = page; s.relief = Float(page)
         // 钻石最多切成几百片，先把地方留好；切完才写进去，没写的时候是零
-        let most = 420, need = gem == 15 ? most * 4 : 16
+        let most = 900, need = gem == 15 ? most * 4 : 16
         if gem > 0 {
             if cuts.length == 64, let k = texture.device.makeBuffer(length: Self.room * 16) { cuts = k }
             if gem == 15, chips.width == 1, let c = Self.sheet(texture.device, .rg8Unorm, Self.side * 2, 2) { chips = c; bare = true }

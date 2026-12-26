@@ -202,7 +202,7 @@ int32_t gem_cut(const uint8_t *cov, int32_t n, float px, uint32_t seed, int32_t 
         if (!c) continue;
         qsort(H, c, sizeof(Path), cmpp); int all = 0; for (int j = 0; j < c; j++) all += H[j].area;
         float lim = fminf(260 * S * S * (float)all / area, .28f * all); int g = 1; while (g < c && g < 40 && H[g].area >= lim) g++;
-        if (count + g > most) g = 1; if (count + g > most) break;
+        if (count + g > most) g = 1; if (count + g > most) count = most - 1;                     // 太多了：剩下的刻面合用最后一片
         for (int j = 0; j < g; j++) { H[j].x /= H[j].area; H[j].y /= H[j].area; }
         float W[40] = { 0 }, sum = 0, sxx = 0, sxy = 0, syy = 0, mx = 0, my = 0; for (int j = 0; j < g; j++) sum += H[j].area;
         // 整个刻面拉长的方向，大家共用
