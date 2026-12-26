@@ -189,7 +189,7 @@ final class WordUITests: XCTestCase {
 
     /// 新的底和字的材质：每种搭配开出来看一眼；在面板里分开挑，换底时字跟着配，自己挑过的不动
     func testMats() {
-        for (i, w) in [["mashan", "bronze", "page"], ["qiu", "stone", "bound"], ["mashan", "lacquer-shell", "page", "diamond"], ["qiu", "crackle", "page"], ["xia", "peacock", "scroll"], ["mashan", "paper-old", "scroll", "gold"]].enumerated() {
+        for (i, w) in [["mashan", "bronze", "page"], ["qiu", "stele", "bound"], ["mashan", "lacquer-shell", "page", "diamond"], ["qiu", "crackle", "page"], ["xia", "peacock", "scroll"], ["mashan", "paper-old", "scroll", "gold"]].enumerated() {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world"] + w; app.launch()
             XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(8)
             shot("70-\(i)-\(w[1])")
@@ -201,8 +201,8 @@ final class WordUITests: XCTestCase {
         shot("71-面板")
         find(app.buttons["字材-baguette"], "字材-"); app.buttons["字材-baguette"].tap(); sleep(1)
         XCTAssertTrue(app.staticTexts["字的材质说明"].label.contains("长方钻"))
-        find(app.buttons["材质-jade"], "材质-"); app.buttons["材质-jade"].tap(); sleep(6)
-        XCTAssertEqual(probe[3], "jade"); XCTAssertTrue(app.staticTexts["字的材质说明"].label.contains("长方钻"))      // 自己挑过的不动
+        find(app.buttons["材质-old-jade"], "材质-"); app.buttons["材质-old-jade"].tap(); sleep(6)
+        XCTAssertEqual(probe[3], "old-jade"); XCTAssertTrue(app.staticTexts["字的材质说明"].label.contains("长方钻"))      // 自己挑过的不动
         shot("72-古玉镶钻")
         find(app.buttons["字材-engraved-gold"], "字材-"); app.buttons["字材-engraved-gold"].tap(); sleep(2)
         find(app.buttons["材质-kesi"], "材质-"); app.buttons["材质-kesi"].tap(); sleep(6)

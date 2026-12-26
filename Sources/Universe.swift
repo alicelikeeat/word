@@ -72,6 +72,8 @@ struct Material: Identifiable {
     /// 照片从哪里来
     let work: String, holder: String, license: String, url: String
     var dark: Bool { Maker.light(base) < 0.179 }          // 比这更暗的底，浅色字才读得清
+    /// 朱砂印直接盖上去看不清的底。原来那六种照旧
+    var dim: Bool { ground != nil && Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 3.2 }
 
     /// 面板里的一句出处
     var credit: String {

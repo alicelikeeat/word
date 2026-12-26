@@ -57,7 +57,7 @@ static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 
 struct V { float4 pos [[position]]; float2 uv; float2 lp; float page; float alpha; float wet; float seed; float scale; float span; float cell; float dry; float row; float relief [[flat]]; int gem [[flat]]; float2 lo [[flat]]; float3 s0 [[flat]]; float3 s1 [[flat]]; float3 s2 [[flat]]; float3 s3 [[flat]]; int ink [[flat]]; int mat [[flat]]; };
 
 vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Inst *inst [[buffer(0)]], constant float4 *u [[buffer(1)]],
-                 constant float4 *hs [[buffer(3)]], constant float4 *cuts [[buffer(4)]]) {
+                 constant float4 *hs [[buffer(3)]], const device float4 *cuts [[buffer(4)]]) {
     Inst g = inst[iid];
     float k = u[0].z, now = u[1].x;
     float t = g.dur <= 0 ? 1 : clamp((now - g.t0) / g.dur, 0., 1.), e = 1 - pow(1 - t, 3.);
@@ -74,9 +74,9 @@ vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device I
     // 钻石：先看眼下哪几片最亮，在那里起星芒。一个字最多四颗，隔得开，大小有别
     o.gem = int(g.gem); o.s0 = o.s1 = o.s2 = o.s3 = float3(0.); int hand = int(floor(hs[int(g.row + .5) * HS].w + .5));
     if (g.gem > -.5 && hand >= 15 && hand <= 17 && u[1].z < .5) {
-        constant float4 *c = cuts + o.gem; int kind = int(c[0].x + .5), n = int(c[0].y + .5); float unit = c[0].z; float2 tilt = (u[2].xy - float2(-.55, -.83)) * .8; float3 best[4] = { float3(0.), float3(0.), float3(0.), float3(0.) };
+        const device float4 *c = cuts + o.gem; int kind = int(c[0].x + .5), n = int(c[0].y + .5); float unit = c[0].z; float2 tilt = (u[2].xy - float2(-.55, -.83)) * .8; float3 best[4] = { float3(0.), float3(0.), float3(0.), float3(0.) };
         if (kind == 15) for (int i = 1; i < n; i++) {
-            constant float4 *t = c + i * 4; float big = t[1].w; if (big < 90.) continue; float gl = 0.; chipLight(t[0], t[1], t[2], t[3], float2(0.), tilt, gl); if (gl < .2) continue;
+            const device float4 *t = c + i * 4; float big = t[1].w; if (big < 90.) continue; float gl = 0.; chipLight(t[0], t[1], t[2], t[3], float2(0.), tilt, gl); if (gl < .2) continue;
             float3 now = float3(t[3].xy, gl * min(big, 700.));
             // 离已经选中的太近，只留亮的那个
             int near = -1, low = 0; for (int j = 0; j < 4; j++) { if (best[j].z > 0. && length(best[j].xy - now.xy) < 62. * unit) near = j; if (best[j].z < best[low].z) low = j; }
@@ -98,7 +98,7 @@ constant float3 SHELL[8] = { float3(.63, .58, .47), float3(.78, .75, .66), float
                              float3(.58, .64, .62), float3(.86, .84, .74), float3(.70, .66, .50), float3(.62, .74, .70) };
 
 fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> ra [[texture(5)]], texture2d_array<float> rb [[texture(6)]], texture2d_array<float> ids [[texture(7)]],
-                       constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]], constant float4 *hs [[buffer(3)]], constant float4 *cuts [[buffer(4)]]) {
+                       constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]], constant float4 *hs [[buffer(3)]], const device float4 *cuts [[buffer(4)]]) {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
     constant float4 *q = m + i.mat * ST, *h = hs + int(i.row + .5) * HS; bool worn = h[0].w > -.5;      // 换过字的材质
     int kind = worn ? 0 : int(q[0].w + .5); uint pg = uint(i.page + .5);

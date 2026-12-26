@@ -45,9 +45,9 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "stone",
+      "id": "stele",
       "name": "石碑",
-      "path": "stone/material.json",
+      "path": "stele/material.json",
       "license": "CC0-1.0"
     },
     {
@@ -81,9 +81,9 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "jade",
+      "id": "old-jade",
       "name": "古玉",
-      "path": "jade/material.json",
+      "path": "old-jade/material.json",
       "license": "CC0-1.0"
     },
     {

@@ -90,7 +90,7 @@ struct Craft {
     float2 off, size; float lod;                                        // 照片从哪里起、多大、缩了几级
     float2 org0; float px1;                                             // 这一格的左上角；屏幕一像素等于几个照片像素
     float2 org, at, scale, lo2, hi2;                                    // p 等于 org 的地方在图里的 at；一像素走多远；这一格的边
-    texture2d_array<float> ids; uint leaf; float2 fine; constant float4 *cut;   // 切好的钻石：每点是第几片、第几页、放大多少；每一片的光路
+    texture2d_array<float> ids; uint leaf; float2 fine; const device float4 *cut;   // 切好的钻石：每点是第几片、第几页、放大多少；每一片的光路
     float2 tilt, pn;                                                    // 手机歪了多少；这一点在屏幕哪里（正中是 0）
     Ground gd; Hand hd;
 
@@ -201,7 +201,7 @@ struct Craft {
             col *= 1. - .7 * smoothstep(-26., 4., SD(p + lo * 10.)); float3 cg = float3(0.); float ca = 0.; float2 at2 = cell(p); float gl2 = 0.;
             for (int i = 0; i < 4; i++) {
                 float2 jj = (i == 0 ? float2(-.37, -.13) : i == 1 ? float2(.13, -.37) : i == 2 ? float2(.37, .13) : float2(-.13, .37)) * px1; float4 z = ids.read(uint2(cell(p + jj) * fine), leaf); int hiBits = int(z.g * 255. + .5), id = int(z.r * 255. + .5) + (hiBits & 15) * 256; if (id == 0) continue;
-                float rim = float(hiBits >> 4) / 15.; constant float4 *t = cut + id * 4; float4 e = t[3]; ca += .25; float2 q = p + jj - org0 - e.xy;
+                float rim = float(hiBits >> 4) / 15.; const device float4 *t = cut + id * 4; float4 e = t[3]; ca += .25; float2 q = p + jj - org0 - e.xy;
                 float3 fc = chipLight(t[0], t[1], t[2], e, q, tilt, gl2); fc = max(fc, float3(.024, .027, .033) * (.35 + 1.1 * fract(e.z * 1.7)) * (1. + .012 * q.y * abs(e.w))); cg += .25 * max(fc, rim * float3(.40, .45, .52) * (.55 + .75 * fract(e.z * 2.3)));
             }
             col = mix(col, cg / max(ca, .01), ca);
