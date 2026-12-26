@@ -35,7 +35,7 @@ struct RootView: View {
                 Spacer(minLength: 0)
                 // 第一次的提示放在下面，不压住题目
                 Banner(text: desk.hint && desk.note == nil && !desk.picking && !desk.writing ? "左右滑是读，点一下就写，上下滑换一篇" : nil).padding(.bottom, 12)
-                Dock(desk: desk)
+                Dock(desk: desk).environment(\.patched, Multiverse.material(desk.universe.material).dim)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
@@ -82,19 +82,24 @@ struct Sheet: ViewModifier {
 }
 extension View { func sheet() -> some View { modifier(Sheet()) } }
 
+/// 底子太花太深、朱砂看不清的，印先盖在一小片白纸上，再贴上去
+extension EnvironmentValues { @Entry var patched = false }
+
 /// 盖在纸上的一方印
 struct Stamp: View {
     let image: String, name: String, size: CGFloat, caption: Bool
+    @Environment(\.patched) private var patched
     var id: String?
     let act: () -> Void
     var body: some View {
         Button { Reach.pressed(); act() } label: {
             Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: size, height: size)
+                .background { if patched { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper))).padding(-3).shadow(color: .black.opacity(0.35), radius: 1, y: 0.5) } }
                 .frame(width: max(46, size + 4), height: 48).contentShape(.rect)
         }
         .buttonStyle(Press())
         .overlay(alignment: .top) {
-            if caption { Text(name).font(Kit.font(12)).foregroundStyle(Kit.red).fixedSize().offset(y: -13).transition(.opacity).accessibilityHidden(true) }
+            if caption { Text(name).font(Kit.font(12)).foregroundStyle(patched ? Color(white: 0.96) : Kit.red).shadow(color: .black.opacity(patched ? 0.9 : 0), radius: 1.5).fixedSize().offset(y: patched ? -15 : -13).transition(.opacity).accessibilityHidden(true) }
         }
         .accessibilityLabel(name).accessibilityIdentifier(id ?? name)
         .modifier(Reachable(id: id ?? name, act: act))
