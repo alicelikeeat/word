@@ -9,13 +9,15 @@ struct Latin: Hashable, Identifiable {
     var plain = false
     /// 只有大写的样子，正文换另一款
     var body: String?
+    /// 笔画太细，站在毛笔字旁边要描粗字号的几分之几
+    var bold = 0.0
 
     static let all = [
         Latin(id: "garamond", name: "加拉蒙", ps: "EBGaramond-Medium", k: 1.10, plain: true),
         Latin(id: "garamond-italic", name: "加拉蒙斜体", ps: "EBGaramond-MediumItalic", k: 1.14),
         Latin(id: "fell", name: "十七世纪铅字", ps: "IM_FELL_English_Roman", k: 1.09, plain: true),
-        Latin(id: "italianno", name: "斜笔手写", ps: "Italianno-Regular", k: 1.60),
-        Latin(id: "pinyon", name: "英国圆体", ps: "PinyonScript-Regular", k: 1.36),
+        Latin(id: "italianno", name: "斜笔手写", ps: "Italianno-Regular", k: 1.60, bold: 0.011),
+        Latin(id: "pinyon", name: "英国圆体", ps: "PinyonScript-Regular", k: 1.36, bold: 0.009),
         Latin(id: "caveat", name: "随手写", ps: "Caveat-Medium", k: 1.35),
         Latin(id: "uncial", name: "抄经体", ps: "UncialAntiqua-Regular", k: 0.79),
         Latin(id: "cinzel", name: "罗马碑刻", ps: "Cinzel-Medium", k: 0.91, body: "garamond-italic"),

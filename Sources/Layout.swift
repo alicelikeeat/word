@@ -266,6 +266,7 @@ enum Layout {
                 let m = CTRunGetGlyphCount(run)
                 guard m > 0, let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String] else { continue }
                 let raw = f as! CTFont, mended = mend(raw, main: face.font(s.size).fontName, size: s.size), font = mended.font, fs = CTFontGetSize(font), name = CTFontCopyPostScriptName(font) as String
+                let foreign = name == face.latin?.ps, thin = foreign ? -CGFloat(face.latin?.bold ?? 0) * fs : mended.thin
                 var gs = [CGGlyph](repeating: 0, count: m), ps = [CGPoint](repeating: .zero, count: m), ix = [CFIndex](repeating: 0, count: m), ad = [CGSize](repeating: .zero, count: m)
                 CTRunGetGlyphs(run, CFRange(), &gs); CTRunGetPositions(run, CFRange(), &ps); CTRunGetStringIndices(run, CFRange(), &ix)
                 CTFontGetAdvancesForGlyphs(font, .horizontal, gs, &ad, m)
@@ -277,8 +278,8 @@ enum Layout {
                         let t = bag!.list[Things.index(given[ch])!], z = small(t, s.size)
                         out.glyphs.append(stamp(t, bag!, face.font(s.size), z.height, s.inset + ps[k].x + z.width / 2, top + s.pitch * 0.5, ch)); continue
                     }
-                    let mid = CGPoint(x: ad[k].width / 2, y: (name == face.latin?.ps ? face.font(s.size).pointSize : fs) * 0.36)       // 英文和中文坐在同一条线上
-                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k], thin: mended.thin), font: font, x: s.inset + ps[k].x + mid.x / mended.scale + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
+                    let mid = CGPoint(x: ad[k].width / 2, y: (foreign ? face.font(s.size).pointSize : fs) * 0.36)       // 英文和中文坐在同一条线上
+                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k], thin: thin), font: font, x: s.inset + ps[k].x + mid.x / mended.scale + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
                 }
             }
             for c in map[at]..<max(map[at], map[last]) { out.carets[c] = CGPoint(x: s.inset + CTLineGetOffsetForStringIndex(ct, starts[c], nil), y: top) }
@@ -484,7 +485,8 @@ enum Layout {
             var ix = [CFIndex](repeating: 0, count: n), ad = [CGSize](repeating: .zero, count: n)
             CTRunGetGlyphs(run, CFRange(), &gs); CTRunGetPositions(run, CFRange(), &ps)
             CTRunGetStringIndices(run, CFRange(), &ix); CTRunGetAdvances(run, CFRange(), &ad)
-            let m = mend(f as! CTFont, main: font.fontName, size: font.pointSize)
+            var m = mend(f as! CTFont, main: font.fontName, size: font.pointSize)
+            if let latin, CTFontCopyPostScriptName(m.font) as String == latin.ps { m.thin = -CGFloat(latin.bold) * CTFontGetSize(m.font) }
             for k in 0..<n where ix[k] < total { out[map[ix[k]]].append(Piece(glyph: gs[k], font: m.font, x: ps[k].x, adv: ad[k].width * m.scale, thin: m.thin)) }
         }
         return out
