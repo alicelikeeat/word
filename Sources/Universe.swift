@@ -46,7 +46,9 @@ struct Face: Identifiable, Hashable {
             // 缺字时先找神气相近的毛笔字补，再不行才用文楷，不要跳出一个黑体字
             let both = ["LingfeiQingkai-Bold", "DongpoXingshu-Regular"]      // 毛笔字里只有这两款繁体全
             let near = !self.near.isEmpty ? Array(self.near.prefix(6)) + both.sorted { (self.near.firstIndex(of: $0) ?? 99) < (self.near.firstIndex(of: $1) ?? 99) } : brush == 0 ? [] : kind == .kai ? ["ChillCalligraphyChunQiu_QiuHong", "LingfeiQingkai-Bold"] : ["DongpoXingshu-Regular", "LingfeiQingkai-Bold"]
-            let d = f.fontDescriptor.addingAttributes([.cascadeList: (near.filter { $0 != ps } + [Face.kai]).map { UIFontDescriptor(name: $0, size: s) }])
+            // 多宝颜楷的生僻字另有一套，粗细高低都对过
+            let own = ps == "DuobaoKai-Regular" ? ["DuobaoKaiExtra-Regular"] : []
+            let d = f.fontDescriptor.addingAttributes([.cascadeList: (own + near.filter { $0 != ps } + [Face.kai]).map { UIFontDescriptor(name: $0, size: s) }])
             return UIFont(descriptor: d, size: s)
         }
     }
@@ -170,6 +172,7 @@ enum Library {
 enum Multiverse {
     static let builtin: [Face] = [
         Face(id: "qiu", name: "秋鸿楷", ps: "ChillCalligraphyChunQiu_QiuHong", scale: 1.08, plain: true, kind: .kai, brush: 0.26),
+        Face(id: "duobao", name: "多宝颜楷", ps: "DuobaoKai-Regular", scale: 1.04, plain: true, kind: .kai, brush: 0.18),
         Face(id: "lingfei", name: "灵飞清楷", ps: "LingfeiQingkai-Bold", scale: 1.14, plain: true, kind: .kai, brush: 0.12),
         Face(id: "kai", name: "霞鹜文楷", ps: Face.kai, scale: 1.02, plain: true, kind: .kai),
         Face(id: "xuan", name: "玄宗体", ps: "XuanZongTi-Regular", scale: 1, kind: .kai, body: "lingfei", brush: 0.20),
@@ -202,7 +205,7 @@ enum Multiverse {
     private static let build: [String: (face: CGFloat, stroke: CGFloat)] = [
         "ChillCalligraphyChunQiu_QiuHong": (76.9, 7.4), "LingfeiQingkai-Bold": (79.8, 4.3), "LXGWWenKaiGB-Medium": (88.2, 7.5), "XuanZongTi-Regular": (92, 9.4), "MaShanZheng-Regular": (82.1, 7.8),
         "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "ZhiMangXing-Regular": (70.7, 7.2),
-        "LongCang-Regular": (75.4, 5.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "NotoSerifSC-Medium": (91, 6.1)]
+        "LongCang-Regular": (75.4, 5.4), "DuobaoKai-Regular": (87, 6.4), "DuobaoKaiExtra-Regular": (87, 6.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "NotoSerifSC-Medium": (91, 6.1)]
     private static func gauge(_ ps: String) -> (face: CGFloat, stroke: CGFloat)? { build[ps] ?? Foundry.cards.first { $0.ps == ps }.map { ($0.face, $0.stroke) } }
     /// 中文字面有多大，字号按 100 算。英文照着它配
     static func breadth(_ ps: String) -> CGFloat { gauge(ps)?.face ?? 91 }

@@ -725,6 +725,13 @@ final class WordTests: XCTestCase {
             let m = Foundry.measure(CTFontCreateWithName(ps as CFString, 100, nil)); print("量", ps, m)
             XCTAssertEqual(m.face, face, accuracy: 5, ps); XCTAssertEqual(m.stroke, stroke, accuracy: 1.6, ps); XCTAssertEqual(m.brushy, ps != "LXGWWenKaiGB-Medium", ps)
         }
+        for ps in ["DuobaoKai-Regular", "DuobaoKaiExtra-Regular"] {
+            let m = Foundry.measure(CTFontCreateWithName(ps as CFString, 100, nil)); print("量", ps, m)
+            if ps == "DuobaoKai-Regular" { XCTAssertEqual(m.face, 87, accuracy: 5); XCTAssertEqual(m.stroke, 6.4, accuracy: 1.6) }
+        }
+        // 多宝颜楷缺的生僻字，由自己那一套补，不缩放、不削细
+        let l = Layout.seg(Array("山僧喫茶"), face: Multiverse.face("duobao"), style: .print)
+        XCTAssertEqual(l.glyphs.map(\.key.font), ["DuobaoKai-Regular", "DuobaoKai-Regular", "DuobaoKaiExtra-Regular", "DuobaoKai-Regular"]); XCTAssertTrue(l.glyphs.allSatisfy { $0.key.thin == 0 })
         XCTAssertFalse(Foundry.measure(CTFontCreateWithName("NotoSerifSC-Medium" as CFString, 100, nil)).brushy)
     }
 
