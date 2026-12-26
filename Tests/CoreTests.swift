@@ -72,6 +72,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(g[2].spans[0].range, 0..<4); XCTAssertEqual(g[0].spans[0].range.lowerBound, 14); XCTAssertEqual(g[1].spans[0].range.count, 1)
     }
 
+    /// 横过来排只管眼前：存盘、再读，还是本来的样子
+    func testLyingIsNotSaved() throws {
+        var u = Universe(face: "xia", material: "silk", form: "bound", hand: "xia"); u.lying = true
+        XCTAssertEqual(u.shape, .page); XCTAssertEqual(u.base, .bound)
+        let v = try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u))
+        XCTAssertFalse(v.lying); XCTAssertEqual(v.shape, .bound); u.lying = false; XCTAssertEqual(u, v)
+    }
+
     /// 批注挂在到处乱改的书上，哪回都不丢
     func testGlossesSurviveAnything() {
         var r = SystemRandomNumberGenerator()

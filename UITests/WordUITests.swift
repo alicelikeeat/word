@@ -431,6 +431,17 @@ final class WordUITests: XCTestCase {
             // 捏拢也不会退到看全部
             app.pinch(withScale: 0.3, velocity: -2); sleep(3); XCTAssertEqual(probe[7], "near"); XCTAssertEqual(probe[5], "\(n)")
             if n == 0 || n == 2 { annotate(n, f) }
+            XCTAssertEqual(app.buttons["横排"].exists, !page, "白页本来就是横的 \(probe)")
+            if n == 0 || n == 3 {
+                // 横过来排：读到的地方不变，上下滑着读，滑到头不出去；再竖回去
+                swipe(at(0.3, 0.4), at(0.6, 0.4)); sleep(2); let was = Int(probe[6]) ?? 0
+                app.buttons["横排"].tap(); sleep(3); print("横排", f, probe); shot("69-横排-\(f)")
+                XCTAssertEqual(probe[8], "page"); XCTAssertEqual(probe[5], "\(n)")
+                let y = Int(probe[9]) ?? 0; swipe(at(0.5, 0.75), at(0.5, 0.35)); sleep(2)
+                XCTAssertGreaterThan(Int(probe[9]) ?? 0, y, "横排滑不动 \(probe)"); shot("69-横排-\(f)-往下")
+                if n == 0 { for _ in 0..<5 { swipe(at(0.5, 0.85), at(0.5, 0.1)); sleep(1) }; sleep(1); XCTAssertEqual(probe[5], "0"); for _ in 0..<6 { swipe(at(0.5, 0.15), at(0.5, 0.9)); sleep(1) }; sleep(1); XCTAssertEqual(probe[5], "0"); XCTAssertEqual(probe[9], "0") }
+                app.buttons["竖排"].tap(); sleep(3); XCTAssertEqual(probe[8], f); print("竖回来", f, was, probe)
+            }
             app.buttons["离开沉浸阅读"].tap(); sleep(2); if n == 0 { shot("65-写过字再离开") }
             XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 5), "没出来 \(probe)")
             if n == 0 {
@@ -440,10 +451,10 @@ final class WordUITests: XCTestCase {
             }
         }
         // 记得住：沉浸着离开，再打开还是沉浸
-        app.buttons["沉浸阅读"].tap(); sleep(6)
+        app.buttons["沉浸阅读"].tap(); sleep(6); app.buttons["横排"].tap(); sleep(4)
         app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); sleep(6)
-        XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 15)); shot("64-再打开")
-        app.buttons["离开沉浸阅读"].tap(); sleep(1); print("沉浸 走完", probe)
+        XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 15)); shot("64-再打开"); XCTAssertEqual(probe[8], "page"); XCTAssertTrue(app.buttons["竖排"].exists)
+        app.buttons["离开沉浸阅读"].tap(); sleep(2); XCTAssertEqual(probe[8], "bound", "离开沉浸没有竖回来"); print("沉浸 走完", probe)
     }
 
     // MARK: 书里的图、注释、表格

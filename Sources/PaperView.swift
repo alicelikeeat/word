@@ -362,6 +362,17 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         return min(headroom, max(min(headroom, bounds.height - 110 - all), y))
     }
 
+    /// 眼前读到哪里：白页是左上角那一行，竖排是最右那一栏。还在开头就是空的
+    var corner: CGPoint? {
+        guard let s = here, (off[s.id] ?? 0) > 1 || (down[s.id] ?? 0) > 1 else { return nil }
+        return s.form.flat ? CGPoint(x: 24, y: (down[s.id] ?? 0) + 84) : CGPoint(x: -(off[s.id] ?? 0) - 40, y: 100)
+    }
+    /// 换了排法，还停在这个字上
+    func stay(at p: CGPoint?, in id: Int) {
+        guard let s = board.scroll(id) else { return }
+        land(id, x: p.map { s.form.flat ? 0 : max(0, -$0.x - 40) } ?? 0, y: p.map { s.form.flat ? max(0, $0.y - 70) : 0 } ?? 0, end: false)
+    }
+
     // MARK: 光标
 
     func showCaret(_ id: Int, _ p: CGPoint, size: CGFloat, flat: Bool, color: UIColor) {
@@ -741,7 +752,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 书拉到头又使劲拉：松手就翻到后一章（1）或前一章（-1）
     private func tug(_ s: Board.Scroll) -> Int {
         guard !isFar, s.before || s.after else { return 0 }
-        if axis == .roll { return pulled < -34 && s.after ? 1 : pulled > 34 && s.before ? -1 : 0 }
+        // 沉浸时一章接着一章：到了底再往上带一下就是下一章
+        if axis == .roll { let far: CGFloat = calm ? 14 : 34; return pulled < -far && s.after ? 1 : pulled > far && s.before ? -1 : 0 }
         guard axis == .along else { return 0 }
         let o = off[s.id] ?? 0
         return s.after && (o - most(s, k)) * k > 52 ? 1 : s.before && -o * k > 52 ? -1 : 0

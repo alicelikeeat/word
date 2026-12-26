@@ -42,8 +42,13 @@ struct Universe: Codable, Hashable {
     var form: String?
     /// 自己写的字用另一种手；空的就和题目一样
     var hand: String?
+    /// 沉浸着读的时候，竖排的卷子可以临时横过来排，上下滑着读。只管眼前，不存盘
+    var lying = false
+    private enum CodingKeys: String, CodingKey { case face, material, form, hand }
+    /// 本来是什么样子
+    var base: Form { form.flatMap(Form.init) ?? .scroll }
     var shape: Form {
-        get { form.flatMap(Form.init) ?? .scroll }
+        get { lying ? .page : base }
         set { form = newValue.rawValue }
     }
 }

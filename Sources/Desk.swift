@@ -39,9 +39,34 @@ final class Desk: NSObject, UITextViewDelegate {
         if on { hint = false; picking = false; contents = false; footnote = nil; clearChoice() }
         if !on { endNoting() }
         calm = on; view.calm = on
+        lay()
         drawMarks()
         UserDefaults.standard.set(on, forKey: "calm")
         if !quiet { buzz(); say(on ? "只剩这一本了，上下滑也不会换书。点右下角的「沉」出来" : "出来了，上下滑能换书") }
+    }
+    /// 沉浸时竖排的卷子横过来排，上下滑着读。选过就记住
+    private(set) var across = UserDefaults.standard.bool(forKey: "across") && !ProcessInfo.processInfo.arguments.contains("-fresh")
+    /// 眼前这一卷本来是竖的，才有横竖可换
+    var turnable: Bool { !universe.base.flat }
+    func flip() {
+        across.toggle(); UserDefaults.standard.set(across, forKey: "across")
+        lay(); buzz(); save()
+    }
+    /// 照现在的选择排眼前这一卷。换了排法，还停在原来读到的那个字
+    private func lay() {
+        guard opened, let i = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
+        let want = calm && across && !paper.streams[i].universe.base.flat, id = paper.streams[i].id
+        guard paper.streams.contains(where: \.universe.lying) || want, paper.streams[i].universe.lying != want else { return }
+        endNoting(); stopWriting()
+        var word: UInt32?
+        if let p = view.corner, case .char(let seg, let n) = view.board.hit(p, in: id), let (s, g) = paper.find(seg), !paper.streams[s].segs[g].ids.isEmpty {
+            word = paper.streams[s].segs[g].ids[min(n, paper.streams[s].segs[g].ids.count - 1)]
+        }
+        for j in paper.streams.indices { paper.streams[j].universe.lying = j == i && want }
+        universe = paper.streams[i].universe
+        refresh(animated: false)
+        let at = word.flatMap { paper.whereIs($0) }.flatMap { w in view.board.box(w.seg).map { b in CGPoint(x: b.x + b.layout.carets[min(w.index, b.layout.carets.count - 1)].x, y: b.y + b.layout.carets[min(w.index, b.layout.carets.count - 1)].y) } }
+        view.stay(at: at, in: id)
     }
     /// 沉浸时点一句，在旁边批一句。原文不动
     private(set) var noting: Noting?
@@ -122,6 +147,10 @@ final class Desk: NSObject, UITextViewDelegate {
     func open() {
         guard !opened, view.bounds.width > 0 else { return }
         opened = true
+        if UserDefaults.standard.bool(forKey: "calm"), across, !ProcessInfo.processInfo.arguments.contains("-fresh"), !paper.streams.isEmpty {
+            let i = min(max(0, start), paper.streams.count - 1)          // 上次是横着读的，存下的位置也是横着量的
+            paper.streams[i].universe.lying = !paper.streams[i].universe.base.flat
+        }
         view.stock(paper.streams.map(\.universe.material), wait: true)
         view.refresh(paper, animated: false)
         view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }), Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.y)) }))
