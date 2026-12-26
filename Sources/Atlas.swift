@@ -7,18 +7,33 @@ import ImageIO
 /// 一张贴图里四种格子：正文住小格，自己写的大字住中格，题目住大格，白页的题目住特大格
 final class Atlas {
     /// cell：字格占贴图的几分之几；span：放到纸上有多大
-    struct Slot { let u: Float; let v: Float; let page: Float; let cell: Float; let span: Float }
+    /// relief：大字的起伏量在第几页，-1 是没量
+    struct Slot { let u: Float; let v: Float; let page: Float; let cell: Float; let span: Float; var relief: Float = -1; var gem: Float = -1 }
     static let side = 2048, pages = 12
     static let spans: [CGFloat] = [38, 57, 114, 300]
 
     let texture: MTLTexture
     private let scale: CGFloat
-    private var slots: [GlyphKey: Slot] = [:]
+    private var slots: [Which: Slot] = [:]
     private var open: [Int: (page: Int, used: Int)] = [:]     // 每种格子正在用的那一页
     private var used = 0
     /// 等着送进显存的字。不能让 CPU 直接写正在用的贴图，所以排在下一帧前面由 GPU 自己拷
     private var wiped = false
     private var waiting: [(glyph: PlacedGlyph, scale: CGFloat, n: Int, at: MTLOrigin, page: Int)] = []
+    /// 大字的起伏：离边多远、哪边鼓、丝往哪里走。和字模同一个位置，只有一半大。用到才备，一页十几兆
+    static let folds = 4
+    private(set) var shape: MTLTexture, grain: MTLTexture
+    /// 切好的钻石：每一点是第几片（比字模细一倍），和每一片的光路。用到钻石才备
+    private(set) var chips: MTLTexture, cuts: MTLBuffer
+    static let room = 160_000                                 // 光路一共放多少格，一格四个数
+    private var cutUsed = 0
+    private var fold: [Int: Int] = [:]                        // 字模的哪一页，对着起伏的哪一页
+    private var blank = false, bare = false                   // 旧的起伏、旧的切面还没擦
+    private struct Done { var a: [UInt16], b: [UInt8], m: Int, at: MTLOrigin, page: Int, ids: [UInt8], cut: [Float], gem: Int }
+    private var done: [Done] = []
+    private let bench = DispatchQueue(label: "relief", qos: .userInitiated)
+    /// 量好了一个，叫画面再画一张
+    var measured: () -> Void = {}
     /// 满了就清空重来；世代变了，调用方要重排
     private(set) var generation = 0
 
@@ -32,12 +47,21 @@ final class Atlas {
         d.usage = .shaderRead
         d.storageMode = .private
         guard let t = device.makeTexture(descriptor: d) else { return nil }
-        texture = t
+        guard let a = Self.sheet(device, .rgba16Float, 1, 1), let b = Self.sheet(device, .rgba8Unorm, 1, 1), let c = Self.sheet(device, .rg8Unorm, 1, 1), let k = device.makeBuffer(length: 64) else { return nil }
+        texture = t; shape = a; grain = b; chips = c; cuts = k
         self.scale = scale
+    }
+    private static func sheet(_ device: MTLDevice, _ f: MTLPixelFormat, _ side: Int, _ n: Int) -> MTLTexture? {
+        let d = MTLTextureDescriptor()
+        d.textureType = .type2DArray; d.pixelFormat = f
+        d.width = side; d.height = side; d.arrayLength = n
+        d.usage = .shaderRead; d.storageMode = .private
+        return device.makeTexture(descriptor: d)
     }
 
     static func kind(_ size: CGFloat) -> Int { size <= 25 ? 0 : size <= 47 ? 1 : size <= 92 ? 2 : 3 }
-    private func cell(_ kind: Int) -> Int { Int((Self.spans[kind] * scale).rounded()) }
+    /// 取双数：起伏图小一半、切面图大一倍，格子才对得齐
+    private func cell(_ kind: Int) -> Int { Int((Self.spans[kind] * scale / 2).rounded()) * 2 }
 
     /// 给这种格子找一个空位；没有空页了返回 nil
     private func room(_ kind: Int) -> (page: Int, x: Int, y: Int)? {
@@ -51,26 +75,88 @@ final class Atlas {
         return (o.page, o.used % row * n, o.used / row * n)
     }
 
-    func slot(_ g: PlacedGlyph) -> Slot {
-        if let s = slots[g.key] { return s }
+    /// 同一个字，写法不同要分开放：平常的、照手艺做的、三种钻石的
+    private struct Which: Hashable { let key: GlyphKey, gem: Int }
+
+    /// skin：这个字要照哪门手艺做出来，除了字形还要量起伏，钻石还要切
+    func slot(_ g: PlacedGlyph, skin: Skin? = nil) -> Slot {
+        let craft = skin.map(\.craft) ?? -1, gem = (15...17).contains(craft) && g.key.size >= 36 ? craft : 0, made = skin != nil && g.key.size >= 36, id = Which(key: g.key, gem: gem)
+        if var s = slots[id] {
+            guard made, s.relief < 0 else { return s }
+            measure(g, &s, gem); slots[id] = s
+            return s
+        }
         let want = Self.kind(g.key.size)
         // 大格子用完了，就画小一点住进小格子，总比没有好
         for kind in stride(from: want, through: 0, by: -1) {
             guard let at = room(kind) else { continue }
             let n = cell(kind), shrink = Self.spans[kind] / Self.spans[want]
             waiting.append((g, scale * shrink, n, MTLOrigin(x: at.x, y: at.y, z: 0), at.page))
-            let s = Slot(u: Float(at.x) / Float(Self.side), v: Float(at.y) / Float(Self.side), page: Float(at.page),
+            var s = Slot(u: Float(at.x) / Float(Self.side), v: Float(at.y) / Float(Self.side), page: Float(at.page),
                          cell: Float(n) / Float(Self.side), span: Float(CGFloat(n) / (scale * shrink)))
-            slots[g.key] = s
+            if made { measure(g, &s, gem) }
+            slots[id] = s
             return s
         }
         slots = [:]; open = [:]; used = 0; waiting = []; generation += 1
-        return slot(g)
+        fold = [:]; done = []; blank = true; bare = true; cutUsed = 0
+        if cuts.length > 64, let k = texture.device.makeBuffer(length: cuts.length) { cuts = k }      // 旧的那块可能还在画，换一块新的
+        return slot(g, skin: skin)
+    }
+
+    /// 在后台量，量好了下一张画面就用上。回答放在哪一页；没有页了就不量，照平常写
+    private func measure(_ g: PlacedGlyph, _ s: inout Slot, _ gem: Int) {
+        let from = Int(s.page), n = Int((s.cell * Float(Self.side)).rounded()), k = CGFloat(n) / CGFloat(s.span), age = generation
+        if shape.width == 1 {
+            guard let a = Self.sheet(texture.device, .rgba16Float, Self.side / 2, Self.folds), let b = Self.sheet(texture.device, .rgba8Unorm, Self.side / 2, Self.folds) else { return }
+            shape = a; grain = b; blank = true
+        }
+        guard let page = fold[from] ?? (fold.count < Self.folds ? fold.count : nil) else { return }
+        fold[from] = page; s.relief = Float(page)
+        // 钻石最多切成几百片，先把地方留好；切完才写进去，没写的时候是零
+        let most = 420, need = gem == 15 ? most * 4 : 16
+        if gem > 0 {
+            if cuts.length == 64, let k = texture.device.makeBuffer(length: Self.room * 16) { cuts = k }
+            if gem == 15, chips.width == 1, let c = Self.sheet(texture.device, .rg8Unorm, Self.side * 2, 2) { chips = c; bare = true }
+            if cuts.length > 64, cutUsed + need <= Self.room, gem != 15 || page < 2 && chips.width > 1 { s.gem = Float(cutUsed); cutUsed += need }
+        }
+        let base = Int(s.gem)
+        let at = MTLOrigin(x: Int((s.u * Float(Self.side)).rounded()) / 2, y: Int((s.v * Float(Self.side)).rounded()) / 2, z: 0), m = n / 2
+        nonisolated(unsafe) let glyph = g
+        bench.async { [weak self] in autoreleasepool {
+            // 小一点的字放大了量，再并回来
+            let fine = max(1, 900 / n), N = n * fine
+            var two = [UInt8](repeating: 0, count: N * N * 2), one = [UInt8](repeating: 0, count: N * N), a = [UInt16](repeating: 0, count: m * m * 4), b = [UInt8](repeating: 0, count: m * m * 4)
+            Self.raster(glyph, N, k * CGFloat(fine), &two, hair: false)
+            for i in 0..<N * N { one[i] = two[i * 2] }
+            relief(one, Int32(N), 2.975 / Float(k) / Float(fine), UInt32(glyph.key.glyph) &+ 7, Int32(fine), &a, &b)
+            var ids: [UInt8] = [], cut: [Float] = []
+            if base >= 0, gem == 15 {
+                // 切的时候用细的字形，存成比字模细一倍
+                let w = n * 2, k2 = max(1, 684 / w), half = w > 1100, n2 = half ? w / 2 : w * k2, small = UInt32(glyph.key.glyph) &+ 7
+                var wide = [UInt8](repeating: 0, count: n2 * n2 * 2), face = [UInt8](repeating: 0, count: n2 * n2)
+                Self.raster(glyph, n2, k * CGFloat(n2) / CGFloat(n), &wide, hair: false)
+                for i in 0..<n2 * n2 { face[i] = wide[i * 2] }
+                cut = [Float](repeating: 0, count: most * 16)
+                let c = Int(gem_cut(face, Int32(n2), 2.975 / Float(k) * Float(n) / Float(n2), small, Int32(most), Float(n2) / Float(n), &wide, &cut))
+                cut.removeLast((most - c) * 16)
+                if half {
+                    ids = [UInt8](repeating: 0, count: w * w * 2)
+                    for y in 0..<w { for x in 0..<w { let i = (y / 2 * n2 + x / 2) * 2; ids[(y * w + x) * 2] = wide[i]; ids[(y * w + x) * 2 + 1] = wide[i + 1] } }
+                } else if k2 == 1 { ids = wide } else { ids = [UInt8](repeating: 0, count: w * w * 2); for y in 0..<w { for x in 0..<w { let i = (y * k2 * n2 + x * k2) * 2; ids[(y * w + x) * 2] = wide[i]; ids[(y * w + x) * 2 + 1] = wide[i + 1] } } }
+            } else if base >= 0, gem > 15 {
+                var st = [Float](repeating: 0, count: 48)
+                let c = Int(gem_set(one, Int32(N), 2.975 / Float(k) / Float(fine), Int32(gem - 16), &st))
+                cut = [Float(gem), Float(c), st[2] / (gem == 16 ? 40 : 19), 0] + st[..<(c * 8)]
+            }
+            nonisolated(unsafe) let out = Done(a: a, b: b, m: m, at: at, page: page, ids: ids, cut: cut, gem: base)
+            DispatchQueue.main.async { guard let self, self.generation == age else { return }; self.done.append(out); self.measured() }
+        } }
     }
 
     /// 把字形的中心画在格子正中；转过身的顺时针转 90 度
     /// 毛笔字再算出笔毛的走向。写进 out，每个像素两格
-    private static func raster(_ g: PlacedGlyph, _ n: Int, _ scale: CGFloat, _ out: UnsafeMutablePointer<UInt8>) {
+    private static func raster(_ g: PlacedGlyph, _ n: Int, _ scale: CGFloat, _ out: UnsafeMutablePointer<UInt8>, hair: Bool = true) {
         var data = [UInt8](repeating: 0, count: n * n)
         data.withUnsafeMutableBytes { raw in
             guard let ctx = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n,
@@ -91,7 +177,7 @@ final class Atlas {
             }
         }
         // 正文那么小的字只分浓淡，不露白，不用算；一开卷就有上千个
-        if Multiverse.brush(g.key.font) > 0, !g.key.inked, g.key.size >= 30 { brush_hair(data, Int32(n), UInt32(g.key.glyph), out) }
+        if hair, Multiverse.brush(g.key.font) > 0, !g.key.inked, g.key.size >= 30 { brush_hair(data, Int32(n), UInt32(g.key.glyph), out) }
         else { for i in 0..<n * n { out[i * 2] = data[i]; out[i * 2 + 1] = 128 } }
     }
 
@@ -114,8 +200,44 @@ final class Atlas {
         ctx.draw(m, in: CGRect(x: -wide / 2, y: -high / 2, width: wide, height: high))
     }
 
+    /// 量好的起伏送进显存。没量好的地方是零，着色器看见零就照平常写
+    private func settle(_ cb: MTLCommandBuffer) {
+        guard shape.width > 1, blank || bare || !done.isEmpty, let e = cb.makeBlitCommandEncoder() else { return }
+        let side = Self.side / 2
+        if blank, let zero = texture.device.makeBuffer(length: side * side * 8) {
+            blank = false
+            for i in 0..<Self.folds { for (t, px) in [(shape, 8), (grain, 4)] {
+                e.copy(from: zero, sourceOffset: 0, sourceBytesPerRow: side * px, sourceBytesPerImage: side * side * px, sourceSize: MTLSize(width: side, height: side, depth: 1),
+                       to: t, destinationSlice: i, destinationLevel: 0, destinationOrigin: MTLOrigin())
+            } }
+        }
+        if bare {
+            bare = false
+            if chips.width > 1, let zero = texture.device.makeBuffer(length: chips.width * chips.width * 2) {
+                for i in 0..<2 { e.copy(from: zero, sourceOffset: 0, sourceBytesPerRow: chips.width * 2, sourceBytesPerImage: chips.width * chips.width * 2, sourceSize: MTLSize(width: chips.width, height: chips.width, depth: 1),
+                                        to: chips, destinationSlice: i, destinationLevel: 0, destinationOrigin: MTLOrigin()) }
+            }
+        }
+        for d in done {
+            if d.gem >= 0, d.cut.count > 4 {                              // 这一段还没人画过，直接写。开头写着一共几片，最后才写，免得画到一半
+                let to = cuts.contents().advanced(by: d.gem * 16)
+                d.cut.withUnsafeBytes { f in to.advanced(by: 16).copyMemory(from: f.baseAddress! + 16, byteCount: f.count - 16); to.copyMemory(from: f.baseAddress!, byteCount: 16) }
+            }
+            if !d.ids.isEmpty, let c = texture.device.makeBuffer(bytes: d.ids, length: d.ids.count) {
+                let w = Int((Double(d.ids.count) / 2).squareRoot().rounded())
+                e.copy(from: c, sourceOffset: 0, sourceBytesPerRow: w * 2, sourceBytesPerImage: d.ids.count, sourceSize: MTLSize(width: w, height: w, depth: 1), to: chips, destinationSlice: d.page, destinationLevel: 0, destinationOrigin: MTLOrigin(x: d.at.x * 4, y: d.at.y * 4, z: 0))
+            }
+            let z = MTLSize(width: d.m, height: d.m, depth: 1)
+            guard let a = texture.device.makeBuffer(bytes: d.a, length: d.a.count * 2), let b = texture.device.makeBuffer(bytes: d.b, length: d.b.count) else { continue }
+            e.copy(from: a, sourceOffset: 0, sourceBytesPerRow: d.m * 8, sourceBytesPerImage: d.m * d.m * 8, sourceSize: z, to: shape, destinationSlice: d.page, destinationLevel: 0, destinationOrigin: d.at)
+            e.copy(from: b, sourceOffset: 0, sourceBytesPerRow: d.m * 4, sourceBytesPerImage: d.m * d.m * 4, sourceSize: z, to: grain, destinationSlice: d.page, destinationLevel: 0, destinationOrigin: d.at)
+        }
+        done = []; e.endEncoding()
+    }
+
     /// 新字送进显存，再算好各级缩小的样子。在画这一帧之前做
     func upload(_ cb: MTLCommandBuffer) {
+        settle(cb)
         guard !waiting.isEmpty else { return }
         // 一口气来几百个字时分给几个核一起画，开卷不卡
         let jobs = waiting, starts = jobs.reduce(into: [0]) { $0.append($0.last! + $1.n * $1.n * 2) }

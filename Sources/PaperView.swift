@@ -28,6 +28,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var page: Float, cell: Float, span: Float, ink: Float
         var t0: Float, dur: Float, a0: Float, a1: Float
         var row: Float, born: Float, seed: Float, dry: Float
+        var relief: Float, gem: Float
     }
 
     private(set) var board = Board()
@@ -148,6 +149,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         hills = Photos.painting("hills.jpg", device, queue)
         glyphScale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
         atlas = Atlas(device: device, scale: glyphScale)
+        atlas?.measured = { [weak self] in self?.wake() }
     }
 
     /// 显存里放着哪几份材质：自带的都在，自己加的只放正在用的
@@ -155,8 +157,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private static let shelf = 14
 
     private func wanted(_ ids: [String]) -> [Material] {
-        let all = Multiverse.materials
-        return Array((all.filter { !$0.own } + all.filter { $0.own && ids.contains($0.id) }).prefix(Self.shelf))
+        // 一份十几兆：正在用的一定放，原来那几种纸绢常备着，别的用到才放
+        let all = Multiverse.materials, use = Set(ids.map { Multiverse.moved[$0] ?? $0 }), now = all.filter { use.contains($0.id) }.prefix(Self.shelf)
+        let more = all.filter { !$0.own && $0.ground == nil && !use.contains($0.id) }.prefix(Self.shelf - now.count), keep = Set((now + more).map(\.id))
+        return all.filter { keep.contains($0.id) }
     }
 
     /// 把要用的材质备进显存。已经有了就立刻办，没有就在后台备好再办，屏幕不停
@@ -195,14 +199,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             for g in st.segs {
                 guard let box = board.box(g.id) else { continue }
                 var lastChar = -1, sub: UInt64 = 0
-                let red = st.universe.shape == .bound
+                let red = st.universe.shape == .bound, skin = Skin.find(st.universe.skin)
                 var load = 0, before: Character?
                 let glyphs = clear?.seg == g.id ? Layout.clear(box.layout, g.chars, clear!.range, Multiverse.body(Multiverse.face(for: g.ink, in: st))) : box.layout.glyphs
                 for pg in glyphs {
                     sub = pg.char == lastChar ? sub + 1 : 0
                     lastChar = pg.char
                     let id = g.ids[pg.char], key = UInt64(id) << 4 | min(sub, 15)
-                    let slot = atlas.slot(pg)
+                    let slot = atlas.slot(pg, skin: pg.note || g.ink == .ai ? nil : skin)
                     let to = SIMD2(Float(box.x + pg.x), Float(box.y + pg.y))
                     let ink = pg.note ? 3 : tint[id] ?? Float(g.ink.rawValue)
                     var n: Live, known = false
@@ -273,7 +277,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         a.reserveCapacity(live.count + ghosts.count)
         func put(_ l: Live) {
             a.append(Inst(from: l.from, to: l.to, uv: SIMD2(l.slot.u, l.slot.v), page: l.slot.page, cell: l.slot.cell, span: l.slot.span, ink: l.ink,
-                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry))
+                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry, relief: l.slot.relief, gem: l.slot.gem))
         }
         let rows = Float(board.scrolls.count)
         ghosts.forEach { if $0.row < rows { put($0) } }
@@ -572,7 +576,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let now = SIMD2(Float(g.x), Float(-g.y))
             let base = self.level ?? now
             self.level = base + (now - base) * 0.01           // 慢慢认出平常的拿法
-            guard [.gold, .shell].contains(Multiverse.material(s.universe.material).craft), !ProcessInfo.processInfo.isLowPowerModeEnabled,
+            let m = Multiverse.material(s.universe.material)
+            guard [.gold, .shell].contains(m.craft) || m.ground != nil || s.universe.skin != nil, !ProcessInfo.processInfo.isLowPowerModeEnabled,
                   ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else { return }
             let goal = simd_normalize(Self.sun + (now - base) * 1.8)
             if simd_distance(goal, self.lightGoal) > (self.isPaused ? 0.12 : 0.01) { self.lightGoal = goal; self.wake() }
@@ -670,12 +675,15 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.form.flat ? inset * e : 0)))
         }
-        guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
+        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material)) } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 6)
+        guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
 
         atlas.upload(cb)
         guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
         enc.setVertexBuffer(ub, offset: 0, index: 1); enc.setFragmentBuffer(ub, offset: 0, index: 1)
-        enc.setFragmentBuffer(materials, offset: 0, index: 2)
+        enc.setFragmentBuffer(materials, offset: 0, index: 2); enc.setFragmentBuffer(hb, offset: 0, index: 3)
+        enc.setFragmentTexture(atlas.shape, index: 5); enc.setFragmentTexture(atlas.grain, index: 6); enc.setFragmentTexture(atlas.chips, index: 7)
+        enc.setVertexBuffer(hb, offset: 0, index: 3); enc.setVertexBuffer(atlas.cuts, offset: 0, index: 4); enc.setFragmentBuffer(atlas.cuts, offset: 0, index: 4)
         enc.setFragmentTexture(atlas.texture, index: 0)
         enc.setFragmentTexture(photos, index: 2); enc.setFragmentTexture(land, index: 3); enc.setFragmentTexture(hills, index: 4)
         if !Self.plain {

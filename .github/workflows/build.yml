@@ -39,10 +39,11 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
           ALL: >-
             [{"part": "look", "only": "-only-testing:WordTests -only-testing:WordUITests/WordUITests/testLook"},
-            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/testCalm -skip-testing:WordUITests/WordUITests/test9PickBooks -skip-testing:WordUITests/WordUITests/test9PickPapers -skip-testing:WordUITests/WordUITests/test9LockedAndFolder"},
+            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/testCalm -skip-testing:WordUITests/WordUITests/testMats -skip-testing:WordUITests/WordUITests/test9PickBooks -skip-testing:WordUITests/WordUITests/test9PickPapers -skip-testing:WordUITests/WordUITests/test9LockedAndFolder"},
             {"part": "files", "only": "-only-testing:WordUITests/WordUITests/test9PickBooks"},
             {"part": "papers", "only": "-only-testing:WordUITests/WordUITests/test9PickPapers"},
             {"part": "locks", "only": "-only-testing:WordUITests/WordUITests/test9LockedAndFolder"},
+            {"part": "mats", "only": "-only-testing:WordUITests/WordUITests/testMats"},
             {"part": "calm", "only": "-only-testing:WordUITests/WordUITests/testCalm"},
             {"part": "pics", "only": "-only-testing:WordUITests/WordUITests/testPictures"},
             {"part": "fonts", "only": "-only-testing:WordUITests/WordUITests/testOwnFont -only-testing:WordUITests/WordUITests/testRubbing"}]

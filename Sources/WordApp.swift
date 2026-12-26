@@ -380,6 +380,17 @@ struct UniversePanel: View {
                     .buttonStyle(Press()).accessibilityLabel("自己加一种").accessibilityIdentifier("材质-加")
                 }.padding(.horizontal, 16)
             }
+            ScrollViewReader { r in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 10) {
+                        skin(nil, now)
+                        ForEach(Skin.all) { skin($0, now) }
+                    }.padding(.horizontal, 16)
+                }
+                .onAppear { if let s = desk.universe.skin { r.scrollTo(s, anchor: .center) } }
+                .onChange(of: desk.universe.skin) { _, s in withAnimation { r.scrollTo(s ?? "plain", anchor: .center) } }
+            }
+            Text(Skin.find(desk.universe.skin).map { "字：\($0.hint)" } ?? "字：照底子原来的写法").font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字的材质说明")
             Text(now.credit).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
             FaceShelf(desk: desk)
@@ -398,6 +409,27 @@ struct UniversePanel: View {
     private func piece(_ m: Material, _ now: Material) -> some View {
         Button { desk.wear(material: m.id) } label: { swatch(m, on: m.id == now.id) }
             .buttonStyle(Press()).accessibilityLabel(m.name).accessibilityIdentifier(m.own ? "材质-自己-\(m.name)" : "材质-\(m.id)")
+    }
+
+    /// 字的材质：同一个「永」，照那门手艺做出来的样子
+    private func skin(_ s: Skin?, _ now: Material) -> some View {
+        let on = desk.universe.skin == s?.id
+        return Button { desk.wear(skin: s?.id) } label: {
+            VStack(spacing: 5) {
+                Group {
+                    if let s, let i = Self.sample(s) { Image(uiImage: i).resizable() } else { Rectangle().fill(ImagePaint(image: Image(uiImage: Self.photo(now)))).overlay(Text("永").font(Kit.font(30)).foregroundStyle(Material.color(now.text))) }
+                }
+                .frame(width: 52, height: 52).overlay(Rectangle().strokeBorder(on ? Kit.red : Kit.ink.opacity(0.18), lineWidth: on ? 2 : 0.5))
+                Text(s?.name ?? "原样").font(Kit.font(13)).foregroundStyle(on ? Kit.red : Kit.ink)
+            }.contentShape(.rect)
+        }
+        .buttonStyle(Press()).id(s?.id ?? "plain").accessibilityLabel(s?.name ?? "原样").accessibilityIdentifier("字材-\(s?.id ?? "plain")").accessibilityAddTraits(on ? .isSelected : [])
+    }
+    private static func sample(_ s: Skin) -> UIImage? {
+        if let i = made["skin-" + s.id] { return i }
+        let i = UIImage(contentsOfFile: Library.folder.appending(path: "skins/\(s.id).jpg").path)
+        made["skin-" + s.id] = i
+        return i
     }
 
     /// 实物照片裁下来的一块，上面用这种材料的字色写一个「永」

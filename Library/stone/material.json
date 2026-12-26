@@ -1,0 +1,106 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "stone",
+  "name": "石碑",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        140,
+        129,
+        108
+      ],
+      "evidence": "measured",
+      "note": "照样图的灯光画出来以后的平均颜色"
+    },
+    "ground": {
+      "value": {
+        "kind": 0,
+        "look": [
+          0.0,
+          3.0,
+          0.0,
+          0.0
+        ],
+        "temper": [
+          0.35,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "evidence": "estimated",
+      "note": "看着实物照片调的。look：高光、凹凸、磨得多平、明暗；temper：吸水、软、顺纹、脆（负的是韧）"
+    },
+    "pair": {
+      "value": "vermilion",
+      "evidence": "measured",
+      "note": "这件实物上本来的手艺"
+    },
+    "text": {
+      "value": [
+        15,
+        14,
+        12
+      ],
+      "evidence": "estimated",
+      "note": "按看得清调过"
+    },
+    "mine": {
+      "value": [
+        43,
+        16,
+        12
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        90,
+        24,
+        18
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 1.0,
+      "evidence": "estimated",
+      "note": ""
+    },
+    "painting": {
+      "value": [
+        60,
+        54,
+        46
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色"
+    },
+    "painting_strength": {
+      "value": 0.5,
+      "evidence": "estimated",
+      "note": ""
+    }
+  },
+  "source": {
+    "name": "克利夫兰艺术博物馆",
+    "license": "CC0-1.0",
+    "work": "石灰岩经幢，唐",
+    "number": "1929.983",
+    "url": "https://www.clevelandart.org/art/1929.983"
+  }
+}
