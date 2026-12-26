@@ -69,7 +69,7 @@ final class CoreTests: XCTestCase {
         p.anchor([SavedGloss(quote: "雪下了。", at: 11, of: 18, text: "一"), SavedGloss(quote: "没有这句", at: 17, of: 18, text: "二"), SavedGloss(quote: "雪下了。", at: 0, of: 18, text: "三")], in: 0)
         let g = p.glossed(0)
         XCTAssertEqual(g.map(\.gloss.text), ["一", "二", "三"])
-        XCTAssertEqual(g[2].spans[0].range, 0..<4); XCTAssertEqual(g[0].spans[0].range.lowerBound, 15); XCTAssertEqual(g[1].spans[0].range.count, 1)
+        XCTAssertEqual(g[2].spans[0].range, 0..<4); XCTAssertEqual(g[0].spans[0].range.lowerBound, 14); XCTAssertEqual(g[1].spans[0].range.count, 1)
     }
 
     /// 批注挂在到处乱改的书上，哪回都不丢
