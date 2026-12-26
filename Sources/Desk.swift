@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Translation
 
 /// 桌前的人能做的事：读、写、圈、升级、换宇宙。没有模式，全看手上在做什么。
 @Observable
@@ -58,12 +59,18 @@ final class Desk: NSObject, UITextViewDelegate {
         let want = calm && across && !paper.streams[i].universe.base.flat, id = paper.streams[i].id
         guard paper.streams.contains(where: \.universe.lying) || want, paper.streams[i].universe.lying != want else { return }
         endNoting(); stopWriting()
+        hold(id) {
+            for j in paper.streams.indices { paper.streams[j].universe.lying = j == i && want }
+            universe = paper.streams[i].universe
+        }
+    }
+    /// 换个排法重排，还停在原来读到的那个字
+    private func hold(_ id: Int, _ change: () -> Void) {
         var word: UInt32?
         if let p = view.corner, case .char(let seg, let n) = view.board.hit(p, in: id), let (s, g) = paper.find(seg), !paper.streams[s].segs[g].ids.isEmpty {
             word = paper.streams[s].segs[g].ids[min(n, paper.streams[s].segs[g].ids.count - 1)]
         }
-        for j in paper.streams.indices { paper.streams[j].universe.lying = j == i && want }
-        universe = paper.streams[i].universe
+        change()
         refresh(animated: false)
         let at = word.flatMap { paper.whereIs($0) }.flatMap { w in view.board.box(w.seg).map { b in CGPoint(x: b.x + b.layout.carets[min(w.index, b.layout.carets.count - 1)].x, y: b.y + b.layout.carets[min(w.index, b.layout.carets.count - 1)].y) } }
         view.stay(at: at, in: id)
@@ -81,7 +88,11 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var footnote: Footnote?
     /// 点开来细看的图或表格
     var looking: Looking?
-    struct Footnote: Equatable { let text: String, at: CGPoint }
+    struct Footnote: Equatable {
+        let text: String, at: CGPoint
+        /// 是译文：说的是哪一段的第几个字，接着还能批一句
+        var seg: Int?, index = 0
+    }
     struct Looking: Identifiable { let id: Int, thing: Thing, folder: URL, face: String }
     var hint = !UserDefaults.standard.bool(forKey: "hintSeen")
 
@@ -162,7 +173,7 @@ final class Desk: NSObject, UITextViewDelegate {
         Task { AI.warmUp() }
     }
 
-    func text(of seg: Int) -> String? { paper.find(seg).map { spoken($0.s, paper.streams[$0.s].segs[$0.g].chars, aloud: true) } }
+    func text(of seg: Int) -> String? { paper.echo(text: seg) ?? paper.find(seg).map { spoken($0.s, paper.streams[$0.s].segs[$0.g].chars, aloud: true) } }
     /// 去掉占位的记号，拷出去、念出来、交给 AI 的都是字
     private func spoken(_ s: Int, _ c: some Sequence<Character>, aloud: Bool = false) -> String { paper.streams[s].bag.map { Things.words(c, $0.list, spoken: aloud) } ?? String(c.map { $0 }) }
 
@@ -210,7 +221,14 @@ final class Desk: NSObject, UITextViewDelegate {
             // 沉浸时点一下是批注，不碰原文。正在改字的时候，点这一段是挪光标，点别处是写完了
             if let pen = penSeg {
                 if case .char(pen, let i) = hit { write(in: pen, at: i) } else { stopWriting() }
-            } else if case .char(let seg, _) = hit, let b = view.board.box(seg) { annotate(seg, at: min(view.board.index(in: b, at: p, caret: false), b.count - 1)) }
+            } else if case .char(let seg, _) = hit, let b = view.board.box(seg) {
+                let i = min(view.board.index(in: b, at: p, caret: false), b.count - 1)
+                if let (s, g) = paper.find(seg), paper.streams[s].twinned, !paper.streams[s].universe.shape.flat, let sc = view.board.scroll(id), let t = paper.streams[s].echo(of: seg),
+                   !paper.glossed(s).contains(where: { $0.spans.contains { $0.seg == seg && $0.range.contains(i) } }) {
+                    // 竖排的不打断：译文写在纸条上翻出来
+                    _ = g; footnote = Footnote(text: t, at: view.screen(p, in: sc), seg: seg, index: i); buzz()
+                } else { annotate(seg, at: i) }
+            }
             return
         }
         reach(hit)
@@ -223,6 +241,7 @@ final class Desk: NSObject, UITextViewDelegate {
             guard let (s, g) = paper.find(seg) else { return }
             switch paper.streams[s].segs[g].ink {
             case .mine, .ai: write(in: seg, at: i)
+            case .twin: break
             case .print:
                 let ids = paper.streams[s].segs[g].ids
                 guard !ids.isEmpty else { return }
@@ -403,6 +422,22 @@ final class Desk: NSObject, UITextViewDelegate {
     private func showChoice() {
         guard let c = choice, let b = view.board.box(c.seg) else { view.selection = (0, []); return }
         view.selection = (b.stream, view.board.rects(b, c.range))
+    }
+
+    /// 圈着的这一段有没有译文可看。横着排、已经摆在下面的不用再翻
+    var choiceEcho: String? {
+        guard let c = choice, let (s, _) = paper.find(c.seg), !(paper.streams[s].twinned && paper.streams[s].universe.shape.flat) else { return nil }
+        return paper.streams[s].echo(of: c.seg)
+    }
+    func showEcho() {
+        guard let t = choiceEcho, let r = view.selection.rects.first, let sc = view.board.scroll(view.selection.id) else { return }
+        let f = view.screen(r, in: sc)
+        clearChoice(); footnote = Footnote(text: t, at: CGPoint(x: f.midX, y: min(max(f.minY, 120), view.bounds.height * 0.6)))
+    }
+    /// 看着译文，批一句
+    func annotateEcho() {
+        guard let n = footnote, let seg = n.seg else { return }
+        annotate(seg, at: n.index)
     }
 
     func clearChoice() { choice = nil; view.selection = (0, []); job?.cancel(); job = nil; working = nil }
@@ -761,26 +796,28 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 读一个文件。大的书要一会儿，在后台读
     func bring(_ u: URL) {
         let name = u.lastPathComponent
-        take("正在打开《\(Reader.stem(name))》") { tell in
-            let open = u.startAccessingSecurityScopedResource()
-            defer { if open { u.stopAccessingSecurityScopedResource() } }
-            defer { FilePicker.tidy(u) }
-            // 云盘里还没下载的，先取下来
-            if (try? u.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus == .notDownloaded { tell("正在从云盘取《\(Reader.stem(name))》"); try? FileManager.default.startDownloadingUbiquitousItem(at: u) }
-            var got: Result<Data, Error>?, folder: Result<Draft, Error>?, trouble: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: u, options: [], error: &trouble) { v in
-                if (try? v.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { folder = Result { try Reader.open(folder: v) } }
-                else { got = Result { try Data(contentsOf: v, options: .mappedIfSafe) } }
-            }
-            if let folder { return try folder.get() }
-            guard case .success(let d) = got else {
-                let e: Error? = trouble ?? { if case .failure(let e) = got { return e }; return nil }()
-                let n = e as NSError?
-                throw Unreadable("手机没让 Word 读这个文件\(n.map { "（\($0.domain) \($0.code)）" } ?? "")。在「文件」里把它拷进 Word 文件夹，再来放书")
-            }
-            guard d.count < 400 << 20 else { throw Unreadable.huge }
-            return try await Desk.read(d, name, tell)
+        take("正在打开《\(Reader.stem(name))》") { try await Desk.load(u, $0) }
+    }
+    private static func load(_ u: URL, _ tell: @escaping @Sendable (String) -> Void) async throws -> Draft {
+        let name = u.lastPathComponent
+        let open = u.startAccessingSecurityScopedResource()
+        defer { if open { u.stopAccessingSecurityScopedResource() } }
+        defer { FilePicker.tidy(u) }
+        // 云盘里还没下载的，先取下来
+        if (try? u.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus == .notDownloaded { tell("正在从云盘取《\(Reader.stem(name))》"); try? FileManager.default.startDownloadingUbiquitousItem(at: u) }
+        var got: Result<Data, Error>?, folder: Result<Draft, Error>?, trouble: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: u, options: [], error: &trouble) { v in
+            if (try? v.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { folder = Result { try Reader.open(folder: v) } }
+            else { got = Result { try Data(contentsOf: v, options: .mappedIfSafe) } }
         }
+        if let folder { return try folder.get() }
+        guard case .success(let d) = got else {
+            let e: Error? = trouble ?? { if case .failure(let e) = got { return e }; return nil }()
+            let n = e as NSError?
+            throw Unreadable("手机没让 Word 读这个文件\(n.map { "（\($0.domain) \($0.code)）" } ?? "")。在「文件」里把它拷进 Word 文件夹，再来放书")
+        }
+        guard d.count < 400 << 20 else { throw Unreadable.huge }
+        return try await Desk.read(d, name, tell)
     }
 
     /// 剪贴板里的：是网址就取那一页，不然就当文字
@@ -818,12 +855,12 @@ final class Desk: NSObject, UITextViewDelegate {
                 let b = try await work(tell), shape = Tidy.Shape(b.chapters.flatMap(\.lines))
                 var n = Tidy.Count()
                 for c in b.chapters { _ = Shelf.tidy(Shelf.segs(c.lines), shape, &n) }
-                return (b, n)
+                return (b, n, Twin.woven(b))
             }
             do {
-                let (b, n) = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+                let (b, n, w) = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
                 guard !Task.isCancelled, let self else { return }
-                self.arrival = .ready(b, n); self.buzz()
+                self.woven = w; self.split = w; self.arrival = .ready(b, n); self.buzz()
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.arrival = nil
@@ -832,14 +869,127 @@ final class Desk: NSObject, UITextViewDelegate {
         }
     }
 
+    // MARK: 中英对照
+
+    /// 正要放进来的这本是一段中文一段英文；拆不拆成对照
+    private(set) var woven = false
+    var split = true
+    /// 正请手机翻译的这一页。系统的翻译只肯在界面里开工，所以放在这里等界面来取
+    private(set) var asking: TranslationSession.Configuration?
+
+    /// 摆出译文，或者收起来
+    func flipTwins() {
+        guard var c = book, let on = c.twins, let s = paper.streams.firstIndex(where: { $0.book == c.id }) else { return }
+        contents = false; footnote = nil; endNoting(); stopWriting(); clearChoice()
+        c.twins = !on
+        do { try Shelf.save(c) } catch { return say("没存上，看看手机还有没有空间") }
+        book = c
+        hold(paper.streams[s].id) { paper.streams[s].twinned = !on }
+        if !on, !paper.streams[s].universe.shape.flat { say(calm ? "点一段，看它的译文" : "长按一段，再点「译文」") }
+        buzz(); save(); translateHere()
+    }
+
+    /// 挑同一本书的另一种文字的版本，配成对照
+    func pickTwin() { FilePicker.open(FilePicker.books) { [weak self] in self?.match($0) } }
+    func match(_ u: URL) {
+        guard let b = book, let s = paper.streams.firstIndex(where: { $0.book == b.id }) else { return }
+        contents = false; stopWriting(); clearChoice(); writeLeaf(s)
+        reader?.cancel()
+        arrival = .reading("正在读另一个版本")
+        reader = Task { @MainActor [weak self] in
+            let job = Task.detached(priority: .userInitiated) { try await Desk.load(u) { _ in } }
+            do {
+                let d = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+                guard !Task.isCancelled else { return }
+                self?.arrival = .busy("正在一段一段地配")
+                let n = try await Task.detached(priority: .userInitiated) { try Shelf.pair(b.id, with: d) }.value
+                guard let self else { return }
+                self.arrival = nil
+                self.echo(b.id); self.say("配好了 \(n) 段译文\(self.howTo)")
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.arrival = nil
+                self.say((error as? Unreadable)?.text ?? "这个文件打不开")
+            }
+        }
+    }
+    private var howTo: String { universe.shape.flat ? "" : calm ? "。点一段就看" : "。长按一段，再点「译文」" }
+
+    /// 译文换过了：重新挂到眼前这一页上
+    private func echo(_ id: String, animated: Bool = false) {
+        book = Shelf.card(id)
+        guard let s = paper.streams.firstIndex(where: { $0.book == id }) else { return }
+        if animated { paper.echo(s); refresh() } else { hold(paper.streams[s].id) { paper.echo(s) } }
+        buzz()
+    }
+
+    /// 让手机自己翻：看到哪一页翻哪一页，不联网也行
+    func askPhone() {
+        guard var c = book, let s = paper.streams.firstIndex(where: { $0.book == c.id }) else { return }
+        contents = false; stopWriting(); clearChoice(); writeLeaf(s)
+        switch Twin.tongue(of: paper.streams[s].segs.filter { $0.ink == .print }.map(\.text)) {
+        case .zh: c.into = "en"
+        case .en: c.into = "zh-Hans"
+        case .none: return say("这一页没有要翻的字")
+        }
+        c.twins = true
+        do { try Shelf.save(c) } catch { return say("没存上，看看手机还有没有空间") }
+        book = c; paper.streams[s].twinned = true
+        translateHere()
+    }
+
+    /// 眼前这一页还没翻过，就请手机翻
+    private func translateHere() {
+        guard let c = book, let to = c.into, c.twins == true, !Shelf.echoed(c.id, page) else { return }
+        #if DEBUG
+        // 测试机上没有系统翻译，拿一句固定的话顶替，看后面的路走不走得通
+        if ProcessInfo.processInfo.arguments.contains("-parrot") { Task { @MainActor in self.translated(c.id, page, lines(c)) { _ in "The quick brown fox jumps over the lazy dog." } }; return }
+        #endif
+        say("手机正在翻译这一页")
+        let from = to == "en" ? "zh-Hans" : "en"
+        if asking?.target == Locale.Language(identifier: to) { asking?.invalidate() }
+        else { asking = .init(source: Locale.Language(identifier: from), target: Locale.Language(identifier: to)) }
+    }
+    /// 眼前这一页要翻的一段段，题目也算
+    private func lines(_ c: BookCard) -> [String] {
+        guard let s = paper.streams.firstIndex(where: { $0.book == c.id }) else { return [] }
+        let l = paper.leaf(s, x: 0, y: 0).segs
+        return l.filter { $0.ink == .title }.map(\.text) + Twin.paragraphs(l)
+    }
+    private func translated(_ id: String, _ n: Int, _ all: [String], _ say: (Int) -> String?) {
+        guard let s = paper.streams.firstIndex(where: { $0.book == id }), paper.streams[s].page == n else { return }
+        let l = paper.leaf(s, x: 0, y: 0).segs
+        let t = Twin.hang(all.enumerated().map { Twin.Line(text: $1, twin: say($0)) }, on: [l])[0]
+        do { try Shelf.save(twins: t, n, of: id) } catch { return self.say("没存上，看看手机还有没有空间") }
+        echo(id, animated: true)
+    }
+    /// 界面把系统的翻译送来了
+    func translate(_ session: TranslationSession) async {
+        guard let c = book, let to = c.into, !Shelf.echoed(c.id, page) else { return }
+        let n = page, all = lines(c), want: Twin.Tongue = to == "en" ? .zh : .en
+        let ask = all.enumerated().filter { Twin.tongue($1) == want }.map { TranslationSession.Request(sourceText: Tidy.trim(Things.bare($1)), clientIdentifier: "\($0)") }
+        do {
+            var got: [Int: String] = [:]
+            for r in try await session.translations(from: ask) { if let i = r.clientIdentifier.flatMap(Int.init) { got[i] = r.targetText } }
+            translated(c.id, n, all) { got[$0] }
+            if n == page, note == "手机正在翻译这一页" { say("翻好了\(howTo)") }
+        } catch {
+            guard !Task.isCancelled else { return }
+            // 一页也没翻成：退回没有译文的样子
+            if !c.pages.indices.contains(where: { Shelf.echoed(c.id, $0) }), var b = Shelf.card(c.id) { b.twins = nil; b.into = nil; try? Shelf.save(b); echo(c.id) }
+            say("手机这会儿翻不了。先在系统的「翻译」里下载好中文和英文，再试一次")
+        }
+    }
+
     func refuse() { reader?.cancel(); reader = nil; arrival = nil }
 
     /// 放上纸：在眼前这一卷的上面添一卷
     func accept(tidy: Bool) {
         guard case .ready(let b, _) = arrival else { return }
+        let split = woven && split
         arrival = .busy("正在放上纸")
         reader = Task { @MainActor [weak self] in
-            let c = try? await Task.detached(priority: .userInitiated) { try Shelf.add(b, tidy: tidy) }.value
+            let c = try? await Task.detached(priority: .userInitiated) { try Shelf.add(b, tidy: tidy, split: split) }.value
             guard let self else { return }
             self.arrival = nil
             guard let c, let id = self.paper.addBook(c, at: self.view.here?.index ?? 0, universe: Form.page.dress) else { return self.say("没放成，看看手机还有没有空间") }
@@ -856,7 +1006,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 早先放进来的同一本，那时候还不会读图
     var older: BookCard? {
         guard case .ready(let b, _) = arrival, !b.things.isEmpty else { return nil }
-        return paper.streams.compactMap { $0.book.flatMap(Shelf.card) }.first { $0.things == nil && $0.title == b.title && $0.author == b.author }
+        return paper.streams.compactMap { $0.book.flatMap(Shelf.card) }.first { $0.things == nil && $0.twins == nil && $0.title == b.title && $0.author == b.author }
     }
 
     /// 把图和注释补进那一本：写过的字、读到的地方都留着
@@ -905,7 +1055,7 @@ final class Desk: NSObject, UITextViewDelegate {
         stored[b] = l
         refresh(turning: paper.streams[s].id)
         view.land(paper.streams[s].id, x: 0, y: 0, end: end)
-        syncUniverse(); buzz(); save()
+        syncUniverse(); buzz(); save(); translateHere()
     }
 
     /// 把眼前这一页存回书架。没变就不写

@@ -145,6 +145,78 @@ final class BookTests: XCTestCase {
     override func setUp() { Shelf.folder = FileManager.default.temporaryDirectory.appendingPathComponent("书架-测试-\(UUID().uuidString)", isDirectory: true) }
     override func tearDown() { try? FileManager.default.removeItem(at: Shelf.folder) }
 
+    // MARK: 中英对照
+
+    private func book(_ f: String) throws -> Draft { try Reader.open([UInt8](Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Books").appendingPathComponent(f))), name: f) }
+
+    func testWovenBookIsSplitOntoThePage() throws {
+        let d = try book("v-对照.txt"), zh = try book("w-中文.txt")
+        XCTAssertTrue(Twin.woven(d)); XCTAssertFalse(Twin.woven(zh)); XCTAssertFalse(Twin.woven(try book("红楼梦-头两回.txt")))
+        for tidy in [false, true] {
+            let c = try Shelf.add(d, tidy: tidy, split: true)
+            XCTAssertEqual(c.twins, true); XCTAssertEqual(c.pages.count, 2)
+            for n in 0..<2 {
+                let segs = try XCTUnwrap(Shelf.leaf(c.id, n)).segs
+                XCTAssertFalse(segs.contains { Twin.tongue($0.text) == .en }, "原文里还夹着译文")
+                XCTAssertEqual(Shelf.twins(c.id, n).count, 6)
+            }
+            // 摊开：横着排，每段下面跟着自己的译文；原文里一个字没有
+            let p = Paper(); _ = try XCTUnwrap(p.addBook(c, universe: Form.page.dress))
+            let laid = p.streams[0].laid.filter { $0.ink != .title }
+            XCTAssertEqual(laid.map(\.ink), (0..<6).flatMap { _ in [Ink.print, .twin] })
+            XCTAssertTrue(laid[1].text.hasPrefix("On the twelfth")); XCTAssertTrue(laid[11].text.hasPrefix("Only there"))
+            XCTAssertFalse(p.streams[0].segs.contains { $0.ink == .twin }); XCTAssertFalse(p.leaf(0, x: 0, y: 0).segs.contains { $0.ink == .twin })
+            // 在第二段中间写字：这一段断成两截，译文跟着后半截；改了原文、删了一整段也不乱
+            let two = laid[2]
+            XCTAssertTrue(two.text.contains("念无与为乐者"))
+            let mine = try XCTUnwrap(p.open(after: 3, in: two.id)); p.setText(mine, Array("我也睡不着"))
+            let now = p.streams[0].laid.filter { $0.ink != .title }
+            XCTAssertEqual(now[(now.firstIndex { $0.id == mine } ?? 0)...].first { $0.ink == .twin }?.text, laid[3].text)
+            p.setText(laid[4].id, []); p.tidy()
+            XCTAssertFalse(p.streams[0].laid.contains { $0.text == laid[5].text }); XCTAssertEqual(p.streams[0].laid.filter { $0.ink == .twin }.count, 5)
+            // 竖排不打断，问得到
+            p.streams[0].universe.shape = .bound
+            XCTAssertFalse(p.streams[0].laid.contains { $0.ink == .twin }); XCTAssertEqual(p.streams[0].echo(of: laid[6].id), laid[7].text)
+            // 翻页跟着换；收起来就没有
+            XCTAssertNotNil(p.turn(0, to: 1)); p.streams[0].universe.shape = .page
+            XCTAssertTrue(p.streams[0].laid.last?.text.contains("Confucius") ?? false)
+            p.streams[0].twinned = false; XCTAssertEqual(p.streams[0].laid.count, p.streams[0].segs.count)
+            // 整本再排一次版、退回去，译文还认得原来那几段
+            _ = try Shelf.tidy(c.id); XCTAssertNotNil(p.turn(0, to: 0)); XCTAssertEqual(p.streams[0].laid.filter { $0.ink == .twin }.count, 6)
+        }
+        // 不拆，就照原样
+        let raw = try Shelf.add(d, tidy: false); XCTAssertNil(raw.twins); XCTAssertTrue(try XCTUnwrap(Shelf.leaf(raw.id, 0)).segs.contains { Twin.tongue($0.text) == .en })
+    }
+
+    func testAnotherEditionIsPaired() throws {
+        let c = try Shelf.add(book("w-中文.txt"), tidy: true)
+        XCTAssertThrowsError(try Shelf.pair(c.id, with: book("红楼梦-头两回.txt")))                      // 同一种文字
+        XCTAssertNil(Shelf.card(c.id)?.twins)
+        XCTAssertGreaterThanOrEqual(try Shelf.pair(c.id, with: book("w-英文.txt")), 11)
+        XCTAssertEqual(Shelf.card(c.id)?.twins, true)
+        let p = Paper(); _ = try XCTUnwrap(p.addBook(try XCTUnwrap(Shelf.card(c.id)), universe: Form.page.dress))
+        let body = p.streams[0].laid
+        XCTAssertEqual(body.first?.ink, .title); XCTAssertEqual(body.filter { $0.ink == .print }.count, 6)
+        let i = try XCTUnwrap(body.firstIndex { $0.text.contains("寻张怀民") }); XCTAssertTrue(body[i + 1].text.contains("Zhang Huaimin"))
+        XCTAssertNotNil(p.turn(0, to: 1))
+        XCTAssertTrue(p.streams[0].laid.last?.text.contains("Confucius") ?? false)                      // 译本把末两段并成了一段
+        // 英文书配中文也行
+        let e = try Shelf.add(book("w-英文.txt"), tidy: false); XCTAssertGreaterThanOrEqual(try Shelf.pair(e.id, with: book("w-中文.txt")), 10)
+    }
+
+    func testPairingALongBookIsQuick() throws {
+        let zh = try book("红楼梦-头两回.txt").chapters.flatMap(\.lines).filter { !Tidy.blank($0) }
+        var d = Draft(); d.title = "长书"; var e = Draft(); e.title = "Long"
+        for k in 0..<80 {
+            var a: [String] = [], b: [String] = []
+            for i in 0..<60 { let l = zh[(k * 7 + i) % zh.count], n = max(2, l.count * (90 + (k * i) % 20) / 100); a.append(l); b.append((0..<n).map { ["the ", "moon ", "is ", "up "][($0 + i) % 4] }.joined()) }
+            d.chapters.append(Chapter(title: "第\(k + 1)回", lines: a)); e.chapters.append(Chapter(title: "Chapter \(k + 1)", lines: b))
+        }
+        let c = try Shelf.add(d, tidy: false), t = Date()
+        XCTAssertGreaterThan(try Shelf.pair(c.id, with: e), 80 * 50)
+        print("配八十回，四千八百段：\(Date().timeIntervalSince(t)) 秒"); XCTAssertLessThan(Date().timeIntervalSince(t), 40)
+    }
+
     func testABookOnThePaper() throws {
         let c = try shelve("b-gbk.txt", tidy: true), p = Paper()
         XCTAssertEqual(c.pages.map(\.title), ["第一回　湖心亭看雪", "第二回　桃花源记", "第三回　雪夜访戴"])

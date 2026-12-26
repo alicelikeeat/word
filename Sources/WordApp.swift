@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 import UniformTypeIdentifiers
 
 @main
@@ -41,12 +42,13 @@ struct RootView: View {
             .padding(.bottom, 8)
         }
         .statusBarHidden()
-        .overlay { if let n = desk.footnote { FootnoteSlip(note: n).transition(.opacity) } }
+        .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
         .animation(.easeOut(duration: 0.18), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
         .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
         .fullScreenCover(isPresented: $desk.rubbing) { RubberView(into: desk.rubInto) { desk.gotRubbing($0) } }
         .onOpenURL { desk.open(file: $0) }
+        .translationTask(desk.asking) { await desk.translate($0) }
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
@@ -271,13 +273,14 @@ struct Dock: View {
     }
 
     private var choice: some View {
-        let own = desk.choice?.own ?? true
+        let own = desk.choice?.own ?? true, echo = desk.choiceEcho != nil, pad: CGFloat = echo ? 14 : 20
         return HStack(spacing: 0) {
+            if echo { word("译文", Kit.ink, pad) { desk.showEcho() }; line }
             ForEach(own ? Upgrade.own : Upgrade.book) { u in
-                word(u.name, Kit.red) { desk.upgrade(u) }
+                word(u.name, Kit.red, pad) { desk.upgrade(u) }
                 line
             }
-            word("拷贝", Kit.ink) { desk.copyChoice() }
+            word("拷贝", Kit.ink, pad) { desk.copyChoice() }
         }
         .fixedSize(horizontal: false, vertical: true)
         .sheet()
@@ -285,8 +288,8 @@ struct Dock: View {
 
     private var line: some View { Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5).padding(.vertical, 12) }
 
-    private func word(_ t: String, _ c: Color, _ act: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).foregroundStyle(c).padding(.horizontal, 20).frame(height: 54).contentShape(.rect) }
+    private func word(_ t: String, _ c: Color, _ pad: CGFloat = 20, _ act: @escaping () -> Void) -> some View {
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).foregroundStyle(c).padding(.horizontal, pad).frame(height: 54).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: act))
     }
 
@@ -597,6 +600,14 @@ struct ArrivalPanel: View {
                 if !b.extras.isEmpty { Text("里面有\(b.extras)").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).accessibilityIdentifier("带来") }
                 if let w = b.notice { Text(w).font(Kit.font(14)).foregroundStyle(Kit.red) }
                 Text(n.total > 0 ? "一键排版会\(n.words)。字一个不改，随时能撤回。" : "\(n.words)。").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                if desk.woven {
+                    Button { desk.split.toggle() } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(desk.split ? "拆" : "不拆").font(Kit.font(17)).foregroundStyle(Kit.red)
+                            Text(desk.split ? "一段中文一段英文的书：译文收成小字，跟在原文下面" : "照原样放，中文英文一样大").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                    }.buttonStyle(Press()).accessibilityIdentifier("拆成对照")
+                }
                 if let o = desk.older {
                     Text("纸上已经有一本《\(o.title)》，那时候还读不了图。可以把图和注释补进去，写过的字都留着。").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
                     act("补进原来那本", Kit.red) { desk.refill() }
@@ -628,6 +639,8 @@ struct ArrivalPanel: View {
 struct ContentsPanel: View {
     let desk: Desk
     @State private var sure = false
+    /// 还没有译文：从哪里来
+    @State private var asking = false
 
     var body: some View {
         if let b = desk.book {
@@ -650,7 +663,16 @@ struct ContentsPanel: View {
                 HStack(spacing: 0) {
                     small(sure ? "真的取下" : "取下这本书", Kit.ink) { if sure { desk.takeDown() } else { sure = true } }
                     small(b.tidied ? "退回原样" : "一键排版", Kit.ink) { b.tidied ? desk.untidyBook() : desk.tidy() }
+                    small(b.twins == true ? "收起译文" : "对照", Kit.ink) { if b.twins == nil { asking.toggle() } else { desk.flipTwins() } }
                     small("合上", Kit.red) { desk.contents = false }
+                }
+                if asking, b.twins == nil {
+                    rule
+                    Text("中英对照：译文从哪里来").font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.7)).frame(maxWidth: .infinity).padding(.top, 12)
+                    HStack(spacing: 0) {
+                        small("配另一个版本", Kit.red) { desk.pickTwin() }
+                        small("让手机翻译", Kit.red) { desk.askPhone() }
+                    }
                 }
                 if sure { Text("书和写在书里的字都会删掉，找不回来").font(Kit.font(12)).foregroundStyle(Kit.red).frame(maxWidth: .infinity).padding(.bottom, 10) }
             }

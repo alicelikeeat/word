@@ -197,7 +197,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         next.reserveCapacity(live.count + 64)
         var born = 0, latest = t
         for (row, st) in paper.streams.enumerated() {
-            for g in st.segs {
+            for g in st.laid {
                 guard let box = board.box(g.id) else { continue }
                 var lastChar = -1, sub: UInt64 = 0
                 let red = st.universe.shape == .bound, skin = Skin.find(st.universe.skin)
@@ -207,7 +207,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     sub = pg.char == lastChar ? sub + 1 : 0
                     lastChar = pg.char
                     let id = g.ids[pg.char], key = UInt64(id) << 4 | min(sub, 15)
-                    let slot = atlas.slot(pg, skin: pg.note || g.ink == .ai ? nil : skin)
+                    let slot = atlas.slot(pg, skin: pg.note || g.ink == .ai || g.ink == .twin ? nil : skin)
                     let to = SIMD2(Float(box.x + pg.x), Float(box.y + pg.y))
                     let ink = pg.note ? 3 : tint[id] ?? Float(g.ink.rawValue)
                     var n: Live, known = false
@@ -980,7 +980,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 e.accessibilityFrameInContainerSpace = screen(b.rect, in: s)
                 e.accessibilityLabel = desk?.text(of: b.seg)
                 e.accessibilityTraits = b.ink == .title ? .header : .staticText
-                e.accessibilityIdentifier = ["print", "mine", "title", "ai"][b.ink.rawValue]
+                e.accessibilityIdentifier = switch b.ink { case .print: "print"; case .mine: "mine"; case .title: "title"; case .ai: "ai"; case .twin: "twin" }
                 e.open = { [weak self] in self?.desk?.tapped(CGPoint(x: b.rect.minX + 4, y: b.rect.maxY - 6), in: b.stream) }
                 return e
             } + extras + (desk?.penElement.map { [$0 as Any] } ?? [])

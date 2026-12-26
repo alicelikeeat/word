@@ -1,7 +1,8 @@
 import Foundation
 
 /// 墨色：印在纸上的（书），你自己写的，题目，AI 插在书旁边的。都在同一张纸上，只差墨色。
-enum Ink: Int, Codable { case print = 0, mine = 1, title = 2, ai = 3 }
+/// twin 是译文：只摆出来看，不进原文，也不存在这一页里
+enum Ink: Int, Codable { case print = 0, mine = 1, title = 2, ai = 3, twin = 6 }
 
 /// 纸上的一段字。每个字有自己的编号，改动时没变的字能认出自己，平滑地游到新位置。
 struct Seg: Identifiable {
@@ -43,7 +44,35 @@ struct Stream: Identifiable {
     var glosses: [Gloss] = []
     /// 书上本来的字动过几回
     var touched = 0
+    /// 这一页的译文，和要不要摆出来
+    var echoes: [Echo] = []
+    var twinned = false
     var mine: Bool { segs.allSatisfy { $0.ink == .mine } }
+
+    /// 每段译文跟在哪一段后面。那一段的字删光了，译文也不摆
+    private var hung: [Int: [Seg]] {
+        guard twinned, !echoes.isEmpty else { return [:] }
+        var who: [UInt32: Int] = [:], at: [Int: Int] = [:]
+        for (n, e) in echoes.enumerated() { for i in e.ids { who[i] = n } }
+        for g in segs { for i in g.ids { if let n = who[i] { at[n] = g.id } } }
+        var out: [Int: [Seg]] = [:]
+        for n in echoes.indices { if let s = at[n] { out[s, default: []].append(echoes[n].seg) } }
+        return out
+    }
+    /// 摆在纸上的一段段。横着排的时候，译文夹在原文中间；竖排的不打断，点了才看
+    var laid: [Seg] {
+        guard universe.shape.flat else { return segs }
+        let h = hung
+        return h.isEmpty ? segs : segs.flatMap { [$0] + (h[$0.id] ?? []) }
+    }
+    /// 这一段的译文
+    func echo(of seg: Int) -> String? {
+        // 从中间断开的，译文跟着最后一截
+        guard var g = segs.firstIndex(where: { $0.id == seg }) else { return nil }
+        let h = hung
+        while h[segs[g].id] == nil, let n = segs[(g + 1)...].firstIndex(where: { $0.ink == .print || $0.ink == .title }), segs[n].cont { g = n }
+        return h[segs[g].id].map { $0.map(\.text).joined(separator: "\n") }
+    }
 }
 
 struct SavedSeg: Codable, Equatable { var ink: Ink; var text: String; var cont: Bool }
@@ -139,6 +168,7 @@ final class Paper {
         let n = min(max(0, i), streams.count)
         streams.insert(s, at: n)
         anchor(l.glosses ?? [], in: n)
+        echo(n)
         return s.id
     }
 
@@ -155,8 +185,18 @@ final class Paper {
         streams[s].segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) }
         streams[s].touched = l.touched ?? 0
         anchor(l.glosses ?? [], in: s)
+        echo(s)
         return l
     }
+
+    /// 把眼前这一页的译文挂上来
+    func echo(_ s: Int) {
+        streams[s].echoes = []; streams[s].twinned = false
+        guard let id = streams[s].book, let c = Shelf.card(id), let on = c.twins else { return }
+        streams[s].twinned = on
+        for (r, text) in seek(Shelf.twins(id, streams[s].page), in: s) { streams[s].echoes.append(Echo(ids: r, seg: makeSeg(.twin, text))) }
+    }
+    func echo(text seg: Int) -> String? { for s in streams { if let e = s.echoes.first(where: { $0.seg.id == seg }) { return e.seg.text } }; return nil }
 
     /// 换掉一段的文字；没变的头尾保留原来的编号
     func setText(_ seg: Int, _ new: [Character]) {
@@ -232,11 +272,15 @@ final class Paper {
     /// 找不着也不丢，停在差不多的地方
     func anchor(_ all: [SavedGloss], in s: Int) {
         streams[s].glosses = []
+        for (r, text) in seek(all, in: s) { streams[s].glosses.append(Gloss(id: nextSeg, ids: r, text: text)); nextSeg += 1 }
+    }
+
+    private func seek(_ all: [SavedGloss], in s: Int) -> [(ids: [UInt32], text: String)] {
         let t = strip(s)
-        guard !all.isEmpty, !t.ids.isEmpty else { return }
+        guard !all.isEmpty, !t.ids.isEmpty else { return [] }
         func plain(_ c: Character) -> Bool { c.isLetter || c.isNumber }
         var bare: [Int]?
-        for g in all {
+        return all.map { g in
             let q = Array(g.quote), n = q.count
             var r: Range<Int>?
             if n > 0, g.at >= 0, g.at + n <= t.chars.count, t.chars[g.at..<g.at + n].elementsEqual(q) { r = g.at..<g.at + n }
@@ -250,8 +294,7 @@ final class Paper {
                 }
             }
             let at = min(t.ids.count - 1, max(0, guess))
-            defer { nextSeg += 1 }
-            streams[s].glosses.append(Gloss(id: nextSeg, ids: Array(t.ids[r ?? at..<at + 1]), text: g.text))
+            return (Array(t.ids[r ?? at..<at + 1]), g.text)
         }
     }
 

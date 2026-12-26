@@ -152,14 +152,21 @@ final class CoverView: UIView {
 /// 注释：在记号旁边弹出的一张小纸条
 struct FootnoteSlip: View {
     let note: Desk.Footnote
+    var annotate: () -> Void = {}
     @State private var high: CGFloat = 60
     var body: some View {
         GeometryReader { g in
             let f = g.frame(in: .global), wide = min(320, g.size.width - 32), top = note.at.y - f.minY, below = top < g.size.height * 0.5
             ScrollView {
-                Text(note.text).font(Kit.font(17)).lineSpacing(5).foregroundStyle(Kit.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.vertical, 14)
-                    .accessibilityIdentifier("注释")
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(note.text).font(Kit.font(17)).lineSpacing(5).foregroundStyle(Kit.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.vertical, 14)
+                        .accessibilityIdentifier(note.seg == nil ? "注释" : "译文纸条")
+                    if note.seg != nil {
+                        Button(action: annotate) { Text("批一句").font(Kit.font(16)).foregroundStyle(Kit.red).padding(.horizontal, 18).frame(height: 44).contentShape(.rect) }
+                            .buttonStyle(Press()).accessibilityIdentifier("批一句").padding(.top, -10)
+                    }
+                }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)

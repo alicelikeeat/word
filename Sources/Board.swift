@@ -12,6 +12,8 @@ struct Board {
         let count: Int
         /// 批在书眉上的
         var brow = false
+        /// 这一块是译文，说的是哪一段、那一段有几个字
+        var of: (seg: Int, count: Int)?
         var rect: CGRect { CGRect(x: layout.flat ? x : x - layout.width, y: y, width: layout.width, height: max(layout.size, layout.height)) }
     }
     struct Scroll {
@@ -53,7 +55,8 @@ struct Board {
         boxes = []; scrolls = []; plates = []
         let old = cache
         cache = [:]
-        for (n, st) in paper.streams.enumerated() {
+        for (n, whole) in paper.streams.enumerated() {
+            var st = whole; st.segs = whole.laid
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix { !$0.isNewline }.prefix(7)) } ?? ""
             var s = Scroll(id: st.id, title: st.title.isEmpty ? first : st.title, index: n, universe: st.universe)
             s.before = st.book != nil && st.page > 0; s.after = st.book != nil && st.page + 1 < st.pages
@@ -140,9 +143,9 @@ struct Board {
         var y: CGFloat = own || st.segs.first?.ink != .title ? 92 : 58, last: Ink?
         for (i, g) in st.segs.enumerated() {
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
-            if let last { y += end ? 64 : last == .title ? 34 : last != g.ink ? 16 : 10 }
+            if let last { y += end ? 64 : g.ink == .twin ? (last == .title ? 8 : 3) : last == .title ? 34 : last == .twin ? 18 : last != g.ink ? 16 : 10 }
             if end { s.tail = y }
-            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -(Layout.pageWidth - Layout.margin), y: y, layout: l, count: g.chars.count))
+            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -(Layout.pageWidth - Layout.margin), y: y, layout: l, count: g.chars.count, of: g.ink == .twin && i > 0 ? (st.segs[i - 1].id, st.segs[i - 1].chars.count) : nil))
             y += l.height; last = g.ink
         }
         if s.tail == 0 { s.tail = own ? 92 : y + 64 }
@@ -153,6 +156,7 @@ struct Board {
     static func style(_ g: Seg, _ form: Form, own: Bool, tail: Bool) -> Layout.Style {
         let grand = (own || tail) && g.chars.count <= 64
         switch (form, g.ink) {
+        case (_, .twin): return .pageTwin
         case (.scroll, .title), (.scroll, .print): return .print
         case (.scroll, .ai): return .note
         case (.scroll, .mine): return grand ? .grand : .mine
@@ -213,17 +217,20 @@ struct Board {
         if s.form.flat {
             if p.y > s.text + 18 { return .below(stream: stream) }
             guard let b = mine.min(by: { max($0.rect.minY - p.y, p.y - $0.rect.maxY) < max($1.rect.minY - p.y, p.y - $1.rect.maxY) }) else { return .blank }
-            return .char(seg: b.seg, index: index(in: b, at: p))
+            return at(b, p)
         }
         func on(_ b: Box) -> Bool { p.x <= b.x + (b.brow ? 0 : 14) && p.x > b.x - b.layout.width }
-        if s.form == .bound, p.y < Layout.Grid.bound.top, let b = mine.first(where: { $0.brow && on($0) }) { return .char(seg: b.seg, index: index(in: b, at: p)) }
+        if s.form == .bound, p.y < Layout.Grid.bound.top, let b = mine.first(where: { $0.brow && on($0) }) { return at(b, p) }
         let body = mine.filter { !$0.brow }, over = body.filter(on)
         // 同一栏里可能前半截是一段，后半截是接着的另一段
-        if let b = over.min(by: { away($0, p) < away($1, p) }) { return .char(seg: b.seg, index: index(in: b, at: p)) }
+        if let b = over.min(by: { away($0, p) < away($1, p) }) { return at(b, p) }
         if -p.x >= s.text { return .below(stream: stream) }
         guard let b = body.min(by: { abs($0.rect.midX - p.x) - $0.layout.width / 2 < abs($1.rect.midX - p.x) - $1.layout.width / 2 }) else { return .blank }
-        return .char(seg: b.seg, index: index(in: b, at: p))
+        return at(b, p)
     }
+
+    /// 点在译文上，算点在它说的那一段的末尾
+    private func at(_ b: Box, _ p: CGPoint) -> Hit { b.of.map { .char(seg: $0.seg, index: $0.count) } ?? .char(seg: b.seg, index: index(in: b, at: p)) }
 
     private func away(_ b: Box, _ p: CGPoint) -> CGFloat {
         let i = index(in: b, at: p)

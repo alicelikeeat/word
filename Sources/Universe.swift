@@ -237,7 +237,7 @@ enum Multiverse {
         case .title: f
         case .mine: st.universe.hand.map(face) ?? f
         case .ai: face("kai")
-        case .print: body(f)
+        case .print, .twin: body(f)
         }
         out.latin = Latin.pick(st.universe.latin, face: out.id, title: ink == .title, english: english)
         return out

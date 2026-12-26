@@ -19,6 +19,10 @@ struct BookCard: Codable, Equatable, Identifiable {
     var things: Int?
     /// 封面是第几样
     var cover: Int?
+    /// 有没有译文，摆不摆出来；没有译文就是空的
+    var twins: Bool?
+    /// 译文由手机一页页翻：翻成哪种文字
+    var into: String?
     var name: String { author.isEmpty ? title : "\(title) · \(author)" }
     var count: Int { pages.reduce(0) { $0 + $1.count } }
     var chapters: Int { pages.filter { !$0.more }.count }
@@ -85,16 +89,61 @@ enum Shelf {
         try write(list, to.appendingPathComponent("目录.json"))
     }
 
+    // MARK: 译文
+
+    private static func echo(_ id: String, _ n: Int) -> URL { home(id).appendingPathComponent("译-\(n).json") }
+    static func twins(_ id: String, _ n: Int) -> [SavedGloss] { read(echo(id, n)) ?? [] }
+    /// 这一页翻过没有
+    static func echoed(_ id: String, _ n: Int) -> Bool { fm.fileExists(atPath: echo(id, n).path) }
+    static func save(twins t: [SavedGloss], _ n: Int, of id: String) throws { try write(t, echo(id, n)) }
+
+    /// 给书架上的一本配上另一种文字的版本。先一章对一章，再一段对一段。回来的是配上了多少段
+    static func pair(_ id: String, with d: Draft) throws -> Int {
+        guard var c = card(id) else { throw Unreadable.broken }
+        let leaves = try c.pages.indices.map { n in guard let l = leaf(id, n) else { throw Unreadable.broken }; return l }
+        var chapters: [[Int]] = []
+        for n in c.pages.indices { if c.pages[n].more, !chapters.isEmpty { chapters[chapters.count - 1].append(n) } else { chapters.append([n]) } }
+        let mine = chapters.map { $0.flatMap { Twin.paragraphs(leaves[$0].segs) } }, theirs = d.chapters.map { $0.lines.map(Things.bare).filter { !Tidy.blank($0) } }
+        let a = Twin.tongue(of: mine.joined()), b = Twin.tongue(of: theirs.joined())
+        guard a != .none, b != .none else { throw Unreadable("没有认出哪边是中文、哪边是英文") }
+        guard a != b else { throw Unreadable("这一份和眼前这本是同一种文字，配不成对照") }
+        let groups = Twin.align(mine.map { $0.reduce(0) { $0 + Twin.length($1) } }, theirs.map { $0.reduce(0) { $0 + Twin.length($1) } }) ?? [(mine.indices, theirs.indices)]
+        var all = [[SavedGloss]](repeating: [], count: leaves.count), good = 0, sum = 0, done = 0
+        for g in groups where !g.a.isEmpty && !g.b.isEmpty {
+            let x = g.a.flatMap { mine[$0] }, y = g.b.flatMap { theirs[$0] }, t = Twin.pair(x, y), pages = g.a.flatMap { chapters[$0] }
+            var lines = x.enumerated().map { Twin.Line(text: $1, twin: t[$0]) }
+            // 题目也对上
+            if g.a.count == 1, g.b.count == 1, let head = leaves[pages[0]].segs.first, head.ink == .title {
+                let w = d.chapters[g.b.lowerBound].title
+                lines.insert(Twin.Line(text: head.text, twin: Twin.tongue(w) == b ? w : nil), at: 0)
+            }
+            sum += t.count
+            good += t.filter { let k = Twin.length($0.value) / max(1, Twin.length(x[$0.key])); return k > 0.3 && k < 3.4 }.count
+            for (n, w) in zip(pages, Twin.hang(lines, on: pages.map { leaves[$0].segs })) { all[n] = w; done += w.count }
+        }
+        guard sum > 0, good * 10 >= sum * 6, done > 0 else { throw Unreadable("这两本对不上，没有配") }
+        for (n, w) in all.enumerated() { try save(twins: w, n, of: id) }
+        c.twins = true; c.into = nil
+        try save(c)
+        return done
+    }
+
     static func remove(_ id: String) { try? fm.removeItem(at: home(id)) }
 
     /// 放一本书上架。tidy：顺手排好；原样的也留着，随时能退回去
-    static func add(_ d: Draft, tidy: Bool) throws -> BookCard {
+    static func add(_ d: Draft, tidy: Bool, split: Bool = false) throws -> BookCard {
+        var d = d
+        // 一段中文一段英文的书：译文拿出来另外存
+        let woven = d.chapters.map { c in split ? Twin.unzip(c.lines) : nil }
+        for (i, w) in woven.enumerated() { if let w { d.chapters[i].lines = w.text } }
         let shape = Tidy.Shape(d.chapters.flatMap(\.lines)), id = UUID().uuidString
         try fm.createDirectory(at: home(id), withIntermediateDirectories: true)
         do {
             var c = BookCard(id: id, title: d.title, author: d.author, kind: d.kind, pages: [], tidied: tidy, things: d.things.count, cover: d.cover)
             try carry(d, to: id)
-            for ch in d.chapters {
+            for (k, ch) in d.chapters.enumerated() {
+                let first = c.pages.count
+                var made: [[SavedSeg]] = []
                 for (i, lines) in cut(ch.lines, shape).enumerated() {
                     // 书前面没有题目的那一页，写书名
                     let title = i > 0 ? "" : ch.title.isEmpty ? c.name : ch.title.replacingOccurrences(of: "·", with: "・")       // 题目里的 · 留给作者
@@ -103,8 +152,12 @@ enum Shelf {
                     let n = c.pages.count
                     var good = raw, count = Tidy.Count()
                     if tidy { good.segs = self.tidy(raw.segs, shape, &count); try write(raw, file(id, n, before: true)) }
-                    try write(good, file(id, n))
+                    try write(good, file(id, n)); made.append(good.segs)
                     c.pages.append(.init(title: ch.title.isEmpty ? "书前" : ch.title, part: ch.part, more: i > 0, count: lines.reduce(0) { $0 + $1.filter { !$0.isWhitespace && !Things.special($0) }.count }))
+                }
+                if let w = woven[k] {
+                    c.twins = true
+                    for (i, t) in Twin.hang(w.text.enumerated().map { Twin.Line(text: $1, twin: w.twin[$0]) }, on: made).enumerated() { try save(twins: t, first + i, of: id) }
                 }
             }
             guard !c.pages.isEmpty else { throw Unreadable.empty }
@@ -236,7 +289,7 @@ enum Shelf {
                 run.append(s)
             case .title: close(); out.append(SavedSeg(ink: .title, text: Tidy.clean(s.text, &n), cont: false))
             case .mine: close(); out.append(SavedSeg(ink: .mine, text: Tidy.paragraphs(s.text.components(separatedBy: "\n"), nil, &n).joined(separator: "\n"), cont: s.cont))
-            case .ai: close(); out.append(s)
+            case .ai, .twin: close(); out.append(s)
             }
         }
         close()

@@ -82,6 +82,8 @@ enum Layout {
         static let pageMine = Style(size: 24, pitch: 41, track: 1)
         static let pageGrand = Style(size: 33, pitch: 54, track: 1)
         static let pageNote = Style(size: 17, pitch: 30, track: 1)
+        /// 译文：小一号，跟在原文下面
+        static let pageTwin = Style(size: 16, pitch: 25.5, track: 1)
     }
 
     private enum Kind { case full, point, mark, open, close, side, space, newline, silent, note, glyph, block }
