@@ -31,7 +31,8 @@ final class Atlas {
     private var blank = false, bare = false                   // 旧的起伏、旧的切面还没擦
     private struct Done { var a: [UInt16], b: [UInt8], m: Int, at: MTLOrigin, page: Int, ids: [UInt8], cut: [Float], gem: Int }
     private var done: [Done] = []
-    private let bench = DispatchQueue(label: "relief", qos: .userInitiated)
+    /// 一个钻石字要切小半秒，三个一起切，题目不用一个一个地等
+    private let bench: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 3; q.qualityOfService = .userInitiated; return q }()
     /// 量好了一个，叫画面再画一张
     var measured: () -> Void = {}
     /// 满了就清空重来；世代变了，调用方要重排
@@ -123,7 +124,7 @@ final class Atlas {
         let base = Int(s.gem)
         let at = MTLOrigin(x: Int((s.u * Float(Self.side)).rounded()) / 2, y: Int((s.v * Float(Self.side)).rounded()) / 2, z: 0), m = n / 2
         nonisolated(unsafe) let glyph = g
-        bench.async { [weak self] in autoreleasepool {
+        bench.addOperation { [weak self] in autoreleasepool {
             // 小一点的字放大了量，再并回来
             let fine = max(1, 900 / n), N = n * fine
             var two = [UInt8](repeating: 0, count: N * N * 2), one = [UInt8](repeating: 0, count: N * N), a = [UInt16](repeating: 0, count: m * m * 4), b = [UInt8](repeating: 0, count: m * m * 4)
