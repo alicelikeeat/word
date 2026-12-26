@@ -890,7 +890,13 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     /// 挑同一本书的另一种文字的版本，配成对照
-    func pickTwin() { FilePicker.open(FilePicker.books) { [weak self] in self?.match($0) } }
+    func pickTwin() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-twin"), i + 1 < args.count { return match(URL(fileURLWithPath: args[i + 1])) }
+        #endif
+        FilePicker.open(FilePicker.books) { [weak self] in self?.match($0) }
+    }
     func match(_ u: URL) {
         guard let b = book, let s = paper.streams.firstIndex(where: { $0.book == b.id }) else { return }
         contents = false; stopWriting(); clearChoice(); writeLeaf(s)

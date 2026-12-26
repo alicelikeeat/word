@@ -215,6 +215,43 @@ final class WordUITests: XCTestCase {
     }
 
     /// 英文：跟着中文字体配，也能单挑；中文不动
+    /// 中英对照：对照书拆开、收起来、竖着点了看；配另一个版本；手机翻译（测试机上拿一句固定的话顶替）
+    func testTwin() {
+        func twin(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND identifier == 'twin'", s)).firstMatch }
+        func open(_ f: String, _ more: [String] = []) {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
+            XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1)
+        }
+        func put() { let b = app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]; b.tap(); sleep(4) }
+        func menu(_ t: String) { app.buttons["目录"].tap(); XCTAssertTrue(app.buttons[t].waitForExistence(timeout: 10), t); sleep(1); app.buttons[t].tap(); sleep(2) }
+
+        open("v-对照.txt"); XCTAssertTrue(app.buttons["拆成对照"].exists); shot("90-对照书到了"); put()
+        XCTAssertTrue(twin("Zhang Huaimin").exists); XCTAssertFalse(book("寻张怀民").label.contains("Zhang")); shot("91-逐段对照")
+        // 点译文就是在这一段后面写
+        let f = twin("Zhang Huaimin").frame
+        tap(f.midX, f.midY); XCTAssertEqual(probe[1], "w"); write("我也去过"); seenAboveKeyboard("我也去过"); shot("92-在译文旁边写")
+        swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(2)
+        menu("收起译文"); XCTAssertFalse(twin("Zhang Huaimin").exists); XCTAssertTrue(book("寻张怀民").exists); shot("93-收起译文")
+        menu("对照"); XCTAssertTrue(twin("Zhang Huaimin").waitForExistence(timeout: 5))
+        // 竖着读：译文写在纸条上翻出来，看着还能批一句
+        app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-scroll"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(2)
+        XCTAssertFalse(twin("Zhang Huaimin").exists)
+        app.buttons["沉浸阅读"].tap(); sleep(5)
+        let g = book("解衣欲睡").frame; tap(g.maxX - 14, g.minY + 60)
+        XCTAssertTrue(app.staticTexts["译文纸条"].waitForExistence(timeout: 5)); sleep(1); shot("94-竖排点了看译文")
+        app.buttons["批一句"].tap(); sleep(2)
+        XCTAssertTrue(app.textViews["批注"].exists || app.textFields["批注"].exists); shot("95-看着译文批一句")
+
+        open("w-中文.txt", ["-twin", Self.books + "w-英文.txt"]); XCTAssertFalse(app.buttons["拆成对照"].exists); put()
+        app.buttons["目录"].tap(); sleep(2); app.buttons["对照"].tap(); sleep(2); shot("96-译文从哪里来"); app.buttons["配另一个版本"].tap()
+        XCTAssertTrue(twin("Zhang Huaimin").waitForExistence(timeout: 20)); sleep(1); shot("97-配好了")
+
+        open("w-中文.txt", ["-parrot"]); put()
+        app.buttons["目录"].tap(); sleep(2); app.buttons["对照"].tap(); sleep(2); app.buttons["让手机翻译"].tap()
+        XCTAssertTrue(twin("quick brown fox").waitForExistence(timeout: 20))
+        menu("章-1"); XCTAssertTrue(twin("quick brown fox").waitForExistence(timeout: 20)); shot("98-翻到下一页接着翻")
+    }
+
     func testLatin() {
         for (i, w) in [["song", "paper-new", "page"], ["xuan", "indigo-gold", "sutra"], ["xia", "paper-old", "scroll"]].enumerated() {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world"] + w; app.launch()
