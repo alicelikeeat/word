@@ -970,7 +970,7 @@ final class Desk: NSObject, UITextViewDelegate {
         echo(id, animated: true)
     }
     /// 界面把系统的翻译送来了
-    func translate(_ session: TranslationSession) async {
+    @MainActor func translate(_ session: TranslationSession) async {
         guard let c = book, let to = c.into, !Shelf.echoed(c.id, page) else { return }
         let n = page, all = lines(c), want: Twin.Tongue = to == "en" ? .zh : .en
         let ask = all.enumerated().filter { Twin.tongue($1) == want }.map { TranslationSession.Request(sourceText: Tidy.trim(Things.bare($1)), clientIdentifier: "\($0)") }
@@ -992,7 +992,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 放上纸：在眼前这一卷的上面添一卷
     func accept(tidy: Bool) {
         guard case .ready(let b, _) = arrival else { return }
-        let split = woven && split
+        let split = woven && self.split
         arrival = .busy("正在放上纸")
         reader = Task { @MainActor [weak self] in
             let c = try? await Task.detached(priority: .userInitiated) { try Shelf.add(b, tidy: tidy, split: split) }.value
