@@ -128,7 +128,8 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 | 玄宗体 | [kaonashi-tyc/Zi-XuanZongTi](https://github.com/kaonashi-tyc/Zi-XuanZongTi) | OFL 1.1 | 只留毛笔写的 6763 个简体字，原文件里用宋体顶替的繁体字去掉了 |
 | 夏行楷、悠然小楷（演示字体） | [maoken-fonts/slidefont](https://github.com/maoken-fonts/slidefont) | OFL 1.1 | 无 |
 | 东坡行书 | [gradetwo/sushi](https://github.com/gradetwo/sushi) | Arphic Public License，西文 Bitstream Vera | 无 |
-| 马善政毛笔、志莽行书、流江毛草、龙藏体、站酷小薇体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 无 |
+| 马善政毛笔、志莽行书、流江毛草、龙藏体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 无 |
+| 站酷小薇体 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 去掉了九个写坏的字：回圃圄圊崮徊痼蛔庭 |
 | 霞鹜文楷 GB | [lxgw/LxgwWenKaiGB](https://github.com/lxgw/LxgwWenKaiGB) | OFL 1.1 | 无 |
 | 思源宋体（Noto Serif SC） | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 中等字重，只留常用的一万多个字 |
 
