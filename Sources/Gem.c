@@ -165,7 +165,7 @@ int32_t gem_cut(const uint8_t *cov, int32_t n, float px, uint32_t seed, int32_t 
         // 每一处附近有多宽：脊线上的半宽往两边抹开
         memset(loc, 0, sizeof(float) * M); memset(wt, 0, sizeof(float) * M); float widest = 0;
         for (int y = Y0 + 2; y < Y1 - 2; y++) for (int x = X0 + 2; x < X1 - 2; x++) { int q = y * n + x; if (!in[q]) continue; float d = pe[q]; widest = fmaxf(widest, d); if (d < 9) continue; int top = 1; for (int j = -2; j <= 2 && top; j++) for (int i = -2; i <= 2; i++) { int z = q + j * n + i; if (in[z] && pe[z] > d + .3f) { top = 0; break; } } if (top) { loc[q] = d; wt[q] = 1; } }
-        relief_blur(loc, n, .5f * med, tmp); relief_blur(wt, n, .5f * med, tmp);
+        { int o = Y0 * n + X0, W = X1 - X0 + 1, H = Y1 - Y0 + 1; relief_blur_in(loc + o, n, W, H, .5f * med, tmp); relief_blur_in(wt + o, n, W, H, .5f * med, tmp); }      // 只抹这一块，别处都是零
         // 每条边分几段，段与段的界线斜着切、左右交错，拼出来是梯形和三角，不是砖
         int first[2][EDGES]; float cl[2][EDGES], sg[2][EDGES], cutAt[2][EDGES][24]; int segs[2][EDGES];
         for (int side = 0; side < 2; side++) for (int i = 0; i < E; i++) {

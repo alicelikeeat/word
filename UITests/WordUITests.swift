@@ -189,10 +189,10 @@ final class WordUITests: XCTestCase {
 
     /// 新的底和字的材质：每种搭配开出来看一眼；在面板里分开挑，换底时字跟着配，自己挑过的不动
     func testMats() {
-        for (i, w) in [["mashan", "bronze", "page"], ["qiu", "stele", "bound"], ["mashan", "lacquer-shell", "page", "diamond"], ["qiu", "crackle", "page"], ["xia", "peacock", "scroll"], ["mashan", "paper-old", "scroll", "gold"]].enumerated() {
+        for (i, w) in [["mashan", "bronze", "page"], ["qiu", "stele", "bound"], ["mashan", "lacquer-shell", "page", "diamond"], ["qiu", "crackle", "page"], ["xia", "peacock", "scroll"], ["mashan", "paper-old", "scroll", "gold"], ["mashan", "lacquer-shell", "page", "solitaire"]].enumerated() {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world"] + w; app.launch()
-            XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(8)
-            shot("70-\(i)-\(w[1])")
+            XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); if w.last == "diamond" { shot("70-钻石还没切好") }; sleep(8)
+            shot("70-\(i)-\(w[1])-\(w.last!)")
         }
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-bright", "-world", "mashan", "lacquer-shell", "page", "diamond"]; app.launch()      // 更亮的那一路也走一遍
         XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(8)

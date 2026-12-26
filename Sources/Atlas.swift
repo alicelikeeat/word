@@ -31,6 +31,11 @@ final class Atlas {
     private var blank = false, bare = false                   // 旧的起伏、旧的切面还没擦
     private struct Done { var a: [UInt16], b: [UInt8], m: Int, at: MTLOrigin, page: Int, ids: [UInt8], cut: [Float], gem: Int }
     private var done: [Done] = []
+    /// 这一张画面的钟点。切好的钻石记下它，从这时候慢慢亮起来
+    var clock: Float = 0
+    private var fresh: [Int] = []
+    /// 钟要拨回去了：亮过的都算早就亮了
+    func settled() { for g in fresh { cuts.contents().advanced(by: g * 16 + 12).storeBytes(of: -1e6, as: Float.self) }; fresh = [] }
     /// 一个钻石字要切小半秒，三个一起切，题目不用一个一个地等
     private let bench: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 3; q.qualityOfService = .userInitiated; return q }()
     /// 量好了一个，叫画面再画一张
@@ -100,7 +105,7 @@ final class Atlas {
             return s
         }
         slots = [:]; open = [:]; used = 0; waiting = []; generation += 1
-        fold = [:]; done = []; blank = true; bare = true; cutUsed = 0
+        fold = [:]; done = []; fresh = []; blank = true; bare = true; cutUsed = 0
         if cuts.length > 64, let k = texture.device.makeBuffer(length: cuts.length) { cuts = k }      // 旧的那块可能还在画，换一块新的
         return slot(g, skin: skin)
     }
@@ -133,6 +138,11 @@ final class Atlas {
             relief(one, Int32(N), 2.975 / Float(k) / Float(fine), UInt32(glyph.key.glyph) &+ 7, Int32(fine), &a, &b)
             var ids: [UInt8] = [], cut: [Float] = []
             if base >= 0, gem == 15 {
+                // 切过的存着，直接拿来；没切过的先把字的起伏送上去顶着，再慢慢切
+                let kept = Self.shelf(glyph, n, k)
+                if let old = kept.flatMap(Self.fetch), old.ids.count == n * n * 8, old.cut.count % 4 == 0, old.cut.count <= most * 16 { ids = old.ids; cut = old.cut } else {
+                nonisolated(unsafe) let first = Done(a: a, b: b, m: m, at: at, page: page, ids: [], cut: [], gem: -1)
+                DispatchQueue.main.async { guard let self, self.generation == age else { return }; self.done.append(first); self.measured() }
                 // 切的时候用细的字形，存成比字模细一倍
                 let w = n * 2, k2 = max(1, 684 / w), half = w > 1100, n2 = half ? w / 2 : w * k2, small = UInt32(glyph.key.glyph) &+ 7
                 var wide = [UInt8](repeating: 0, count: n2 * n2 * 2), face = [UInt8](repeating: 0, count: n2 * n2)
@@ -145,6 +155,8 @@ final class Atlas {
                     ids = [UInt8](repeating: 0, count: w * w * 2)
                     for y in 0..<w { for x in 0..<w { let i = (y / 2 * n2 + x / 2) * 2; ids[(y * w + x) * 2] = wide[i]; ids[(y * w + x) * 2 + 1] = wide[i + 1] } }
                 } else if k2 == 1 { ids = wide } else { ids = [UInt8](repeating: 0, count: w * w * 2); for y in 0..<w { for x in 0..<w { let i = (y * k2 * n2 + x * k2) * 2; ids[(y * w + x) * 2] = wide[i]; ids[(y * w + x) * 2 + 1] = wide[i + 1] } } }
+                if let kept { Self.keep(kept, cut, ids) }
+                }
             } else if base >= 0, gem > 15 {
                 var st = [Float](repeating: 0, count: 48)
                 let c = Int(gem_set(one, Int32(N), 2.975 / Float(k) / Float(fine), Int32(gem - 16), &st))
@@ -153,6 +165,36 @@ final class Atlas {
             nonisolated(unsafe) let out = Done(a: a, b: b, m: m, at: at, page: page, ids: ids, cut: cut, gem: base)
             DispatchQueue.main.async { guard let self, self.generation == age else { return }; self.done.append(out); self.measured() }
         } }
+    }
+
+    // MARK: 切过的钻石存在手机的缓存里，下次打开不用再切；系统缺地方时会自己清掉
+
+    private static let store: URL = {
+        let all = URL.cachesDirectory.appending(path: "钻石"), v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let u = all.appending(path: v)
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: all.path)) ?? [] where old != v { try? FileManager.default.removeItem(at: all.appending(path: old)) }      // 换了版本，切法可能变了
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }()
+    /// 只存自带字体和系统字体的：自己做的字体随时会改
+    static func shelf(_ g: PlacedGlyph, _ n: Int, _ k: CGFloat) -> URL? {
+        guard g.picture == nil, let f = CTFontCopyAttribute(g.font, kCTFontURLAttribute) as? URL, f.path.contains(".app/") || f.path.contains("/System/") else { return nil }
+        let key = "\(g.key.font)-\(g.key.glyph)-\(Int(g.key.size * 100))-\(n)-\(Int(k * 1000))-\(g.key.turned)-\(g.key.inked)-\(Int(g.key.thin * 1000))"
+        return store.appending(path: key.replacingOccurrences(of: "/", with: "_"))
+    }
+    static func keep(_ u: URL, _ cut: [Float], _ ids: [UInt8]) {
+        guard cut.count >= 4, ((try? FileManager.default.contentsOfDirectory(atPath: store.path))?.count ?? 0) < 600 else { return }
+        var d = withUnsafeBytes(of: Int32(cut.count)) { Data($0) }
+        cut.withUnsafeBytes { d.append(contentsOf: $0) }; d.append(contentsOf: ids)
+        if let z = try? (d as NSData).compressed(using: .lzfse) as Data { try? z.write(to: u, options: .atomic) }
+    }
+    static func fetch(_ u: URL) -> (cut: [Float], ids: [UInt8])? {
+        guard let z = try? Data(contentsOf: u), let d = try? (z as NSData).decompressed(using: .lzfse) as Data, d.count > 20 else { return nil }
+        let c = Int(d.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        guard c >= 4, c <= 900 * 16, d.count > 4 + c * 4 else { return nil }
+        var cut = [Float](repeating: 0, count: c)
+        _ = cut.withUnsafeMutableBytes { d.copyBytes(to: $0, from: 4..<(4 + c * 4)) }
+        return (cut, [UInt8](d[(4 + c * 4)...]))
     }
 
     /// 把字形的中心画在格子正中；转过身的顺时针转 90 度
@@ -222,7 +264,8 @@ final class Atlas {
         for d in done {
             if d.gem >= 0, d.cut.count > 4 {                              // 这一段还没人画过，直接写。开头写着一共几片，最后才写，免得画到一半
                 let to = cuts.contents().advanced(by: d.gem * 16)
-                d.cut.withUnsafeBytes { f in to.advanced(by: 16).copyMemory(from: f.baseAddress! + 16, byteCount: f.count - 16); to.copyMemory(from: f.baseAddress!, byteCount: 16) }
+                if d.ids.count > 0 { to.advanced(by: 12).storeBytes(of: clock, as: Float.self); fresh.append(d.gem) }
+                d.cut.withUnsafeBytes { f in to.advanced(by: 16).copyMemory(from: f.baseAddress! + 16, byteCount: f.count - 16); to.copyMemory(from: f.baseAddress!, byteCount: 12) }
             }
             if !d.ids.isEmpty, let c = texture.device.makeBuffer(bytes: d.ids, length: d.ids.count) {
                 let w = Int((Double(d.ids.count) / 2).squareRoot().rounded())

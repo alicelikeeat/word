@@ -41,11 +41,15 @@ struct Skin: Identifiable, Hashable {
     ]
     static func find(_ id: String?) -> Skin? { id.flatMap { i in all.first { $0.id == i } } }
 
+    /// 颜色有多浓，灰的是 0
+    static func vivid(_ c: SIMD3<Float>) -> Float { (c.max() - c.min()) / max(c.max(), 0.001) }
+
     /// 一卷要交给着色器的 6 格：手艺、底的脾气、小字的颜色
-    static func packed(_ s: Skin?, on m: Material, blaze: Float = 0) -> [SIMD4<Float>] {
+    static func packed(_ s: Skin?, on m: Material, blaze: Float = 0, head: CGFloat = 0) -> [SIMD4<Float>] {
         let g = m.ground, depth = m.depth
-        func ink(_ c: SIMD3<Float>) -> SIMD3<Float> { Maker.clear(c, on: m.base, 4.6, depth: depth) }
+        // 有颜色的靠颜色也认得出，别为了黑白分明洗成白的、压成黑的；黑白灰的要分得更开
+        func ink(_ c: SIMD3<Float>) -> SIMD3<Float> { Maker.clear(c, on: m.base, vivid(c) > 0.3 ? 3.2 : 4.6, depth: depth) }
         return [SIMD4(s?.c1 ?? .zero, s.map { Float($0.craft) } ?? -1), SIMD4(s?.c2 ?? .zero, g.map { Float($0.kind) } ?? -1), g?.look ?? SIMD4(0, 1, 0, 0), g?.temper ?? m.temper,
-                SIMD4(s.map { ink($0.text) } ?? m.text, 0), SIMD4(s.map { ink($0.mine) } ?? m.mine, s?.stone == true ? blaze : 0)]
+                SIMD4(s.map { ink($0.text) } ?? m.text, Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(s.map { ink($0.mine) } ?? m.mine, s?.stone == true ? blaze : 0)]
     }
 }

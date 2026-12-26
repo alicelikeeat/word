@@ -150,7 +150,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         hills = Photos.painting("hills.jpg", device, queue)
         glyphScale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
         atlas = Atlas(device: device, scale: glyphScale)
-        atlas?.measured = { [weak self] in self?.wake() }
+        atlas?.measured = { [weak self] in guard let self else { return }; self.animEnd = max(self.animEnd, self.now + 0.7); self.wake() }      // 钻石亮起来要小半秒
     }
 
     /// 显存里放着哪几份材质：自带的都在，自己加的只放正在用的
@@ -294,7 +294,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             live[key]!.from = live[key]!.to
             live[key]!.t0 = 0; live[key]!.dur = 0; live[key]!.a0 = 1; live[key]!.a1 = 1; live[key]!.born = -1
         }
-        epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0
+        atlas?.settled(); epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0
         fillInstances()
     }
 
@@ -697,10 +697,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.form.flat ? inset * e : 0)))
         }
-        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze) } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 6)
+        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head) } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 6)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
 
-        atlas.upload(cb)
+        atlas.clock = t; atlas.upload(cb)
         guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
         enc.setVertexBuffer(ub, offset: 0, index: 1); enc.setFragmentBuffer(ub, offset: 0, index: 1)
         enc.setFragmentBuffer(materials, offset: 0, index: 2); enc.setFragmentBuffer(hb, offset: 0, index: 3)
