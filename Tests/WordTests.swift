@@ -126,7 +126,9 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(old.map(\.dark), [false, true, false, true, false, false])
         // 原来六种一点不变；新加的十二种会反光，各自配着一门手艺
         for m in old { XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }
-        XCTAssertEqual(new.map(\.id), ["bronze", "stone", "bamboo", "fleck", "purple", "goldleaf", "crackle", "jade", "enamel", "silk-gold", "kesi", "peacock"])
+        XCTAssertEqual(new.map(\.id), ["bronze", "stele", "bamboo", "fleck", "purple", "goldleaf", "crackle", "old-jade", "enamel", "silk-gold", "kesi", "peacock"])
+        // 编号不能和很早以前的材料重名，不然会被换成别的
+        for m in Multiverse.materials { XCTAssertEqual(Multiverse.material(m.id).id, m.id); XCTAssertNil(Multiverse.moved[m.id], m.id) }
         for m in new { XCTAssertNotNil(m.ground, m.id); XCTAssertNotNil(Skin.find(m.pair), m.id) }
         for m in Multiverse.materials {
             XCTAssertFalse(m.work.isEmpty, m.id); XCTAssertEqual(m.license, "CC0-1.0", m.id)

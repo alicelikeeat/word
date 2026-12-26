@@ -1,7 +1,7 @@
 {
   "format": "word-material",
   "version": 1,
-  "id": "stone",
+  "id": "stele",
   "name": "石碑",
   "textures": {
     "base": {
