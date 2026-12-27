@@ -595,10 +595,12 @@ final class WordUITests: XCTestCase {
         // 跳回第三回，往回滑到书头
         app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(2); app.buttons["章-1"].tap(); sleep(4); XCTAssertEqual(probe[11], "1", "\(probe)"); XCTAssertTrue(title("第三回").exists); let t = title("第三回").frame; XCTAssertGreaterThan(t.minY, 0); XCTAssertLessThan(t.minY, 200); shot("a2-跳到第三回"); app.buttons["沉浸阅读"].tap(); sleep(6)
         for _ in 0..<12 where probe[11] != "0" { on(false) }
-        XCTAssertEqual(probe[11], "0"); for _ in 0..<12 { let was = probe[9]; on(false); if probe[9] == was { break } }
+        XCTAssertEqual(probe[11], "0"); sleep(4)
+        // 滑得快的时候数字停下来才更新，等它停稳再比
+        for _ in 0..<12 where probe[9] != "0" { let was = probe[9]; on(false); sleep(4); if probe[9] == was { break } }
         sleep(1); XCTAssertEqual(probe[9], "0", "没滑到书头 \(probe)"); XCTAssertEqual(probe[5], home); shot("a3-书头")
         // 滑到第二页中间，关掉再开，还停在那几行
-        for _ in 0..<20 where probe[11] != "2" { on(true) }; on(true, 0.3); sleep(3)
+        for _ in 0..<20 where probe[11] != "2" { on(true) }; sleep(3); on(true, 0.3); sleep(4)
         let line = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.first { $0.frame.minY > 150 && $0.frame.minY < 600 }, words = String((line?.label ?? "").prefix(12)), y = line?.frame.minY ?? 0; print("连着 停在", words, y, probe); shot("a4-关掉以前")
         app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 60)); sleep(5)
         print("连着 再开", probe); shot("a5-再开"); XCTAssertEqual(probe[11], "2"); if !words.isEmpty { XCTAssertTrue(book(words).exists, "停的地方不对"); XCTAssertLessThan(abs(book(words).frame.minY - y), 30, "没停在原处") }
