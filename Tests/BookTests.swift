@@ -242,6 +242,43 @@ final class BookTests: XCTestCase {
         XCTAssertNotEqual(Shelf.leaf(c.id, 0), before)
     }
 
+    /// 横排的书连着读：前后几页接在一起，每一页还是各存各的，一字不差
+    func testPagesJoinAndPart() throws {
+        let c = try shelve("x-连着读.txt", tidy: true), p = Paper(), all = c.pages.indices.map { Shelf.leaf(c.id, $0)! }
+        XCTAssertGreaterThan(c.pages.count, 6); XCTAssertTrue(c.pages.contains(where: \.more))
+        _ = try XCTUnwrap(p.addBook(c, page: 2, universe: Form.page.dress)); XCTAssertEqual(p.streams[0].sheets, 2..<3)
+        for n in [3, 1, 4, 0] { XCTAssertTrue(p.join(0, try XCTUnwrap(p.sheet(c.id, n)))) }
+        XCTAssertFalse(p.join(0, try XCTUnwrap(p.sheet(c.id, 2)))); XCTAssertFalse(p.join(0, try XCTUnwrap(p.sheet(c.id, 6))))        // 重复的、隔着的不接
+        XCTAssertEqual(p.streams[0].sheets, 0..<5); XCTAssertEqual(p.streams[0].page, 2); XCTAssertEqual(p.streams[0].segs.map(\.page), p.streams[0].segs.map(\.page).sorted())
+        for n in 0..<5 { XCTAssertEqual(p.leaf(0, n, x: 0, y: 0), all[n], "第 \(n) 页接过以后变了") }
+        // 在第一页写字、在第四页批一句：各归各的页
+        let a = p.streams[0].segs.first { $0.page == 1 && $0.ink == .print }!, b = p.streams[0].segs.last { $0.page == 4 && $0.ink == .print }!
+        let mine = try XCTUnwrap(p.open(after: 5, in: a.id)); p.setText(mine, Array("读到这里")); XCTAssertNotNil(p.gloss(b.id, 0..<6, "这里好")); p.tidy()
+        XCTAssertEqual(p.leaf(0, 1, x: 0, y: 0).mine, "读到这里"); XCTAssertNil(p.leaf(0, 1, x: 0, y: 0).glosses)
+        XCTAssertEqual(p.leaf(0, 4, x: 0, y: 0).glosses?.map(\.text), ["这里好"]); XCTAssertEqual(p.leaf(0, 4, x: 0, y: 0).segs, all[4].segs)
+        for n in [0, 2, 3] { XCTAssertEqual(p.leaf(0, n, x: 0, y: 0), all[n]) }
+        XCTAssertEqual(p.manuscript, "读到这里")
+        for n in 0..<5 { try Shelf.save(p.leaf(0, n, x: 0, y: 0), n, of: c.id) }
+        // 收起前面几页，再接回来，写的和批的都还在
+        p.keep(0, 3..<5); XCTAssertEqual(p.streams[0].sheets, 3..<5); XCTAssertEqual(p.streams[0].page, 3); XCTAssertEqual(p.streams[0].glosses.count, 1); XCTAssertEqual(p.manuscript, "读到这里")
+        p.keep(0, 3..<4); XCTAssertTrue(p.streams[0].glosses.isEmpty)
+        for n in [2, 1, 4] { XCTAssertTrue(p.join(0, try XCTUnwrap(p.sheet(c.id, n)))) }
+        XCTAssertEqual(p.quote(try XCTUnwrap(p.streams[0].glosses.first).id), String(b.text.prefix(6))); XCTAssertEqual(p.leaf(0, 1, x: 0, y: 0).mine, "读到这里")
+        // 存盘再开，还是眼前那一页
+        p.streams[0].page = 3
+        let q = Paper(); q.load(p.snapshot(last: nil)); XCTAssertEqual(q.streams[0].sheets, 3..<4); XCTAssertEqual(q.leaf(0, x: 0, y: 0).segs, all[3].segs)
+    }
+
+    /// 译文也跟着自己那一页走
+    func testTwinsJoinToo() throws {
+        let c = try Shelf.add(try book("v-对照.txt"), tidy: true, split: true), p = Paper()
+        _ = try XCTUnwrap(p.addBook(c, universe: Form.page.dress)); XCTAssertTrue(p.join(0, try XCTUnwrap(p.sheet(c.id, 1))))
+        let l = p.streams[0].laid.filter { $0.ink != .title }
+        XCTAssertEqual(l.map(\.ink), l.indices.map { $0 % 2 == 0 ? .print : .twin }); XCTAssertEqual(Set(l.map(\.page)), [0, 1])
+        let n = l.count; p.echo(0); XCTAssertEqual(p.streams[0].laid.filter { $0.ink != .title }.count, n)
+        p.keep(0, 1..<2); XCTAssertEqual(p.streams[0].laid.filter { $0.ink == .twin }.count, 6)
+    }
+
     /// 原样放进来，再一键排版，和一放进来就排好，结果一样；撤回以后一字不差
     func testTidyLaterIsTheSameAsTidyNow() throws {
         for f in ["b-gbk.txt", "m-gbk.html", "e.md"] {

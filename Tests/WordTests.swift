@@ -571,6 +571,44 @@ final class WordTests: XCTestCase {
         }
     }
 
+    /// 字号从最小到最大，四种样子都排得下：不出边、不压着，点哪个字就是哪个字
+    func testEverySizeFitsEveryForm() throws {
+        defer { Layout.zoom = 1 }
+        let text = "列位看官：“你道此书从何而来？”说起根由虽近荒唐，细按则深有趣味。待在下将此来历注明，方使阅者了然不惑。"
+        for z in [0.8, 1, 1.25, 1.6] as [CGFloat] { for f in Form.allCases {
+            Layout.zoom = z
+            let (p, b) = paper(f, [(.title, "陋室铭 · 刘禹锡"), (.print, text), (.print, text), (.mine, "我也去过"), (.print, text), (.ai, "他等的是一个懂他的人。")]), id = p.streams[0].id
+            for (n, x) in b.boxes.enumerated() {
+                for y in b.boxes[(n + 1)...] { XCTAssertFalse(x.rect.insetBy(dx: 1, dy: 1).intersects(y.rect.insetBy(dx: 1, dy: 1)), "\(f) \(z) \(x.ink) \(y.ink)") }
+                if f.flat { XCTAssertTrue(x.layout.glyphs.allSatisfy { $0.x > 0 && $0.x < Layout.measure + 2 }, "\(f) \(z)") } else { XCTAssertLessThan(x.rect.maxY, f == .scroll ? 500 : 775, "\(f) \(z) \(x.ink)") }
+            }
+            let box = b.boxes[1], l = box.layout
+            XCTAssertEqual(l.size, [Form.scroll: 21.3, .page: 19.5, .sutra: 26, .bound: 25][f]! * z, accuracy: 0.01)
+            for i in stride(from: 1, to: box.count - 1, by: 4) {
+                let c = l.carets[i]; XCTAssertEqual(b.hit(l.flat ? CGPoint(x: box.x + c.x + 1, y: box.y + c.y + l.pitch / 2) : CGPoint(x: box.x + c.x, y: box.y + c.y + 1), in: id), .char(seg: box.seg, index: i), "\(f) \(z) 第 \(i) 个")
+            }
+        } }
+    }
+
+    /// 几章接在一起：一章在一章下面，题目前面空开，一页拆成两页的接缝看不出来
+    func testChaptersFollowEachOther() throws {
+        let d = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Books/x-连着读.txt")
+        let c = try Shelf.add(try Reader.open([UInt8](Data(contentsOf: d)), name: "x.txt"), tidy: true); defer { Shelf.remove(c.id) }
+        let p = Paper(); _ = p.addBook(c, page: 1, universe: Form.page.dress)
+        var b = Board(); b.build(p); let alone = b.boxes.filter { $0.ink == .print }.map(\.layout.height)
+        XCTAssertTrue(b.scrolls[0].before); XCTAssertTrue(b.scrolls[0].after)
+        for n in [2, 3, 0] { XCTAssertTrue(p.join(0, p.sheet(c.id, n)!)) }
+        b.build(p); let s = b.scrolls[0]
+        XCTAssertFalse(s.before); XCTAssertTrue(s.after); XCTAssertEqual(s.starts.map(\.page), [0, 1, 2, 3]); XCTAssertEqual(s.starts.map(\.y), s.starts.map(\.y).sorted()); XCTAssertEqual(s.starts[0].y, 0)
+        XCTAssertEqual(b.boxes.filter { p.streams[0].segs[p.find($0.seg)!.g].page == 1 && $0.ink == .print }.map(\.layout.height), alone)
+        for (x, y) in zip(b.boxes, b.boxes.dropFirst()) {
+            let gap = y.y - x.y - x.layout.height
+            XCTAssertEqual(gap, y.ink == .title ? 120 : x.ink == .title ? 34 : 10, accuracy: 0.01)
+        }
+        for t in s.starts { XCTAssertEqual(s.sheet(at: t.y + 5)?.page, t.page) }
+        XCTAssertEqual(s.heads.count, b.boxes.filter { $0.ink == .title }.count)
+    }
+
     /// 「第一回 湖心亭看雪」：回数一行，回目一行，不从词中间断开
     func testChapterNumberStandsOnItsOwnLine() {
         for t in ["第一回　湖心亭看雪", "第十二章 归"] {

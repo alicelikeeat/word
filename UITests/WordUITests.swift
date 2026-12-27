@@ -446,11 +446,11 @@ final class WordUITests: XCTestCase {
         tap(f.midX, f.minY + 30); write("我也想去看看")
         seenAboveKeyboard("我也想去"); shot("85-在书里写")
         swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(2)
-        // 拉到头，使点劲，翻到下一回
-        for _ in 0..<4 where probe[11] == "1" { swipe(at(0.5, 0.75), at(0.5, 0.15)); sleep(2) }
+        // 一直往下滑，接着就是下一回，不用再拉
+        for _ in 0..<6 where probe[11] == "1" { swipe(at(0.5, 0.75), at(0.5, 0.35)); sleep(2) }
         XCTAssertEqual(probe[11], "2"); XCTAssertEqual(probe[5], "0")
         shot("86-翻到第三回")
-        swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2)
+        for _ in 0..<6 where probe[11] == "2" { swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2) }
         XCTAssertEqual(probe[11], "1"); XCTAssertTrue(book("我也想去看看").exists)
         // 换成手卷，左右拉也能翻章
         app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-scroll"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(2)
@@ -565,6 +565,71 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); sleep(6)
         XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 15)); shot("64-再打开"); print("再打开", read, probe); XCTAssertEqual(probe[5], "6"); XCTAssertEqual(probe[8], "page"); XCTAssertLessThan(abs((Int(probe[9]) ?? -999) - read), 40); XCTAssertTrue(app.buttons["竖排"].exists)
         app.buttons["离开沉浸阅读"].tap(); sleep(2); XCTAssertEqual(probe[8], "scroll", "离开沉浸没有竖回来"); print("沉浸 走完", probe)
+    }
+
+    // MARK: 整本连着读，字号
+
+    /// 沉浸着从头一章一路滑到末一章，中间不停、不用再拉；再一路滑回来。跳章、批注、关掉再开都照样
+    func testLong() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "x-连着读.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4)
+        app.buttons["沉浸阅读"].tap(); sleep(6); let home = probe[5]; print("连着 开头", probe)
+        func on(_ up: Bool, _ far: CGFloat = 0.6) { let y = 0.5 + far / 2; up ? swipe(at(0.5, y), at(0.5, 1 - y)) : swipe(at(0.5, 1 - y), at(0.5, y)); usleep(1_200_000) }
+        // 滑到第二章的题目露出来：接缝拍一张
+        var seen = [Int(probe[11]) ?? -1], seam = false
+        for i in 0..<60 {
+            on(true)
+            let n = Int(probe[11]) ?? -1; if n != seen.last { seen.append(n); print("连着 到了第", n, "页", probe) }
+            let t = book("第三回").frame
+            if !seam, book("第三回").exists, t.minY > 80, t.minY < app.frame.height * 0.75 { seam = true; sleep(3); shot("a0-章与章相接") }
+            if n == 7 || seen.count > 1 && i > 3 && probe[9] == "end" { break }
+            if n >= 6, i > 8 { let was = probe[9]; on(true); on(true); if probe[9] == was { break } }
+        }
+        print("连着 一路", seen, probe)
+        XCTAssertGreaterThanOrEqual(seen.last ?? 0, 6, "没滑到末一章 \(seen)"); XCTAssertEqual(seen, seen.sorted()); XCTAssertEqual(probe[5], home, "滑出这本书了")
+        XCTAssertLessThanOrEqual(Int(probe[14]) ?? 99, 6, "走远的页没有收起来 \(probe)"); shot("a1-书尾")
+        // 到了书尾再使劲，还是这本
+        for _ in 0..<3 { on(true, 0.8) }; sleep(1); XCTAssertEqual(probe[5], home)
+        // 跳回第三回，往回滑到书头
+        app.buttons["目录"].tap(); sleep(2); app.buttons["章-1"].tap(); sleep(4); XCTAssertEqual(probe[11], "1", "\(probe)"); XCTAssertTrue(book("第三回").exists); let t = book("第三回").frame; XCTAssertGreaterThan(t.minY, 0); XCTAssertLessThan(t.minY, 200); shot("a2-跳到第三回")
+        for _ in 0..<12 where probe[11] != "0" { on(false) }
+        XCTAssertEqual(probe[11], "0"); for _ in 0..<12 { let was = probe[9]; on(false); if probe[9] == was { break } }
+        sleep(1); XCTAssertEqual(probe[9], "0", "没滑到书头 \(probe)"); XCTAssertEqual(probe[5], home); shot("a3-书头")
+        // 滑到第二页中间，关掉再开，还停在那几行
+        for _ in 0..<20 where probe[11] != "2" { on(true) }; on(true, 0.3); sleep(3)
+        let line = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.first { $0.frame.minY > 150 && $0.frame.minY < 600 }, words = String((line?.label ?? "").prefix(12)), y = line?.frame.minY ?? 0; print("连着 停在", words, y, probe); shot("a4-关掉以前")
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 60)); sleep(5)
+        print("连着 再开", probe); shot("a5-再开"); XCTAssertEqual(probe[11], "2"); if !words.isEmpty { XCTAssertLessThan(abs(book(words).frame.minY - y), 30, "没停在原处") }
+        app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(1); app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
+    }
+
+    /// 字号：拖滑杆，字当场变大变小，停在原来那个字；四种样子各看大小两档；关掉再开还记得
+    func testSize() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "x-连着读.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4)
+        for _ in 0..<2 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(2) }
+        func size(_ x: CGFloat) {
+            app.buttons["宇宙"].tap(); let r = app.descendants(matching: .any).matching(identifier: "字号").firstMatch; XCTAssertTrue(r.waitForExistence(timeout: 10)); sleep(1); if x == 1 { shot("b0-滑杆") }
+            // 两头各是一个「字」，中间是滑杆
+            let f = r.frame, a = f.minX + 20 + 15 + 14, b = f.maxX - 20 - 27 - 14, o = app.coordinate(withNormalizedOffset: .zero), now = (CGFloat(Int(probe[13]) ?? 100) / 100 - 0.8) / 0.8
+            o.withOffset(CGVector(dx: a + (b - a) * now, dy: f.midY)).press(forDuration: 0.1, thenDragTo: o.withOffset(CGVector(dx: a + (b - a) * x + (x == 1 ? 8 : x == 0 ? -8 : 0), dy: f.midY))); sleep(2)
+            app.buttons["好了"].tap(); sleep(3)
+        }
+        func top() -> String { let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.filter { $0.frame.maxY > 90 }.min { $0.frame.minY < $1.frame.minY }; return String((l?.label ?? "").prefix(10)) }
+        let was = top(); shot("b1-白页-中"); print("字号 原来", was, probe)
+        size(1); XCTAssertEqual(probe[13], "160"); print("字号 大", top(), probe); XCTAssertEqual(top(), was, "换了字号，跑到别处去了"); shot("b2-白页-大")
+        size(0); XCTAssertEqual(probe[13], "80"); print("字号 小", top(), probe); XCTAssertEqual(top(), was, "换了字号，跑到别处去了"); shot("b3-白页-小")
+        size(1); XCTAssertEqual(top(), was)
+        for f in ["scroll", "sutra", "bound"] {
+            app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-\(f)"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(3); shot("b4-\(f)-大")
+            size(0); shot("b5-\(f)-小"); size(0.25); XCTAssertEqual(probe[13], "100"); shot("b6-\(f)-中"); size(1)
+        }
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["目录"].waitForExistence(timeout: 60)); sleep(3); XCTAssertEqual(probe[13], "160", "没记住字号")
+        // 大字号里照样写
+        app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-page"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(3)
+        tap(app.frame.midX, app.frame.height * 0.5); write("字大了好写"); seenAboveKeyboard("字大了好写"); shot("b7-大字里写")
+        swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(2); size(0.25)
+        app.buttons["目录"].tap(); sleep(1); app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
     }
 
     // MARK: 书里的图、注释、表格

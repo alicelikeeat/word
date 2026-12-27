@@ -12,6 +12,8 @@ struct Seg: Identifiable {
     var ids: [UInt32]
     /// 从同一段书里拆出来的后半截；中间的字没了就并回去
     var cont = false
+    /// 是书的第几页上的
+    var page = 0
 
     var text: String { String(chars) }
 }
@@ -38,12 +40,16 @@ struct Stream: Identifiable {
     /// 是书架上的哪一本，摊开在第几页
     var book: String?
     var page = 0, pages = 0
+    /// 横排的书是连着的：眼前这一页的前后几页也摊开着。竖排只摊开一页
+    var sheets = 0..<0
     /// 这本书的图、注释、表格
     var bag: Things.Bag?
     /// 批在这一页上的话
     var glosses: [Gloss] = []
     /// 书上本来的字动过几回
-    var touched = 0
+    var touched: Int { edits.values.reduce(0, +) }
+    /// 哪一页动过几回
+    var edits: [Int: Int] = [:]
     /// 这一页的译文，和要不要摆出来
     var echoes: [Echo] = []
     var twinned = false
@@ -91,10 +97,10 @@ final class Paper {
         return (0..<n).map { nextChar + UInt32($0) }
     }
 
-    func makeSeg(_ ink: Ink, _ text: String, cont: Bool = false) -> Seg {
+    func makeSeg(_ ink: Ink, _ text: String, cont: Bool = false, page: Int = 0) -> Seg {
         defer { nextSeg += 1 }
         let c = Array(text)
-        return Seg(id: nextSeg, ink: ink, chars: c, ids: freshIDs(c.count), cont: cont)
+        return Seg(id: nextSeg, ink: ink, chars: c, ids: freshIDs(c.count), cont: cont, page: page)
     }
 
     @discardableResult
@@ -122,12 +128,12 @@ final class Paper {
         guard let (s, g) = find(seg) else { return nil }
         let cur = streams[s].segs[g]
         let end = Sentence.end(cur.chars, from: index)
-        let new = makeSeg(.mine, "")
+        let new = makeSeg(.mine, "", page: cur.page)
         if end < cur.chars.count {
             var head = cur
             head.chars = Array(cur.chars[..<end]); head.ids = Array(cur.ids[..<end])
             defer { nextSeg += 1 }
-            let tail = Seg(id: nextSeg, ink: cur.ink, chars: Array(cur.chars[end...]), ids: Array(cur.ids[end...]), cont: true)
+            let tail = Seg(id: nextSeg, ink: cur.ink, chars: Array(cur.chars[end...]), ids: Array(cur.ids[end...]), cont: true, page: cur.page)
             streams[s].segs.replaceSubrange(g...g, with: [head, new, tail])
         } else {
             streams[s].segs.insert(new, at: g + 1)
@@ -141,7 +147,7 @@ final class Paper {
             streams[s].segs.removeAll { ($0.ink == .mine || $0.ink == .ai) && $0.chars.allSatisfy(\.isWhitespace) || $0.ink == .print && $0.chars.isEmpty }
             var out: [Seg] = []
             for g in streams[s].segs {
-                if g.cont, let l = out.last, l.ink == g.ink {
+                if g.cont, let l = out.last, l.ink == g.ink, l.page == g.page {
                     out[out.count - 1].chars += g.chars
                     out[out.count - 1].ids += g.ids
                 } else { out.append(g) }
@@ -157,44 +163,78 @@ final class Paper {
     /// 把书架上的一本摊开放到纸上
     @discardableResult
     func addBook(_ c: BookCard, page: Int = 0, at i: Int = 0, universe: Universe) -> Int? {
-        guard c.pages.indices.contains(page), let l = Shelf.leaf(c.id, page) else { return nil }
+        guard c.pages.indices.contains(page), let l = sheet(c.id, page) else { return nil }
         defer { nextSeg += 1 }
-        var s = Stream(id: nextSeg, title: c.name, x: l.x, y: l.y, segs: [], universe: universe)
+        var s = Stream(id: nextSeg, title: c.name, x: l.leaf.x, y: l.leaf.y, segs: [], universe: universe)
         s.book = c.id; s.page = page; s.pages = c.pages.count
         if c.things ?? 0 > 0 { s.bag = Things.Bag(Shelf.things(c.id), Shelf.home(c.id).appendingPathComponent("图"), cover: c.cover) }
         nextSeg += 1
-        s.segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) }
-        s.touched = l.touched ?? 0
+        s.twinned = c.twins == true
         let n = min(max(0, i), streams.count)
         streams.insert(s, at: n)
-        anchor(l.glosses ?? [], in: n)
-        echo(n)
+        join(n, l)
         return s.id
     }
 
-    /// 眼前这一页写成能存的样子
-    func leaf(_ s: Int, x: Double, y: Double, pending: (seg: Int, text: String)? = nil) -> Leaf {
-        Leaf(segs: streams[s].segs.map { SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont) }, x: x, y: y,
-             glosses: saved(s), touched: streams[s].touched > 0 ? streams[s].touched : nil)
+    /// 从书架上取下来、还没放上纸的一页
+    struct Sheet { let book: String, page: Int, leaf: Leaf; var segs: [Seg], echoes: [Echo], glosses: [Gloss] }
+
+    func sheet(_ id: String, _ n: Int) -> Sheet? {
+        guard let l = Shelf.leaf(id, n) else { return nil }
+        let segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont, page: n) }, t = (ids: segs.flatMap(\.ids), chars: segs.flatMap(\.chars))
+        let echoes = seek(Shelf.twins(id, n), t).map { Echo(ids: $0.ids, seg: makeSeg(.twin, $0.text, page: n)) }
+        let glosses = seek(l.glosses ?? [], t).map { g in defer { nextSeg += 1 }; return Gloss(id: nextSeg, ids: g.ids, text: g.text) }
+        return Sheet(book: id, page: n, leaf: l, segs: segs, echoes: echoes, glosses: glosses)
     }
 
-    /// 翻到第 n 页。眼前这一页要先存好
+    /// 接上一页：紧挨着摊开的头一页前面，或者末一页后面
+    @discardableResult
+    func join(_ s: Int, _ l: Sheet) -> Bool {
+        let now = streams[s].sheets, front = l.page == now.lowerBound - 1
+        guard streams[s].book == l.book, now.isEmpty || front || l.page == now.upperBound else { return false }
+        streams[s].segs.insert(contentsOf: l.segs, at: front && !now.isEmpty ? 0 : streams[s].segs.count)
+        streams[s].echoes += l.echoes; streams[s].glosses += l.glosses
+        streams[s].edits[l.page] = l.leaf.touched
+        streams[s].sheets = now.isEmpty ? l.page..<l.page + 1 : min(now.lowerBound, l.page)..<max(now.upperBound, l.page + 1)
+        return true
+    }
+
+    /// 只留下这几页，别的收起来。收之前要先存好
+    func keep(_ s: Int, _ r: Range<Int>) {
+        let r = r.clamped(to: streams[s].sheets)
+        guard !r.isEmpty, r != streams[s].sheets else { return }
+        streams[s].segs.removeAll { !r.contains($0.page) }
+        let left = Set(streams[s].segs.flatMap(\.ids))
+        streams[s].glosses.removeAll { !$0.ids.contains(where: left.contains) }
+        streams[s].echoes.removeAll { !r.contains($0.seg.page) }
+        streams[s].edits = streams[s].edits.filter { r.contains($0.key) }
+        streams[s].sheets = r
+        streams[s].page = min(max(streams[s].page, r.lowerBound), r.upperBound - 1)
+    }
+
+    /// 一页写成能存的样子；不说就是眼前这一页
+    func leaf(_ s: Int, _ n: Int? = nil, x: Double, y: Double, pending: (seg: Int, text: String)? = nil) -> Leaf {
+        let n = n ?? streams[s].page
+        return Leaf(segs: streams[s].segs.filter { $0.page == n }.map { SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont) }, x: x, y: y,
+                    glosses: saved(s, n), touched: streams[s].edits[n].flatMap { $0 > 0 ? $0 : nil })
+    }
+
+    /// 翻到第 n 页。眼前这几页要先存好
     func turn(_ s: Int, to n: Int) -> Leaf? {
-        guard let id = streams[s].book, let l = Shelf.leaf(id, n) else { return nil }
+        guard let id = streams[s].book, let l = sheet(id, n) else { return nil }
         streams[s].page = n
-        streams[s].segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) }
-        streams[s].touched = l.touched ?? 0
-        anchor(l.glosses ?? [], in: s)
-        echo(s)
-        return l
+        streams[s].segs = []; streams[s].glosses = []; streams[s].echoes = []; streams[s].edits = [:]; streams[s].sheets = 0..<0
+        streams[s].twinned = Shelf.card(id)?.twins == true
+        join(s, l)
+        return l.leaf
     }
 
-    /// 把眼前这一页的译文挂上来
+    /// 把摊开的几页的译文重新挂上来
     func echo(_ s: Int) {
         streams[s].echoes = []; streams[s].twinned = false
         guard let id = streams[s].book, let c = Shelf.card(id), let on = c.twins else { return }
         streams[s].twinned = on
-        for (r, text) in seek(Shelf.twins(id, streams[s].page), in: s) { streams[s].echoes.append(Echo(ids: r, seg: makeSeg(.twin, text))) }
+        for n in streams[s].sheets { for (r, text) in seek(Shelf.twins(id, n), strip(s, n)) { streams[s].echoes.append(Echo(ids: r, seg: makeSeg(.twin, text, page: n))) } }
     }
     func echo(text seg: Int) -> String? { for s in streams { if let e = s.echoes.first(where: { $0.seg.id == seg }) { return e.seg.text } }; return nil }
 
@@ -208,14 +248,17 @@ final class Paper {
         while b < old.chars.count - a, b < new.count - a, old.chars[old.chars.count - 1 - b] == new[new.count - 1 - b] { b += 1 }
         streams[s].segs[g].chars = new
         streams[s].segs[g].ids = Array(old.ids[..<a]) + freshIDs(new.count - a - b) + Array(old.ids[(old.ids.count - b)...])
-        if old.ink == .print, old.chars != new { streams[s].touched += 1 }
+        if old.ink == .print, old.chars != new { streams[s].edits[old.page, default: 0] += 1 }
         if !streams[s].glosses.isEmpty { mend(s, near: streams[s].segs[..<g].reduce(0) { $0 + $1.chars.count } + max(0, min(a, new.count - 1))) }
     }
 
     // MARK: 批注
 
-    /// 这一卷的字排成一串
-    private func strip(_ s: Int) -> (ids: [UInt32], chars: [Character]) { (streams[s].segs.flatMap(\.ids), streams[s].segs.flatMap(\.chars)) }
+    /// 这一卷的字排成一串；只要一页的，就说是第几页
+    private func strip(_ s: Int, _ n: Int? = nil) -> (ids: [UInt32], chars: [Character]) {
+        let g = n.map { n in streams[s].segs.filter { $0.page == n } } ?? streams[s].segs
+        return (g.flatMap(\.ids), g.flatMap(\.chars))
+    }
 
     /// 一条批注说的那几个字，现在排在第几到第几个。字都没了就是空的
     private static func reach(_ g: Gloss, _ ids: [UInt32]) -> Range<Int>? {
@@ -258,25 +301,26 @@ final class Paper {
     }
 
     /// 写成能存的样子
-    func saved(_ s: Int) -> [SavedGloss]? {
+    func saved(_ s: Int, _ n: Int? = nil) -> [SavedGloss]? {
         let all = streams[s].glosses.filter { !$0.text.allSatisfy(\.isWhitespace) }
         guard !all.isEmpty else { return nil }
-        let t = strip(s)
-        return all.map { g in
-            let r = Self.reach(g, t.ids) ?? 0..<0
-            return SavedGloss(quote: String(t.chars[r]), at: r.lowerBound, of: t.chars.count, text: g.text)
+        let t = strip(s, n)
+        let out = all.compactMap { g -> SavedGloss? in
+            let r = Self.reach(g, t.ids)
+            guard r != nil || n == nil else { return nil }                // 是别的页上的
+            return SavedGloss(quote: String(t.chars[r ?? 0..<0]), at: r?.lowerBound ?? 0, of: t.chars.count, text: g.text)
         }
+        return out.isEmpty ? nil : out
     }
 
     /// 存下的批注，在这一卷现在的字里认回自己的位置。原处的字对不上（排过版、补过图），就去找同样的字；
     /// 找不着也不丢，停在差不多的地方
     func anchor(_ all: [SavedGloss], in s: Int) {
         streams[s].glosses = []
-        for (r, text) in seek(all, in: s) { streams[s].glosses.append(Gloss(id: nextSeg, ids: r, text: text)); nextSeg += 1 }
+        for (r, text) in seek(all, strip(s)) { streams[s].glosses.append(Gloss(id: nextSeg, ids: r, text: text)); nextSeg += 1 }
     }
 
-    private func seek(_ all: [SavedGloss], in s: Int) -> [(ids: [UInt32], text: String)] {
-        let t = strip(s)
+    private func seek(_ all: [SavedGloss], _ t: (ids: [UInt32], chars: [Character])) -> [(ids: [UInt32], text: String)] {
         guard !all.isEmpty, !t.ids.isEmpty else { return [] }
         func plain(_ c: Character) -> Bool { c.isLetter || c.isNumber }
         var bare: [Int]?
@@ -314,7 +358,7 @@ final class Paper {
     /// 在一段后面插进一段（AI 的白话、解释）
     func insert(_ ink: Ink, _ text: String, after seg: Int) -> Int? {
         guard let (s, g) = find(seg) else { return nil }
-        let new = makeSeg(ink, text)
+        let new = makeSeg(ink, text, page: streams[s].segs[g].page)
         streams[s].segs.insert(new, at: g + 1)
         return new.id
     }
@@ -343,8 +387,9 @@ final class Paper {
     /// 顺着纸把你写的字收成一篇
     var manuscript: String {
         streams.compactMap { st -> String? in
-            var t = [(page: st.page, text: st.segs.filter { $0.ink == .mine }.map(\.text).joined(separator: "\n\n"))]
-            if let b = st.book { t = (t + Shelf.manuscript(b, except: st.page)).sorted { $0.page < $1.page } }
+            var t = Dictionary(grouping: st.segs.filter { $0.ink == .mine }, by: \.page).map { (page: $0, text: $1.map(\.text).joined(separator: "\n\n")) }
+            if let b = st.book { t += Shelf.manuscript(b, except: st.sheets) }
+            t.sort { $0.page < $1.page }
             let all = t.map(\.text).filter { !$0.isEmpty }
             return all.isEmpty ? nil : all.joined(separator: "\n\n")
         }.joined(separator: "\n\n")

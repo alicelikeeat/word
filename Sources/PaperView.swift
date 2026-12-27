@@ -52,7 +52,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private(set) var down: [Int: CGFloat] = [:]
     private(set) var current = 0          // 眼前是哪一卷（编号）
     private var inertia = CGPoint.zero
-    private struct Flight { let k0, k1, y0, y1: CGFloat; let id: Int; let o0, o1, d0, d1: CGFloat; let t0, dur: Float }
+    private struct Flight { let k0, k1, y0, y1: CGFloat; let id: Int; let o0, o1: CGFloat; var d0, d1: CGFloat; let t0, dur: Float }
     private var flight: Flight?
     var baseK: CGFloat { max(0.1, bounds.height / Layout.height) }
     var farK: CGFloat { baseK * 0.18 }
@@ -198,9 +198,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var next: [UInt64: Live] = [:]
         next.reserveCapacity(live.count + 64)
         var born = 0, latest = t
+        spans = [:]
         for (row, st) in paper.streams.enumerated() {
+            let span = st.universe.shape.flat ? reach(st.id) : nil
+            spans[st.id] = span
             for g in st.laid {
                 guard let box = board.box(g.id) else { continue }
+                if let span, !span.contains(where: { $0.overlaps(box.y...box.y + max(1, box.layout.height)) }) { continue }       // 离眼前太远的先不摆
                 var lastChar = -1, sub: UInt64 = 0
                 let red = st.universe.shape == .bound, skin = Skin.find(st.universe.skin)
                 var load = 0, before: Character?
@@ -251,7 +255,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             return
         }
         if animated, turning == nil {
+            let far = board.scrolls.map { spans[$0.id] }
             for (key, old) in live where next[key] == nil {
+                if Int(old.row) < far.count, let s = far[Int(old.row)], !s.contains(where: { $0.contains(CGFloat(old.to.y)) }) { continue }
                 var g = old
                 g.from = old.pos(t); g.to = g.from; g.t0 = t; g.dur = 0.34; g.a0 = 1; g.a1 = 0
                 ghosts.append(g); latest = max(latest, t + g.dur)
@@ -274,6 +280,42 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         wake()
     }
     private var regenerating = false
+
+    /// 连着的书很长：只摆眼前和上下几屏的字，走近边上了再摆
+    private var spans: [Int: [ClosedRange<CGFloat>]] = [:]
+    private func reach(_ id: Int) -> [ClosedRange<CGFloat>] {
+        let h = Layout.height, d = down[id] ?? 0
+        func round(_ y: CGFloat) -> ClosedRange<CGFloat> { y - h * 2.2...y + h * 3.2 }
+        var out = [round(d)]
+        if let f = flight, f.id == id { out.append(round(f.d1)) }
+        if let s = board.scroll(id) { let b = base(s); if !out[0].contains(b) { out.append(b - 1...b + h) } }           // 看全部时露出来的是这一页的头
+        return out
+    }
+    /// 眼前的字都摆上了没有
+    private var ready: Bool {
+        guard !isFar, let s = here, s.form.flat, let r = spans[s.id] else { return true }
+        let h = Layout.height, d = down[s.id] ?? 0, a = max(0, d - h * 0.7), b = min(s.height, d + h * 1.7)
+        return a >= b || r.contains { $0.contains(a) && $0.contains(b) }
+    }
+
+    /// 下一页的一段先排好、字模先备好。回答排了多高
+    func warm(_ st: Stream, _ i: Int) {
+        guard atlas != nil else { return }
+        let gen = atlas.generation, l = board.warm(st, i), g = st.segs[i], skin = Skin.find(st.universe.skin)
+        for p in l.glyphs { _ = atlas.slot(p, skin: p.note || g.ink == .ai || g.ink == .twin ? nil : skin) }
+        if atlas.generation != gen { desk?.rebuild() }              // 字模表满了，刚清空过
+    }
+    func cool() { board.cool() }
+
+    /// 上面接了一页或者收走一页：镜头跟着挪，眼前一动不动
+    func shift(_ id: Int, by y: CGFloat) {
+        guard abs(y) > 0.001 else { return }
+        down[id, default: 0] += y
+        if flight?.id == id { flight!.d0 += y; flight!.d1 += y }
+        if caretAt?.id == id { caretAt!.point.y += y }
+    }
+    /// 第 n 页从多低的地方开始
+    func start(_ id: Int, _ n: Int) -> CGFloat? { board.scroll(id)?.starts.first { $0.page == n }?.y }
 
     private func fillInstances() {
         var a: [Inst] = []
@@ -315,7 +357,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         return CGPoint(x: bounds.width + x * k * opened(k), y: camY + CGFloat(s.index) * Board.step * k)
     }
     private var inset: CGFloat { max(0, bounds.width / baseK - Layout.pageWidth) / 2 }
-    private func turned(_ s: Board.Scroll) -> CGFloat { (down[s.id] ?? 0) * opened(k) }
+    private func turned(_ s: Board.Scroll) -> CGFloat { let b = base(s); return b + ((down[s.id] ?? 0) - b) * opened(k) }
+    /// 看全部时从哪里露出来：连着的书是眼前这一页的开头
+    private func base(_ s: Board.Scroll) -> CGFloat { s.starts.count > 1 ? s.sheet(at: (down[s.id] ?? 0) + Layout.height * 0.4)?.y ?? 0 : 0 }
     func screen(_ p: CGPoint, in s: Board.Scroll) -> CGPoint { let o = origin(s); return CGPoint(x: o.x + p.x * k, y: o.y + (p.y - turned(s)) * k) }
     func screen(_ r: CGRect, in s: Board.Scroll) -> CGRect {
         CGRect(origin: screen(r.origin, in: s), size: CGSize(width: r.width * k, height: r.height * k))
@@ -357,6 +401,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         read(id, animated: false)
     }
 
+    func land(down y: CGFloat, _ id: Int) { down[id] = y; if flight?.id == id { flight = nil }; inertia = .zero }
     func restore(_ x: [Int: CGFloat], _ y: [Int: CGFloat]) { off = x; down = y }
 
     /// 看全部：一卷卷摞着
@@ -610,6 +655,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             busy = true
             if hypot(inertia.x, inertia.y) <= 8 || outside() { inertia = .zero; tidyUp() }
         }
+        if !isFar, desk?.unroll(rush: false) == true { busy = true }
+        if !ready { desk?.rebuild() }
         let up = max(0, keyboard - safeAreaInsets.bottom)
         lifted += (up - lifted) * CGFloat(1 - exp(-Double(dt) * 14))
         if abs(up - lifted) < 0.5 { lifted = up } else { busy = true }
@@ -673,6 +720,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         m.colorspace = on ? CGColorSpace(name: CGColorSpace.extendedSRGB) : nil
     }
 
+    /// 离眼前最近的两个题目从哪里到哪里：底子的花纹只在题目周围是浓的
+    private func titles(_ s: Board.Scroll) -> SIMD4<Float> {
+        let mid = turned(s) + Layout.height / 2
+        let near = s.form.flat ? s.heads.sorted { max($0.lowerBound - mid, mid - $0.upperBound) < max($1.lowerBound - mid, mid - $1.upperBound) } : s.heads
+        let a = near.first ?? -1e5...0, b = near.count > 1 ? near[1] : 1e6...1e6
+        return SIMD4(Float(a.lowerBound), Float(a.upperBound), Float(b.lowerBound), Float(b.upperBound))
+    }
+
     /// 画一张；屏幕还没腾出地方时返回 false，下一次再画
     private func render(t: Float) -> Bool {
         // 前面两张还没画完就先不要新的：硬要会停在这里等，手和键盘都跟着卡住
@@ -700,7 +755,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.form.flat ? inset * e : 0)))
         }
-        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head) } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 6)
+        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head) + [titles($0)] } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 7)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
 
         atlas.clock = t; atlas.upload(cb)
@@ -785,10 +840,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
     /// 书拉到头又使劲拉：松手就翻到后一章（1）或前一章（-1）
     private func tug(_ s: Board.Scroll) -> Int {
-        guard !isFar, s.before || s.after else { return 0 }
-        // 沉浸时一章接着一章：到了底再往上带一下就是下一章
-        if axis == .roll { let far: CGFloat = calm ? 14 : 34; return pulled < -far && s.after ? 1 : pulled > far && s.before ? -1 : 0 }
-        guard axis == .along else { return 0 }
+        guard !isFar, s.before || s.after, axis == .along else { return 0 }          // 横排的书一章连着一章，不用拉
         let o = off[s.id] ?? 0
         return s.after && (o - most(s, k)) * k > 52 ? 1 : s.before && -o * k > 52 ? -1 : 0
     }

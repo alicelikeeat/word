@@ -51,6 +51,10 @@ enum Layout {
     /// 字从这里开始，到这里为止；再往下是键盘会升起来的地方
     static let top: CGFloat = 79, bottom: CGFloat = 486
 
+    /// 字号放大几倍。四种样子、读的和写的都跟着它；1 是原来的大小
+    static var zoom: CGFloat = 1
+    static let zooms: ClosedRange<CGFloat> = 0.8...1.6
+
     struct Style: Equatable {
         var size: CGFloat, pitch: CGFloat, track: CGFloat
         var top: CGFloat = Layout.top, bottom: CGFloat = Layout.bottom
@@ -63,27 +67,33 @@ enum Layout {
             if k == Things.quote { s.size *= 0.94; if flat { s.inset = 22 } else { s.top += size * track * 1.0 } }
             return s
         }
-        static let print = Style(size: 21.3, pitch: 37.3, track: 1.10)
-        static let note = Style(size: 18.5, pitch: 32, track: 1.08)
-        static let mine = Style(size: 28, pitch: 46, track: 1.06)
+        /// 照选的字号放大。most：本来就大的字，最多再放这么多。站在栏里的，栏宽另算
+        private func big(_ most: CGFloat = .infinity, column: Bool = false) -> Style {
+            var s = self; let k = min(Layout.zoom, most)
+            s.size *= k; if !column { s.pitch *= k }
+            return s
+        }
+        static var print: Style { Style(size: 21.3, pitch: 37.3, track: 1.10).big() }
+        static var note: Style { Style(size: 18.5, pitch: 32, track: 1.08).big() }
+        static var mine: Style { Style(size: 28, pitch: 46, track: 1.06).big(1.4) }
         /// 写在画里的大字
-        static let grand = Style(size: 39, pitch: 56.7, track: 1.06, top: 83, bottom: 428)
+        static var grand: Style { Style(size: 39, pitch: 56.7, track: 1.06, top: 83, bottom: 428).big(1.2) }
         // 磁青经：字都在银栏里
-        static let sutra = Style(size: 26, pitch: Grid.sutra.pitch, track: 1.34, top: 95, bottom: 762)
-        static let sutraMine = Style(size: 33, pitch: Grid.sutra.pitch, track: 1.22, top: 95, bottom: 500)
-        static let sutraNote = Style(size: 20, pitch: Grid.sutra.pitch, track: 1.16, top: 95, bottom: 762)
+        static var sutra: Style { Style(size: 26, pitch: Grid.sutra.pitch, track: 1.34, top: 95, bottom: 762).big(column: true) }
+        static var sutraMine: Style { Style(size: 33, pitch: Grid.sutra.pitch, track: 1.22, top: 95, bottom: 500).big(column: true) }
+        static var sutraNote: Style { Style(size: 20, pitch: Grid.sutra.pitch, track: 1.16, top: 95, bottom: 762).big(column: true) }
         // 线装书：正文在边栏里，自己的批在书眉上
-        static let bound = Style(size: 25, pitch: Grid.bound.pitch, track: 1.16, top: 198, bottom: 758)
-        static let boundMine = Style(size: 32, pitch: Grid.bound.pitch, track: 1.10, top: 198, bottom: 518)
-        static let boundNote = Style(size: 18, pitch: Grid.bound.pitch, track: 1.16, top: 198, bottom: 758)
-        static let brow = Style(size: 24, pitch: 31, track: 1.0, top: 26, bottom: 168)
+        static var bound: Style { Style(size: 25, pitch: Grid.bound.pitch, track: 1.16, top: 198, bottom: 758).big(column: true) }
+        static var boundMine: Style { Style(size: 32, pitch: Grid.bound.pitch, track: 1.10, top: 198, bottom: 518).big(column: true) }
+        static var boundNote: Style { Style(size: 18, pitch: Grid.bound.pitch, track: 1.16, top: 198, bottom: 758).big(column: true) }
+        static var brow: Style { Style(size: 24, pitch: 31, track: 1.0, top: 26, bottom: 168).big(1.15) }      // 书眉就这么高，再大一行放不下几个字
         // 白页
-        static let page = Style(size: 19.5, pitch: 34.5, track: 1)
-        static let pageMine = Style(size: 24, pitch: 41, track: 1)
-        static let pageGrand = Style(size: 33, pitch: 54, track: 1)
-        static let pageNote = Style(size: 17, pitch: 30, track: 1)
+        static var page: Style { Style(size: 19.5, pitch: 34.5, track: 1).big() }
+        static var pageMine: Style { Style(size: 24, pitch: 41, track: 1).big() }
+        static var pageGrand: Style { Style(size: 33, pitch: 54, track: 1).big(1.3) }
+        static var pageNote: Style { Style(size: 17, pitch: 30, track: 1).big() }
         /// 译文：小一号，跟在原文下面
-        static let pageTwin = Style(size: 16, pitch: 25.5, track: 1)
+        static var pageTwin: Style { Style(size: 16, pitch: 25.5, track: 1).big() }
     }
 
     private enum Kind { case full, point, mark, open, close, side, space, newline, silent, note, glyph, block }
@@ -153,8 +163,9 @@ enum Layout {
     /// 一格格的栏：第一条栏线离卷首多远，栏多宽，上下边框在哪里
     struct Grid {
         let start: CGFloat, pitch: CGFloat, top: CGFloat, bottom: CGFloat
-        static let sutra = Grid(start: 20, pitch: 44.7, top: 83, bottom: 777)
-        static let bound = Grid(start: 8.7, pitch: 44, top: 186.7, bottom: 770)
+        // 字大了，栏跟着宽
+        static var sutra: Grid { Grid(start: 20, pitch: 44.7 * Layout.zoom, top: 83, bottom: 777) }
+        static var bound: Grid { Grid(start: 8.7, pitch: 44 * Layout.zoom, top: 186.7, bottom: 770) }
     }
 
     /// from：第一行从多低的地方接着写（书被批注隔开，正文还是连着的）
@@ -169,7 +180,7 @@ enum Layout {
         let sutra = form == .sutra, grid = sutra ? Grid.sutra : Grid.bound, wide = grid.pitch * (sutra ? 2 : 1), top: CGFloat = sutra ? 104 : 198
         let dot = chars.firstIndex(of: "·").flatMap { $0 > 0 ? $0 : nil } ?? chars.count
         let name = Array(chars[..<dot]), count = CGFloat(max(1, name.reversed().drop { $0.isWhitespace }.count)), room: CGFloat = sutra ? 470 : 440
-        var size = min(sutra ? 74 : 33, room / count / max(1, face.scale * 0.96)), out = SegLayout()
+        var size = min(sutra ? 74 : 33 * max(1, Layout.zoom), wide * (sutra ? 0.83 : 0.76), room / count / max(1, face.scale * 0.96)), out = SegLayout()
         while true {
             out = column(name, font: face.font(size), style: Style(size: size, pitch: wide, track: sutra ? 1.06 : 1.08, top: 0, bottom: 9999), face: face)
             out.height -= CGFloat(name.count) - count > 0 ? size : 0             // 题目后面的空格不算

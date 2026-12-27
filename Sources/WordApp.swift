@@ -52,7 +52,7 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)")
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif
@@ -402,6 +402,7 @@ struct UniversePanel: View {
             Text(now.credit).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
             FaceShelf(desk: desk)
+            SizeRule(desk: desk)
             HStack {
                 Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityIdentifier("穿越")
@@ -457,6 +458,41 @@ struct UniversePanel: View {
         let i = Photos.image(m.folder.appending(path: "base.jpg"))?.cropping(to: CGRect(x: 500, y: 700, width: 190, height: 260)).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
         made[m.id] = i
         return i
+    }
+}
+
+/// 字号：一道墨线，一方小印，从小「字」拖到大「字」。一边拖一边重新排
+struct SizeRule: View {
+    let desk: Desk
+    @State private var on = false
+
+    var body: some View {
+        let r = Layout.zooms, z = desk.zoom
+        HStack(spacing: 14) {
+            Text("字").font(Kit.font(15))
+            GeometryReader { g in
+                let w = max(1, g.size.width), x = (z - r.lowerBound) / (r.upperBound - r.lowerBound) * w, one = (1 - r.lowerBound) / (r.upperBound - r.lowerBound) * w
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Kit.ink.opacity(0.35)).frame(height: 1)
+                    Rectangle().fill(Kit.ink.opacity(0.35)).frame(width: 1, height: 9).offset(x: one)          // 原来的大小
+                    RoundedRectangle(cornerRadius: 2.5).fill(Kit.red).frame(width: 18, height: 18).scaleEffect(on ? 1.25 : 1).offset(x: x - 9)
+                }
+                .frame(maxHeight: .infinity).contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    if !on { on = true; desk.sizing(true) }
+                    var to = r.lowerBound + min(1, max(0, v.location.x / w)) * (r.upperBound - r.lowerBound)
+                    if abs(to - 1) < 0.035 { to = 1 }
+                    desk.wear(zoom: to)
+                }.onEnded { _ in on = false; desk.sizing(false) })
+            }
+            .frame(height: 44)
+            Text("字").font(Kit.font(27))
+        }
+        .foregroundStyle(Kit.ink).padding(.horizontal, 20)
+        .animation(.easeOut(duration: 0.12), value: on)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("字的大小").accessibilityValue("\(Int((z * 100).rounded()))%").accessibilityIdentifier("字号")
+        .accessibilityAdjustableAction { d in desk.wear(zoom: z + (d == .increment ? 0.1 : -0.1)) }
     }
 }
 

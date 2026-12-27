@@ -19,8 +19,8 @@ struct Inst {
 // u[2] 光、夜里、几块圈选；u[3] 字模每点多少像素、每卷多高、卷与卷隔多远、键盘把印章抬高了多少
 // u[4..6] 圈选；u[7...] 卷子，三格一卷：右上角在屏幕哪里、多长、画从哪里开始；
 // 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸
-// h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的）。正文那格的最后一个数：整数是题目到哪里为止，小数是小字底下的花纹淡几成；最后一格是闪光能比白纸亮多少
-constant int SEL = 4, ROW = 7, EACH = 3, ST = 5, HS = 6;
+// h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的）。正文那格的最后一个数：小数是小字底下的花纹淡几成；再一格的最后是闪光能比白纸亮多少；最后一格是眼前两个题目各从哪里到哪里
+constant int SEL = 4, ROW = 7, EACH = 3, ST = 5, HS = 7;
 constant float PXPT = 2.975, DRY = 5.;                                  // 照片里 2600 像素 = 画心 874 点
 
 static float hash1(float x) { return fract(abs(sin(x * 127.1 + 3.7)) * 437.585453); }
@@ -252,8 +252,9 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
         constant float4 *q = m + mat * ST; float4 c = photo(tex, mat, lp, float(at), u); bool dark = q[3].w > .5; constant float4 *h = hs + at * HS;
         if (h[1].w > -.5) {                                             // 新的底：走近了照着光画
             float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, lp, float(at), p, u, h); far = mix(far, gam(g.ground(lp * PXPT)), w); }
-            // 过了题目，花纹就淡下去，让小字好读。整数是题目到哪里为止，小数是淡几成。深底再沉一点，浅底再亮一点，字更跳得出来
-            float run = r[1].z == 1 ? lp.y : -lp.x; far = mix(far, saturate(q[0].rgb * (dark ? .76 : 1.12)), fract(h[4].w) * smoothstep(-12., 44., run - floor(h[4].w))); c.rgb = far;
+            // 过了题目，花纹就淡下去，让小字好读；走近下一章的题目，又浓起来。深底再沉一点，浅底再亮一点，字更跳得出来
+            float run = r[1].z == 1 ? lp.y : -lp.x; float2 off = max(smoothstep(-12., 44., run - h[6].yw), smoothstep(-12., 44., h[6].xz - run));
+            far = mix(far, saturate(q[0].rgb * (dark ? .76 : 1.12)), fract(h[4].w) * min(off.x, off.y)); c.rgb = far;
         }
         float d = scene(lp, r, land, hill, u) * q[4].w;
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));

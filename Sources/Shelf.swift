@@ -328,8 +328,8 @@ enum Shelf {
     }
 
     /// 你在这本书里写的字，一页页收起来
-    static func manuscript(_ id: String, except: Int) -> [(page: Int, text: String)] {
+    static func manuscript(_ id: String, except: Range<Int>) -> [(page: Int, text: String)] {
         guard let c = card(id) else { return [] }
-        return c.pages.indices.filter { $0 != except && c.pages[$0].mine > 0 }.compactMap { n in leaf(id, n).map { (n, $0.mine) } }
+        return c.pages.indices.filter { !except.contains($0) && c.pages[$0].mine > 0 }.compactMap { n in leaf(id, n).map { (n, $0.mine) } }
     }
 }

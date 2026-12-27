@@ -29,6 +29,12 @@ struct Board {
         var paint: CGFloat = 1e6, hills: CGFloat = 0
         /// 题目到哪里为止：竖排是离卷首多远，白页是多低。没有题目是零
         var head: CGFloat = 0
+        /// 每个题目从哪里到哪里。连着的书里，一章有一个
+        var heads: [ClosedRange<CGFloat>] = []
+        /// 连着的书：每一页从多低的地方开始
+        var starts: [(page: Int, y: CGFloat)] = []
+        /// 这么低的地方是第几页，那一页从哪里开始
+        func sheet(at y: CGFloat) -> (page: Int, y: CGFloat)? { starts.last { $0.y <= y } ?? starts.first }
         /// 栏线画到哪里为止
         var frame: CGFloat = 0
         /// 书的前面、后面还有没有一页
@@ -61,15 +67,17 @@ struct Board {
             var st = whole; st.segs = whole.laid
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix { !$0.isNewline }.prefix(7)) } ?? ""
             var s = Scroll(id: st.id, title: st.title.isEmpty ? first : st.title, index: n, universe: st.universe)
-            s.before = st.book != nil && st.page > 0; s.after = st.book != nil && st.page + 1 < st.pages
+            s.before = st.book != nil && (st.sheets.isEmpty ? st.page : st.sheets.lowerBound) > 0; s.after = st.book != nil && (st.sheets.isEmpty ? st.page + 1 : st.sheets.upperBound) < st.pages
             s.cover = st.bag?.cover
             switch s.form {
             case .scroll: hand(st, &s, old)
             case .page: page(st, &s, old)
             case .sutra, .bound: grid(st, &s, old, s.form == .sutra ? .sutra : .bound)
             }
+            if s.heads.isEmpty, s.head > 0 { s.heads = [-1e5...s.head] }
             scrolls.append(s)
         }
+        for (k, v) in spare where cache[k] == nil { cache[k] = v }                     // 先排好的下一页还没接上，留着
         let bags = Dictionary(uniqueKeysWithValues: paper.streams.compactMap { s in s.bag.map { (s.id, ($0, s.universe.shape)) } })
         for b in boxes where !b.layout.blocks.isEmpty {
             guard let (bag, form) = bags[b.stream] else { continue }
@@ -90,7 +98,16 @@ struct Board {
         let f = st.universe.shape, s = style(st.segs[i], f, own: own, tail: tail)
         return look(st, i).map { s.looking($0, flat: f.flat) } ?? s
     }
-    private static func ends(_ st: Stream, _ i: Int) -> Bool { !st.mine && i == st.segs.count - 1 && st.segs[i].ink == .mine }
+    private static func ends(_ st: Stream, _ i: Int) -> Bool { st.segs[i].ink == .mine && (i == st.segs.count - 1 || st.segs[i + 1].page != st.segs[i].page) && !st.mine }
+
+    /// 下一页还没接上，先一段段排好放着，接上的时候就不卡
+    private var spare: Cache = [:]
+    mutating func warm(_ st: Stream, _ i: Int) -> SegLayout {
+        let l = layout(of: st.segs[i], in: st, Self.style(st, i, own: false, tail: Self.ends(st, i)), 0, cache)
+        spare[st.segs[i].id] = cache[st.segs[i].id]
+        return l
+    }
+    mutating func cool() { spare = [:] }
 
     /// 手卷：正文，后面是画，字可以写在画的空水面上
     private mutating func hand(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
@@ -146,15 +163,19 @@ struct Board {
         let own = st.mine
         var y: CGFloat = own || st.segs.first?.ink != .title ? 92 : 58, last: Ink?
         for (i, g) in st.segs.enumerated() {
-            let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
-            if let last { y += end ? 64 : g.ink == .twin ? (last == .title ? 8 : 3) : last == .title ? 34 : last == .twin ? 18 : last != g.ink ? 16 : 10 }
+            let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old), turned = i > 0 && st.segs[i - 1].page != g.page
+            // 一章完了空开一截，再写下一章的题目；一章太长分成的几页，中间不留痕迹
+            if turned, g.ink == .title { y += 120 }
+            else if let last { y += end ? 64 : g.ink == .twin ? (last == .title ? 8 : 3) : last == .title ? 34 : last == .twin ? 18 : last != g.ink ? 16 : 10 }
+            if st.book != nil, i == 0 || turned { s.starts.append((g.page, i == 0 ? 0 : y - (g.ink == .title ? 58 : 92))) }
+            if g.ink == .title { s.heads.append(i == 0 ? -1e5...y + l.height : y...y + l.height) }
             if end { s.tail = y }
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -(Layout.pageWidth - Layout.margin), y: y, layout: l, count: g.chars.count, of: g.ink == .twin && i > 0 ? (st.segs[i - 1].id, st.segs[i - 1].chars.count) : nil))
             y += l.height; last = g.ink
             if i == 0, g.ink == .title { s.head = y }
         }
         if s.tail == 0 { s.tail = own ? 92 : y + 64 }
-        s.text = y; s.length = Layout.pageWidth; s.height = max(Layout.height, y + 260)
+        s.text = y; s.length = Layout.pageWidth; s.height = max(Layout.height, y + (s.after ? 40 : 260))
     }
 
     /// 自己写的：在书里是中字，写在画上、空页上是大字；写多了，字自己小一号
@@ -178,7 +199,7 @@ struct Board {
     }
 
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache) -> SegLayout {
-        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(Foundry.turn)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
+        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
         let small = Multiverse.face(for: .print, in: st); var l: SegLayout
         switch (g.ink, form) {
@@ -220,7 +241,7 @@ struct Board {
         let mine = boxes.filter { $0.stream == stream }
         guard !mine.isEmpty else { return .below(stream: stream) }
         if s.form.flat {
-            if p.y > s.text + 18 { return .below(stream: stream) }
+            if p.y > s.text + 18, !s.after { return .below(stream: stream) }
             guard let b = mine.min(by: { max($0.rect.minY - p.y, p.y - $0.rect.maxY) < max($1.rect.minY - p.y, p.y - $1.rect.maxY) }) else { return .blank }
             return at(b, p)
         }

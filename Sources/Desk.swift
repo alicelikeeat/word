@@ -62,19 +62,130 @@ final class Desk: NSObject, UITextViewDelegate {
         hold(id) {
             for j in paper.streams.indices { paper.streams[j].universe.lying = j == i && want }
             universe = paper.streams[i].universe
+            if !universe.shape.flat { fold(i) }
         }
     }
-    /// 换个排法重排，还停在原来读到的那个字
-    private func hold(_ id: Int, _ change: () -> Void) {
-        var word: UInt32?
-        if let p = view.corner, case .char(let seg, let n) = view.board.hit(p, in: id), let (s, g) = paper.find(seg), !paper.streams[s].segs[g].ids.isEmpty {
-            word = paper.streams[s].segs[g].ids[min(n, paper.streams[s].segs[g].ids.count - 1)]
+    /// 竖着排只摊开一页：别的先存好，收起来
+    private func fold(_ s: Int) {
+        guard paper.streams[s].sheets.count > 1 else { return }
+        writeLeaf(s); coming = nil
+        paper.keep(s, paper.streams[s].page..<paper.streams[s].page + 1)
+        view.land(down: 0, paper.streams[s].id)
+    }
+
+    /// 字号。读的写的、四种样子都是它
+    private(set) var zoom = Desk.kept
+    private static var kept: CGFloat {
+        let z = UserDefaults.standard.double(forKey: "zoom")
+        return z > 0 && !ProcessInfo.processInfo.arguments.contains("-fresh") ? min(Layout.zooms.upperBound, max(Layout.zooms.lowerBound, z)) : 1
+    }
+    /// 换个字号重排，还停在原来读到的那个字
+    func wear(zoom z: CGFloat) {
+        let z = min(Layout.zooms.upperBound, max(Layout.zooms.lowerBound, (z * 20).rounded() / 20))
+        guard z != zoom else { return }
+        zoom = z; UserDefaults.standard.set(Double(z), forKey: "zoom")
+        // 每一步都从头一次停的那个字算起，来回拖也不会越拖越远
+        hold(view.current, mark) {
+            // 别的页先收起来，只重排眼前这一页，后面的一边看一边接
+            if let s = paper.streams.firstIndex(where: { $0.id == view.current }), paper.streams[s].sheets.count > 1 { writeLeaf(s); paper.keep(s, paper.streams[s].page..<paper.streams[s].page + 1) }
+            Layout.zoom = z; coming = nil; view.cool()
         }
+        if penSeg != nil { moveCaret() }
+        UISelectionFeedbackGenerator().selectionChanged(); save()
+    }
+    /// 滑杆按下去的时候读到哪个字
+    @ObservationIgnored private var mark: UInt32?
+    func sizing(_ on: Bool) { mark = on ? word(view.current) : nil }
+    /// 换个排法重排，还停在原来读到的那个字
+    private func hold(_ id: Int, _ kept: UInt32? = nil, _ change: () -> Void) {
+        let key = kept ?? word(id)
+        if let key, let w = paper.whereIs(key), let (s, g) = paper.find(w.seg), paper.streams[s].book != nil { paper.streams[s].page = paper.streams[s].segs[g].page }
         change()
         refresh(animated: false)
-        let at = word.flatMap { paper.whereIs($0) }.flatMap { w in view.board.box(w.seg).map { b in CGPoint(x: b.x + b.layout.carets[min(w.index, b.layout.carets.count - 1)].x, y: b.y + b.layout.carets[min(w.index, b.layout.carets.count - 1)].y) } }
-        view.stay(at: at, in: id)
+        func spot() -> CGPoint? {
+            guard let key, let w = paper.whereIs(key), let b = view.board.box(w.seg) else { return nil }
+            let c = b.layout.carets[min(w.index, b.layout.carets.count - 1)]
+            return CGPoint(x: b.x + c.x, y: b.y + c.y)
+        }
+        // 停的地方靠近这一页的末尾，后面还没接上，先接上再停
+        if let p = spot(), let s = view.board.scroll(id), s.form.flat, s.after, p.y - 70 > s.height - Layout.height { view.land(down: p.y - 70, id); for _ in 0..<4 { if !unroll(rush: true) { break } } }
+        view.stay(at: spot(), in: id)
     }
+    /// 眼前读到的那个字。还在开头就是空的
+    private func word(_ id: Int) -> UInt32? {
+        guard let p = view.corner, case .char(let seg, let n) = view.board.hit(p, in: id), let (s, g) = paper.find(seg), !paper.streams[s].segs[g].ids.isEmpty else { return nil }
+        return paper.streams[s].segs[g].ids[min(n, paper.streams[s].segs[g].ids.count - 1)]
+    }
+
+    // MARK: 整本连着
+
+    /// 眼前摊开几页，给测试看
+    var sheets: Int { paper.streams.first { $0.id == view.current }?.sheets.count ?? 0 }
+
+    /// 正在排的下一页：排好了才接上去
+    @ObservationIgnored private var coming: (sheet: Paper.Sheet, st: Stream, next: Int)?
+
+    /// 横排的书一章连着一章：离边上还有两三屏就把下一页备好接上，离得远的收起来。每画一张叫一次；还有活没干完就回答 true
+    func unroll(rush: Bool) -> Bool {
+        guard opened, arrival == nil, let s = paper.streams.firstIndex(where: { $0.id == view.current }), let b = paper.streams[s].book, paper.streams[s].universe.shape.flat, let sc = view.here else { coming = nil; return false }
+        let h = Layout.height, d = view.down[sc.id] ?? 0, now = paper.streams[s].sheets
+        if let p = sc.sheet(at: d + h * 0.4)?.page, p != paper.streams[s].page { paper.streams[s].page = p; footnote = nil; syncUniverse(); translateHere() }
+        // 手上正写着、圈着的时候，上面不动
+        let still = penSeg == nil && noting == nil && choice == nil && pending == nil && working == nil
+        let low = sc.height - d - h, want: Int
+        if now.upperBound < paper.streams[s].pages, low < h * 2.5 { want = now.upperBound }
+        else if now.lowerBound > 0, d < h * 2, still { want = now.lowerBound - 1 }
+        else {
+            coming = nil
+            if still, now.count > 1 { trim(s, sc, d) }
+            return false
+        }
+        if coming?.sheet.book != b || coming?.sheet.page != want {
+            view.cool()
+            guard let l = paper.sheet(b, want) else { coming = nil; return false }
+            var st = paper.streams[s]
+            st.segs = l.segs; st.echoes = l.echoes; st.glosses = []
+            st.segs = st.laid; st.echoes = []
+            coming = (l, st, 0)
+        }
+        // 一张画面里只排几毫秒；眼看要滑到头了就一口气排完
+        let edge = (want >= now.upperBound ? low : d) < h * 0.6, t = CACurrentMediaTime()
+        while let c = coming, c.next < c.st.segs.count, rush || edge || CACurrentMediaTime() - t < 0.003 { view.warm(c.st, c.next); coming?.next += 1 }
+        guard let c = coming, c.next >= c.st.segs.count else { return true }
+        coming = nil
+        let was = view.start(sc.id, paper.streams[s].page)
+        guard paper.join(s, c.sheet) else { return false }
+        stored[Self.key(b, want)] = c.sheet.leaf
+        refresh(animated: false); view.cool()
+        if let was, let new = view.start(sc.id, paper.streams[s].page), new != was { view.shift(sc.id, by: new - was); rebuild() }
+        return true
+    }
+
+    /// 走远了的页存好收起来，整本书不进内存
+    private func trim(_ s: Int, _ sc: Board.Scroll, _ d: CGFloat) {
+        let h = Layout.height, now = paper.streams[s].sheets
+        var r = now
+        if sc.starts.count > 1, sc.starts[1].y < d - h * 4 { r = r.lowerBound + 1..<r.upperBound }
+        else if let l = sc.starts.last, l.y > d + h * 5.5 { r = r.lowerBound..<r.upperBound - 1 }
+        guard r != now, r.contains(paper.streams[s].page) else { return }
+        writeLeaf(s)
+        let was = view.start(sc.id, paper.streams[s].page)
+        paper.keep(s, r)
+        refresh(animated: false)
+        if let was, let new = view.start(sc.id, paper.streams[s].page), new != was { view.shift(sc.id, by: new - was); rebuild() }
+    }
+
+    /// 停在眼前这一页往下 y 的地方；后面几页要先接上，不然够不着
+    private func settle(_ s: Int, at y: CGFloat) {
+        let id = paper.streams[s].id, n = paper.streams[s].page
+        guard paper.streams[s].universe.shape.flat, paper.streams[s].book != nil else { return }
+        for _ in 0..<5 { view.land(down: (view.start(id, n) ?? 0) + y, id); if !unroll(rush: true) { break } }
+        view.land(id, x: 0, y: (view.start(id, n) ?? 0) + y, end: false)
+        rebuild()
+    }
+
+    /// 眼前的字没摆全，或者镜头挪过了：照原样再摆一遍
+    func rebuild() { refresh(animated: false); if choice != nil { showChoice() } }
     /// 沉浸时点一句，在旁边批一句。原文不动
     private(set) var noting: Noting?
     /// 写批注的纸条有多高，好把那一句让出来
@@ -117,8 +228,10 @@ final class Desk: NSObject, UITextViewDelegate {
     @ObservationIgnored private var saver: Task<Void, Never>?
     @ObservationIgnored private var noteTimer: Task<Void, Never>?
     @ObservationIgnored private var reader: Task<Void, Never>?
-    /// 每本书摊开的那一页，上次存的是什么样
+    /// 每本书摊开的那几页，上次存的是什么样
     @ObservationIgnored private var stored: [String: Leaf] = [:]
+    private static func key(_ b: String, _ n: Int) -> String { "\(b)#\(n)" }
+    private func forget(_ b: String) { stored = stored.filter { !$0.key.hasPrefix(b + "#") } }
 
     override init() {
         super.init()
@@ -142,7 +255,8 @@ final class Desk: NSObject, UITextViewDelegate {
         }
         if args.contains("-dark") { view.overrideUserInterfaceStyle = .dark }
         #endif
-        for i in paper.streams.indices { if let b = paper.streams[i].book { stored[b] = paper.leaf(i, x: paper.streams[i].x, y: paper.streams[i].y) } }
+        Layout.zoom = zoom
+        for i in paper.streams.indices { if let b = paper.streams[i].book { stored[Self.key(b, paper.streams[i].page)] = paper.leaf(i, x: paper.streams[i].x, y: paper.streams[i].y) } }
         #if DEBUG
         if let i = args.firstIndex(of: "-book"), i + 1 < args.count { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.open(file: URL(fileURLWithPath: args[i + 1])) } }
         #endif
@@ -166,7 +280,10 @@ final class Desk: NSObject, UITextViewDelegate {
         view.stock(paper.streams.map(\.universe.material), wait: true)
         view.refresh(paper, animated: false)
         view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }), Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.y)) }))
-        if !paper.streams.isEmpty { view.read(paper.streams[min(max(0, start), paper.streams.count - 1)].id, animated: false) }
+        if !paper.streams.isEmpty {
+            let s = min(max(0, start), paper.streams.count - 1)
+            view.read(paper.streams[s].id, animated: false); settle(s, at: CGFloat(paper.streams[s].y))
+        }
         syncUniverse()
         claim()
         if UserDefaults.standard.bool(forKey: "calm"), !ProcessInfo.processInfo.arguments.contains("-fresh") { immerse(true, quiet: true) }
@@ -773,7 +890,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func jump() { let n = Multiverse.random(not: universe); universe.skin = Multiverse.material(universe.material).pair; wear(face: n.face, material: n.material) }
 
     private func dress() {
-        if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { paper.streams[s].universe = universe }
+        if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.shape.flat { fold(s) } }
         refresh(animated: false)      // 换了字体整页重排，字直接就位，不满屏乱飞
         if penSeg != nil { moveCaret() }
         buzz(); save()
@@ -925,7 +1042,11 @@ final class Desk: NSObject, UITextViewDelegate {
     private func echo(_ id: String, animated: Bool = false) {
         book = Shelf.card(id)
         guard let s = paper.streams.firstIndex(where: { $0.book == id }) else { return }
-        if animated { paper.echo(s); refresh() } else { hold(paper.streams[s].id) { paper.echo(s) } }
+        if animated {
+            let id = paper.streams[s].id, was = view.start(id, paper.streams[s].page)
+            paper.echo(s); refresh()
+            if let was, let new = view.start(id, paper.streams[s].page), new != was { view.shift(id, by: new - was); rebuild() }          // 翻好的是上面那一页，眼前别动
+        } else { hold(paper.streams[s].id) { paper.echo(s) } }
         buzz()
     }
 
@@ -959,12 +1080,12 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 眼前这一页要翻的一段段，题目也算
     private func lines(_ c: BookCard) -> [String] {
         guard let s = paper.streams.firstIndex(where: { $0.book == c.id }) else { return [] }
-        let l = paper.leaf(s, x: 0, y: 0).segs
+        let l = paper.leaf(s, page, x: 0, y: 0).segs
         return l.filter { $0.ink == .title }.map(\.text) + Twin.paragraphs(l)
     }
     private func translated(_ id: String, _ n: Int, _ all: [String], _ say: (Int) -> String?) {
-        guard let s = paper.streams.firstIndex(where: { $0.book == id }), paper.streams[s].page == n else { return }
-        let l = paper.leaf(s, x: 0, y: 0).segs
+        guard let s = paper.streams.firstIndex(where: { $0.book == id }), paper.streams[s].sheets.contains(n) else { return }
+        let l = paper.leaf(s, n, x: 0, y: 0).segs
         let t = Twin.hang(all.enumerated().map { Twin.Line(text: $1, twin: say($0)) }, on: [l])[0]
         do { try Shelf.save(twins: t, n, of: id) } catch { return self.say("没存上，看看手机还有没有空间") }
         echo(id, animated: true)
@@ -999,7 +1120,7 @@ final class Desk: NSObject, UITextViewDelegate {
             guard let self else { return }
             self.arrival = nil
             guard let c, let id = self.paper.addBook(c, at: self.view.here?.index ?? 0, universe: Form.page.dress) else { return self.say("没放成，看看手机还有没有空间") }
-            self.stored[c.id] = Shelf.leaf(c.id, 0)
+            self.stored[Self.key(c.id, 0)] = Shelf.leaf(c.id, 0)
             self.view.stock(self.paper.streams.map(\.universe.material)) { [weak self] in
                 guard let self else { return }
                 self.refresh(animated: false)
@@ -1029,7 +1150,7 @@ final class Desk: NSObject, UITextViewDelegate {
             let look = self.paper.streams[s].universe
             self.paper.streams.remove(at: s)
             guard let id = self.paper.addBook(r.card, page: r.page, at: s, universe: look) else { return self.say("没补成") }
-            self.stored[o.id] = nil; self.stored[r.card.id] = Shelf.leaf(r.card.id, r.page)
+            self.forget(o.id); self.stored[Self.key(r.card.id, r.page)] = Shelf.leaf(r.card.id, r.page)
             self.refresh(animated: false)
             self.view.read(id, at: 0, animated: false)
             self.syncUniverse(); self.writeOut()
@@ -1055,12 +1176,20 @@ final class Desk: NSObject, UITextViewDelegate {
         if pending != nil { keep() }
         stopWriting(); clearChoice(); tidied = nil
         guard let s = paper.streams.firstIndex(where: { $0.id == view.current }), let b = paper.streams[s].book, n >= 0, n < paper.streams[s].pages else { return }
+        // 已经连在纸上的，直接滑过去
+        if paper.streams[s].universe.shape.flat, view.start(view.current, n) != nil {
+            paper.streams[s].page = n
+            settle(s, at: 0); paper.streams[s].page = n
+            syncUniverse(); buzz(); save(); return translateHere()
+        }
         guard n != paper.streams[s].page else { return view.read(view.current, at: 0) }
-        writeLeaf(s)
+        writeLeaf(s); coming = nil
         guard let l = paper.turn(s, to: n) else { return say("这一章打不开") }
-        stored[b] = l
+        forget(b); stored[Self.key(b, n)] = l
+        view.land(down: 0, paper.streams[s].id)
         refresh(turning: paper.streams[s].id)
         view.land(paper.streams[s].id, x: 0, y: 0, end: end)
+        settle(s, at: 0); paper.streams[s].page = n
         syncUniverse(); buzz(); save(); translateHere()
     }
 
@@ -1070,11 +1199,18 @@ final class Desk: NSObject, UITextViewDelegate {
         let id = paper.streams[i].id
         var p: (Int, String)?
         if case .rewrite(let seg, let rev) = pending { p = (seg, String(rev.original)) }
-        let l = paper.leaf(i, x: Double(view.off[id] ?? 0), y: Double(view.down[id] ?? 0), pending: p)
-        guard l != stored[b] else { return }
-        do { try Shelf.save(l, paper.streams[i].page, of: b); stored[b] = l } catch { say("没存上，看看手机还有没有空间") }
-        if book?.id == b { book = Shelf.card(b) }
+        var saved = false
+        for n in paper.streams[i].sheets {
+            // 停在哪里只有眼前这一页要记，别的页照旧
+            let k = Self.key(b, n), here = n == paper.streams[i].page
+            let l = paper.leaf(i, n, x: here ? Double(view.off[id] ?? 0) : stored[k]?.x ?? 0, y: here ? Double(depth(i)) : stored[k]?.y ?? 0, pending: p)
+            guard l != stored[k] else { continue }
+            do { try Shelf.save(l, n, of: b); stored[k] = l; saved = true } catch { say("没存上，看看手机还有没有空间") }
+        }
+        if saved, book?.id == b { book = Shelf.card(b) }
     }
+    /// 翻到多低，从眼前这一页的开头量起
+    private func depth(_ i: Int) -> CGFloat { let id = paper.streams[i].id; return (view.down[id] ?? 0) - (view.start(id, paper.streams[i].page) ?? 0) }
 
     /// 从纸上取下一本书
     func takeDown() {
@@ -1082,7 +1218,7 @@ final class Desk: NSObject, UITextViewDelegate {
         contents = false; tidied = nil
         stopWriting()
         paper.streams.remove(at: s)
-        stored[b.id] = nil; book = nil
+        forget(b.id); coming = nil; book = nil
         if paper.streams.isEmpty { Texts.first(paper) }
         refresh(animated: false)
         Shelf.remove(b.id)
@@ -1149,11 +1285,14 @@ final class Desk: NSObject, UITextViewDelegate {
     func settleTidy() { tidied = nil }
 
     private func reload(_ b: String) {
-        guard let s = paper.streams.firstIndex(where: { $0.book == b }), let l = paper.turn(s, to: paper.streams[s].page) else { return }
-        stored[b] = l; book = Shelf.card(b)
-        let id = paper.streams[s].id
+        guard let s = paper.streams.firstIndex(where: { $0.book == b }) else { return }
+        let id = paper.streams[s].id, y = depth(s), n = paper.streams[s].page
+        guard let l = paper.turn(s, to: n) else { return }
+        coming = nil; view.cool(); forget(b); stored[Self.key(b, n)] = l; book = Shelf.card(b)
+        view.land(down: y, id)
         refresh(turning: id)
-        view.land(id, x: view.off[id] ?? 0, y: view.down[id] ?? 0, end: false)
+        view.land(id, x: view.off[id] ?? 0, y: y, end: false)
+        settle(s, at: y)
         save(); buzz()
     }
 
@@ -1234,7 +1373,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private func writeOut() {
         guard opened else { return }
         for i in paper.streams.indices {
-            paper.streams[i].x = Double(view.off[paper.streams[i].id] ?? 0); paper.streams[i].y = Double(view.down[paper.streams[i].id] ?? 0)
+            paper.streams[i].x = Double(view.off[paper.streams[i].id] ?? 0); paper.streams[i].y = Double(depth(i))
         }
         for i in paper.streams.indices { writeLeaf(i) }
         var p: (Int, String)?
