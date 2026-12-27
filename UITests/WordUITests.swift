@@ -736,7 +736,7 @@ final class WordUITests: XCTestCase {
             for (k, m) in ["2.2", "9.5"].enumerated() { open(["-moment", m]); pick("质感-\(l)"); sleep(14); shot("g\(i)-\(l)-\(k == 0 ? "浮出来" : "散到一半")"); print("空灵", l, m, air.label, air.value ?? "") }
         }
         open([]); sleep(4); app.buttons["质感和读法"].tap(); sleep(1); shot("g3-开关"); app.sliders["空灵快慢"].adjust(toNormalizedSliderPosition: 1); app.buttons["空灵-收起"].tap(); sleep(6)
-        at(0.5, 0.93).tap(); sleep(6); let a = v(3); sleep(3); print("空灵 停住", a, v(3), air.value ?? ""); XCTAssertEqual(v(3), a, "停住了还在画"); let w = v(0); at(0.5, 0.93).tap(); sleep(3); XCTAssertNotEqual(v(0), w)
+        at(0.5, 0.75).tap(); sleep(3); print("空灵 点了停", air.value ?? ""); shot("g3-停住"); XCTAssertEqual(v(2), "stop"); sleep(8); let a = v(3); sleep(3); print("空灵 停住", a, v(3), air.value ?? ""); XCTAssertEqual(v(3), a, "停住了还在画"); let w = v(0); at(0.5, 0.75).tap(); sleep(3); XCTAssertNotEqual(v(0), w)
         // 留一句，读到完，接着写
         at(0.82, 0.3).tap(); sleep(1); print("空灵 留下", air.value ?? "")
         for _ in 0..<60 where v(2) != "end" { sleep(2) }; XCTAssertEqual(v(2), "end", "没读完 \(air.value ?? "")"); sleep(4); shot("g4-读完")

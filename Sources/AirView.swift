@@ -145,7 +145,7 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
         let hot = ProcessInfo.processInfo.isLowPowerModeEnabled || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue, fps = hot || air.seeing ? 30 : 60
         if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
         accessibilityLabel = air.bits.isEmpty ? "" : String(air.bits[air.window].filter { $0.born != nil && $0.out == nil }.map(\.char)) + String(air.mine.map(\.char))
-        accessibilityValue = "\(air.reached)|\(air.kept.count)|\(air.ended ? "end" : "read")|\(frames)"
+        accessibilityValue = "\(air.reached)|\(air.kept.count)|\(air.ended ? "end" : air.paused ? "stop" : "read")|\(frames)"
         if !busy, !waiting, making.isEmpty, ready.isEmpty { isPaused = true }
     }
 
