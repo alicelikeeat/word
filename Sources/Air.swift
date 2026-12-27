@@ -34,7 +34,7 @@ final class Air: NSObject, Identifiable {
     static var canSee: Bool { ARFaceTrackingConfiguration.isSupported }
 
     @ObservationIgnored weak var view: AirView?
-    @ObservationIgnored let title: String, chars: [Character], font: UIFont
+    let title: String, chars: [Character], font: UIFont
     @ObservationIgnored private(set) var bits: [Bit] = []
     @ObservationIgnored private(set) var mine: [Bit] = []
     @ObservationIgnored private(set) var ghosts: [Bit] = []
@@ -43,13 +43,20 @@ final class Air: NSObject, Identifiable {
     @ObservationIgnored private var track = Track()
     @ObservationIgnored private var spots: [Track.Spot] = []
     @ObservationIgnored private(set) var now = 0.0
-    @ObservationIgnored private var rest = 1.0, stare = 0.0, lowest = 0
+    @ObservationIgnored private var rest = 1.0
+    @ObservationIgnored private var stare = 0.0
+    @ObservationIgnored private var lowest = 0
     @ObservationIgnored private var finger: CGPoint?
     @ObservationIgnored private var size = CGSize.zero
-    @ObservationIgnored private(set) var step = 56.0, cols = 4, pitch = 96.0, glyph = 48.0
+    @ObservationIgnored private(set) var step = 56.0
+    @ObservationIgnored private(set) var cols = 4
+    @ObservationIgnored private(set) var pitch = 96.0
+    @ObservationIgnored private(set) var glyph = 48.0
     @ObservationIgnored private var hush: Task<Void, Never>?
-    @ObservationIgnored private let eyes = Eyes()
-    @ObservationIgnored private var seen: [(want: (x: Double, y: Double), saw: (x: Double, y: Double))] = [], aimAt = 0.0, looked: [(x: Double, y: Double)] = []
+    private let eyes = Eyes()
+    @ObservationIgnored private var seen: [(want: (x: Double, y: Double), saw: (x: Double, y: Double))] = []
+    @ObservationIgnored private var aimAt = 0.0
+    @ObservationIgnored private var looked: [(x: Double, y: Double)] = []
     @ObservationIgnored private var away = 0.0
 
     /// chars：这一章从眼前读到的地方起。from：头一个字在原文的哪里

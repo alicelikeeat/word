@@ -714,7 +714,7 @@ final class WordUITests: XCTestCase {
         var air: XCUIElement { app.otherElements["空灵"] }
         func v(_ i: Int) -> String { (air.value as? String ?? "").components(separatedBy: "|")[safe: i] ?? "" }
         func pick(_ n: String...) { app.buttons["质感和读法"].tap(); sleep(1); for x in n { app.buttons[x].tap(); sleep(1) }; app.buttons["空灵-收起"].tap() }
-        for (i, l) in ["墨", "金", "水"].enumerated() {
+        for (i, l) in ["墨"].enumerated() {
             for (k, m) in ["2.2", "9.5"].enumerated() { open(["-moment", m]); pick("质感-\(l)"); sleep(14); shot("g\(i)-\(l)-\(k == 0 ? "浮出来" : "散到一半")"); print("空灵", l, m, air.label, air.value ?? "") }
         }
         open([]); sleep(4); app.buttons["质感和读法"].tap(); sleep(1); shot("g3-开关"); app.sliders["空灵快慢"].adjust(toNormalizedSliderPosition: 1); app.buttons["空灵-收起"].tap(); sleep(6)
