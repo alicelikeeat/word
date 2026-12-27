@@ -6,7 +6,7 @@ on:
 permissions: { contents: read }
 jobs:
   shots:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +24,7 @@ jobs:
           for n in 1 2 3; do perl -e 'alarm 360; exec @ARGV' xcrun simctl bootstatus "$U" -b > boot.log && break; xcrun simctl shutdown "$U" || true; sleep 5; done; tail -1 boot.log
           xcrun simctl install "$U" Ether.app
           B=dev.sample.etherglass
-          go() { n=$1; shift; xcrun simctl terminate "$U" $B 2>/dev/null || true; xcrun simctl launch "$U" $B "$@"; sleep 9; xcrun simctl io "$U" screenshot "shots/$n.png"; }
+          go() { n=$1; shift; xcrun simctl terminate "$U" $B 2>/dev/null || true; xcrun simctl launch "$U" $B "$@"; sleep 14; xcrun simctl io "$U" screenshot "shots/$n.png"; }
           go warm -mode still
           for s in shan yue xia; do go still-$s-clear -mode still -scene $s -glass clear; done
           go still-shan-white -mode still -scene shan -glass white
