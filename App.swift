@@ -46,7 +46,10 @@ final class Ink {
         return s
     }
     /// 化到 m（0 凝住，1 化没了）时的轮廓：先圆了边角，再连成一滩，最后缩成一滴
-    func melted(_ m: Float) -> Path {
+    static let steps = 48
+    private(set) lazy var ladder: [Path] = (0 ... Ink.steps).map { melt(Float($0) / Float(Ink.steps)) }     // 提前算好四十八级，动的时候只是换一条轮廓
+    func melted(_ m: Float) -> Path { ladder[Int((min(1, max(0, m)) * Float(Ink.steps)).rounded())] }
+    private func melt(_ m: Float) -> Path {
         if m <= 0.001 { return outline }; if m >= 0.999 { return Path() }
         func ss(_ a: Float, _ b: Float, _ x: Float) -> Float { let t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
         let p = ss(0, 0.42, m), q = ss(0.28, 0.8, m), th = 0.23 + 0.43 * ss(0.45, 1, m), G = Ink.G
@@ -87,7 +90,7 @@ struct Stroke: Shape {
     static var all = [Character: Ink]()
     static func ink(_ c: Character) -> Ink { if let i = all[c] { return i }; let i = Ink(c, font); all[c] = i; return i }
 }
-@MainActor func glass() -> Glass { switch arg("glass", "clear") { case "regular": .regular; case "white": .clear.tint(.white.opacity(0.28)); default: .clear } }
+@MainActor func glass() -> Glass { switch arg("glass", "clear") { case "regular": .regular; case "white": .clear.tint(.white.opacity(Double(arg("w", "0.28"))!)); default: .clear } }
 
 /// 一个玻璃字
 struct Letter: View {
@@ -98,6 +101,8 @@ struct Page: View {
     let mode = arg("mode", "still"), frozen = Double(arg("t", "-1"))!
     @State private var from = Date.now
     @State private var on = 0
+    @State private var ready = false
+    let rate = Double(arg("rate", "1"))!
     let lines = [Array("应似飞鸿踏雪泥"), Array("泥上偶然留指爪")]
     var body: some View {
         GeometryReader { g in
@@ -114,9 +119,11 @@ struct Page: View {
                     GlassEffectContainer(spacing: 14) { ZStack {
                         ForEach(0 ..< 7, id: \.self) { k in if k <= on && k > on - 4 { Letter(c: lines[0][k], s: s, m: 0).glassEffectTransition(.materialize).position(x: w * 0.62, y: 130 + CGFloat(k) * step) } }
                     } }.task { for i in 0 ..< 11 { try? await Task.sleep(for: .seconds(0.7)); withAnimation(.smooth(duration: 1.2)) { on = i } } }
+                } else if !ready {
+                    Color.clear.onAppear { for l in lines { for c in l { _ = Store.ink(c).ladder } }; from = .now; ready = true }
                 } else {                                             // 自己算的化开
                     TimelineView(.animation) { tl in
-                        let t = frozen >= 0 ? frozen : tl.date.timeIntervalSince(from) - 1
+                        let t = frozen >= 0 ? frozen : tl.date.timeIntervalSince(from) * rate - 0.4
                         GlassEffectContainer(spacing: 0) { ZStack {
                             ForEach(0 ..< 14, id: \.self) { i in
                                 let f = i / 7, k = i % 7, born = Double(i) * 0.42 + Double(f) * 0.5, m = amount(t - born)

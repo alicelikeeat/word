@@ -26,21 +26,20 @@ jobs:
           B=dev.sample.etherglass
           go() { n=$1; shift; xcrun simctl terminate "$U" $B 2>/dev/null || true; xcrun simctl launch "$U" $B "$@"; sleep 14; xcrun simctl io "$U" screenshot "shots/$n.png"; }
           go warm -mode still
-          for s in shan yue xia; do go still-$s-clear -mode still -scene $s -glass clear; done
-          go still-shan-white -mode still -scene shan -glass white
-          go still-yue-regular -mode still -scene yue -glass regular
-          go still-shan-regular -mode still -scene shan -glass regular
-          for t in 1.6 3.6 5.6 7.4; do go melt-$t -mode melt -scene yue -glass clear -t $t; done
-          go melt-xia -mode melt -scene xia -glass clear -t 5.6
-          film() { n=$1; shift; xcrun simctl terminate "$U" $B || true; xcrun simctl io "$U" recordVideo --codec h264 --force "shots/$n.mp4" & R=$!; sleep 3; xcrun simctl launch "$U" $B "$@"; sleep 16; kill -INT $R; wait $R || true; }
-          film melt -mode melt -scene yue -glass clear
-          film system -mode system -scene shan -glass clear
+          go still-yue-white -mode still -scene yue -glass white -w 0.2
+          go still-xia-white -mode still -scene xia -glass white -w 0.22
+          go still-shan-white -mode still -scene shan -glass white -w 0.3
+          film() { n=$1; shift; xcrun simctl terminate "$U" $B || true; xcrun simctl io "$U" recordVideo --codec h264 --force "shots/$n.mp4" & R=$!; sleep 3; xcrun simctl launch "$U" $B "$@"; sleep 62; kill -INT $R; wait $R || true; }
+          film yue -mode melt -scene yue -glass white -w 0.2 -rate 0.22
+          film xia -mode melt -scene xia -glass white -w 0.22 -rate 0.22
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i ether || true
+          for f in ~/Library/Logs/DiagnosticReports/Ether*.ips; do [ -f "$f" ] && head -c 3000 "$f" && break; done || true
           xcrun simctl spawn "$U" log show --last 5m --predicate 'process == "Ether" AND messageType >= error' 2>/dev/null | tail -20 || true
           ls -la shots
       - name: Pictures into the log
         if: always()
         run: |
           cd shots; rm -f warm.png
-          for f in *.mp4; do avconvert --preset Preset640x480 --source "$f" --output "s-$f" --replace > /dev/null 2>&1 || true; done; ls -la
+          for f in *.mp4; do avconvert --preset Preset960x540 --source "$f" --output "s-$f" --replace > /dev/null 2>&1 || true; done; ls -la
           for f in *.png; do sips -s format jpeg -s formatOptions 82 "$f" --out "${f%.png}.jpg" > /dev/null; done
           for f in *.jpg s-*.mp4; do [ -f "$f" ] || continue; echo "@@SHOT $f"; base64 -b 6000 -i "$f"; echo "@@END"; done
