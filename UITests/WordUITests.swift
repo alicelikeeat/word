@@ -665,6 +665,23 @@ final class WordUITests: XCTestCase {
         open([], ["mashan", "paper-new", "page", "molten"]); p.tap(); write("火"); print("动 写了", probe); shot("c9-写下"); XCTAssertTrue(rest(), "写完没静下来 \(probe)")
     }
 
+    /// 双行夹注：四种样子里各写一句，收成两行小字，再点开改、摊回去
+    func testTuck() {
+        for f in ["scroll", "page", "sutra", "bound"] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "xia", f == "sutra" ? "indigo-gold" : "paper-old", f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4)
+            let b = app.staticTexts.matching(identifier: "print").firstMatch.frame
+            tap(f == "page" ? b.midX : b.maxX - 20, f == "page" ? b.minY + 20 : b.minY + 120); write("这一句我读了三遍，还是喜欢")
+            XCTAssertTrue(book("这一句我读").exists); swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
+            XCTAssertEqual(probe[1], "r"); shot("d-\(f)-0-没收"); let was = book("这一句我读").frame
+            let o = app.coordinate(withNormalizedOffset: .zero); func hold() { let r = book("这一句我读").frame; o.withOffset(CGVector(dx: f == "page" ? r.minX + min(60, r.width / 2) : r.maxX - 14, dy: f == "page" ? r.minY + 14 : r.minY + 30)).press(forDuration: 0.8); sleep(1) }
+            hold(); XCTAssertTrue(app.buttons["夹注"].waitForExistence(timeout: 5), "没有夹注 \(f)"); shot("d-\(f)-1-菜单"); app.buttons["夹注"].tap(); sleep(3)
+            shot("d-\(f)-2-夹注"); let now = book("这一句我读").frame; print("夹注", f, was, now, probe)
+            // 关掉再开，还收着
+            app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4); shot("d-\(f)-3-再开")
+            XCTAssertEqual(book("这一句我读").frame.height, now.height, accuracy: 3, "没记住收着")
+        }
+    }
+
     // MARK: 书里的图、注释、表格
 
     private func plate(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'plate' AND label CONTAINS %@", label)).firstMatch }

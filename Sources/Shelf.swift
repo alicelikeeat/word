@@ -288,7 +288,7 @@ enum Shelf {
                 if s.cont, !run.isEmpty { close() }
                 run.append(s)
             case .title: close(); out.append(SavedSeg(ink: .title, text: Tidy.clean(s.text, &n), cont: false))
-            case .mine: close(); out.append(SavedSeg(ink: .mine, text: Tidy.paragraphs(s.text.components(separatedBy: "\n"), nil, &n).joined(separator: "\n"), cont: s.cont))
+            case .mine: close(); out.append(SavedSeg(ink: .mine, text: Tidy.paragraphs(s.text.components(separatedBy: "\n"), nil, &n).joined(separator: "\n"), cont: s.cont, tuck: s.tuck))
             case .ai, .twin: close(); out.append(s)
             }
         }

@@ -571,6 +571,34 @@ final class WordTests: XCTestCase {
         }
     }
 
+    /// 双行夹注：夹在正文里，两行一样长，后面的正文接着排；点哪个字就是哪个字；写的时候摊开
+    func testNotesSitInTheLine() throws {
+        defer { Layout.zoom = 1 }
+        let text = "列位看官：你道此书从何而来？说起根由虽近荒唐，细按则深有趣味。待在下将此来历注明，方使阅者了然不惑。"
+        for z in [1, 1.6] as [CGFloat] { for f in Form.allCases { for note in ["好", "这一句我读了三遍，还是喜欢", String(repeating: "一二三四五六七八九十", count: 7), "see chapter two again，再想想"] {
+            Layout.zoom = z
+            let p = Paper(), a = p.makeSeg(.print, text), i = p.addStream(title: "", x: 0, y: 0, segs: [p.makeSeg(.title, "陋室铭"), a, p.makeSeg(.print, text)], universe: f.dress)
+            let n = try XCTUnwrap(p.open(after: 8, in: a.id)); p.setText(n, Array(note)); XCTAssertTrue(p.tuckable(n))
+            var b = Board(); b.build(p); let wide = b.scrolls[0].text, tag = "\(f) \(z) \(note.prefix(4))"
+            p.tuck(n, true); b.build(p); let box = try XCTUnwrap(b.box(n)); XCTAssertTrue(box.tuck)
+            XCTAssertEqual(Set(box.layout.glyphs.map(\.char)).count, note.filter { $0 != " " }.count, tag)
+            XCTAssertLessThan(b.scrolls[0].text, wide + 1, tag)
+            let segs = p.streams[i].segs, k = try XCTUnwrap(segs.firstIndex { $0.id == n }), head = try XCTUnwrap(b.box(segs[k - 1].id)), tail = try XCTUnwrap(b.box(segs[k + 1].id))
+            // 三截字谁也不压着谁
+            func spots(_ x: Board.Box) -> [(CGPoint, CGFloat)] { x.layout.glyphs.map { (CGPoint(x: x.x + $0.x, y: x.y + $0.y), x.layout.size) } }
+            let all = spots(head) + spots(box) + spots(tail)
+            for u in all.indices { for v in all.indices where v > u { XCTAssertGreaterThan(hypot(all[u].0.x - all[v].0.x, all[u].0.y - all[v].0.y), min(all[u].1, all[v].1) * 0.45, tag) } }
+            for g in spots(box) + spots(tail) { if f.flat { XCTAssertGreaterThan(g.0.x, Layout.margin - Layout.pageWidth, tag); XCTAssertLessThan(g.0.x, 16 - Layout.margin, tag) } else { XCTAssertLessThan(g.0.y, 800, tag) } }
+            for x in [head, box, tail] { for c in stride(from: 1, to: x.count - 1, by: 3) { let q = x.layout.carets[c]
+                XCTAssertEqual(b.hit(f.flat ? CGPoint(x: x.x + q.x + 1, y: x.y + q.y + x.layout.pitch / 2) : CGPoint(x: x.x + q.x, y: x.y + q.y + 1), in: p.streams[i].id), .char(seg: x.seg, index: c), "\(tag) \(x.tuck) 第 \(c) 个") } }
+            // 写的时候摊开
+            b.open = n; b.build(p); XCTAssertEqual(b.box(n)?.tuck, false)
+            // 存了再读还收着；删掉以后正文并回原样
+            let d = try JSONEncoder().encode(p.streams[i].segs.map { SavedSeg(ink: $0.ink, text: $0.text, cont: $0.cont, tuck: $0.tuck ? true : nil) }); XCTAssertEqual(try JSONDecoder().decode([SavedSeg].self, from: d).filter { $0.tuck == true }.count, 1)
+            p.setText(n, []); p.tidy(); XCTAssertEqual(p.streams[i].segs.map(\.text), ["陋室铭", text, text])
+        } } }
+    }
+
     /// 字号从最小到最大，四种样子都排得下：不出边、不压着，点哪个字就是哪个字
     func testEverySizeFitsEveryForm() throws {
         defer { Layout.zoom = 1 }

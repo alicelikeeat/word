@@ -273,9 +273,10 @@ struct Dock: View {
     }
 
     private var choice: some View {
-        let own = desk.choice?.own ?? true, echo = desk.choiceEcho != nil, pad: CGFloat = echo ? 14 : 20
+        let own = desk.choice?.own ?? true, echo = desk.choiceEcho != nil, tuck = desk.choiceTuck, pad: CGFloat = echo || tuck != nil ? 14 : 20
         return HStack(spacing: 0) {
             if echo { word("译文", Kit.ink, pad) { desk.showEcho() }; line }
+            if let tuck { word(tuck ? "摊开" : "夹注", Kit.ink, pad) { desk.tuckChoice() }; line }
             ForEach(own ? Upgrade.own : Upgrade.book) { u in
                 word(u.name, Kit.red, pad) { desk.upgrade(u) }
                 line

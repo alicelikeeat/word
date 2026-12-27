@@ -542,6 +542,21 @@ final class Desk: NSObject, UITextViewDelegate {
         view.selection = (b.stream, view.board.rects(b, c.range))
     }
 
+    // MARK: 双行夹注
+
+    /// 圈着的这一段：nil 是不能收，true 是已经收成夹注了
+    var choiceTuck: Bool? {
+        guard let c = choice, let (s, g) = paper.find(c.seg), paper.tuckable(c.seg) else { return nil }
+        return paper.streams[s].segs[g].tuck
+    }
+    /// 收成两行小字，或者摊回原来的大小
+    func tuckChoice() {
+        guard let c = choice, let on = choiceTuck else { return }
+        clearChoice(); paper.tuck(c.seg, !on)
+        refresh(); buzz(); save()
+        if let b = view.board.box(c.seg) { view.show([b.rect], in: b.stream) }
+    }
+
     /// 圈着的这一段有没有译文可看。横着排、已经摆在下面的不用再翻
     var choiceEcho: String? {
         guard let c = choice, let (s, _) = paper.find(c.seg), !(paper.streams[s].twinned && paper.streams[s].universe.shape.flat) else { return nil }
@@ -575,6 +590,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let sg = paper.streams[s].segs[g]
         penSeg = seg
         writing = true
+        if sg.tuck { refresh() }                // 夹注先摊开再改，写完自己收回去
         universe = paper.streams[s].universe
         if pen.markedTextRange != nil { pen.unmarkText() }
         pen.text = sg.text
@@ -1252,7 +1268,7 @@ final class Desk: NSObject, UITextViewDelegate {
             return
         }
         var n = Tidy.Count()
-        let old = paper.streams[s].segs, new = Shelf.tidy(old.map { SavedSeg(ink: $0.ink, text: $0.text, cont: $0.cont) }, nil, &n)
+        let old = paper.streams[s].segs, new = Shelf.tidy(old.map { SavedSeg(ink: $0.ink, text: $0.text, cont: $0.cont, tuck: $0.tuck ? true : nil) }, nil, &n)
         guard n.total > 0 else { return say(n.words) }
         if new.count == old.count { for (g, w) in zip(old, new) where g.text != w.text { paper.setText(g.id, Array(w.text)) } }          // 没动的字留在原处，动了的游过去
         else {
@@ -1349,6 +1365,7 @@ final class Desk: NSObject, UITextViewDelegate {
             let ids = paper.streams[s].segs[g].ids
             for i in charIndex(r.location)..<max(charIndex(r.location), min(ids.count, charIndex(r.location + r.length))) { tint[ids[i]] = 5 }
         }
+        view.unfold(penSeg)
         view.refresh(paper, tint: tint, animated: animated, turning: turning)
         drawMarks()
         placePen()

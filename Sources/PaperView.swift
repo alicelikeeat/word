@@ -397,6 +397,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         return a >= b || r.contains { $0.contains(a) && $0.contains(b) }
     }
 
+    /// 正在写的夹注先摊开
+    func unfold(_ seg: Int?) { board.open = seg }
+
     /// 下一页的一段先排好、字模先备好。回答排了多高
     func warm(_ st: Stream, _ i: Int) {
         guard atlas != nil else { return }

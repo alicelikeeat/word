@@ -14,6 +14,8 @@ struct Seg: Identifiable {
     var cont = false
     /// 是书的第几页上的
     var page = 0
+    /// 收成了双行夹注：两行小字，跟在那句后面。只有自己写的能收
+    var tuck = false
 
     var text: String { String(chars) }
 }
@@ -81,7 +83,7 @@ struct Stream: Identifiable {
     }
 }
 
-struct SavedSeg: Codable, Equatable { var ink: Ink; var text: String; var cont: Bool }
+struct SavedSeg: Codable, Equatable { var ink: Ink; var text: String; var cont: Bool; var tuck: Bool? }
 struct SavedStream: Codable { var title: String; var x: Double; var y: Double; var segs: [SavedSeg]; var universe: Universe?; var book: String?; var page: Int?; var glosses: [SavedGloss]? }
 /// 第 1 版是一张无边的纸，每栏有自己的位置；第 2 版是一卷卷摞着的手卷，x 是展开到哪里，lastY 是停在第几卷
 struct SavedPaper: Codable { var version = 3; var streams: [SavedStream]; var lastX: Double?; var lastY: Double? }
@@ -96,6 +98,18 @@ final class Paper {
         defer { nextChar += UInt32(n) }
         return (0..<n).map { nextChar + UInt32($0) }
     }
+
+    func makeSeg(_ g: SavedSeg, page: Int = 0) -> Seg { var s = makeSeg(g.ink, g.text, cont: g.cont, page: page); s.tuck = g.tuck == true; return s }
+
+    /// 夹注最多多长；再长就不是注了
+    static let tucked = 80
+    /// 这一段能不能收成夹注：自己写的短话，前面紧挨着书里的句子
+    func tuckable(_ seg: Int) -> Bool {
+        guard let (s, g) = find(seg), g > 0, [.mine, .ai].contains(streams[s].segs[g].ink), streams[s].segs[g - 1].ink == .print, streams[s].segs[g - 1].page == streams[s].segs[g].page else { return false }
+        let c = streams[s].segs[g].chars
+        return !c.allSatisfy(\.isWhitespace) && c.count <= Self.tucked && !c.contains(where: Things.special)
+    }
+    func tuck(_ seg: Int, _ on: Bool) { if let (s, g) = find(seg) { streams[s].segs[g].tuck = on && tuckable(seg) } }
 
     func makeSeg(_ ink: Ink, _ text: String, cont: Bool = false, page: Int = 0) -> Seg {
         defer { nextSeg += 1 }
@@ -181,7 +195,7 @@ final class Paper {
 
     func sheet(_ id: String, _ n: Int) -> Sheet? {
         guard let l = Shelf.leaf(id, n) else { return nil }
-        let segs = l.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont, page: n) }, t = (ids: segs.flatMap(\.ids), chars: segs.flatMap(\.chars))
+        let segs = l.segs.map { makeSeg($0, page: n) }, t = (ids: segs.flatMap(\.ids), chars: segs.flatMap(\.chars))
         let echoes = seek(Shelf.twins(id, n), t).map { Echo(ids: $0.ids, seg: makeSeg(.twin, $0.text, page: n)) }
         let glosses = seek(l.glosses ?? [], t).map { g in defer { nextSeg += 1 }; return Gloss(id: nextSeg, ids: g.ids, text: g.text) }
         return Sheet(book: id, page: n, leaf: l, segs: segs, echoes: echoes, glosses: glosses)
@@ -215,7 +229,7 @@ final class Paper {
     /// 一页写成能存的样子；不说就是眼前这一页
     func leaf(_ s: Int, _ n: Int? = nil, x: Double, y: Double, pending: (seg: Int, text: String)? = nil) -> Leaf {
         let n = n ?? streams[s].page
-        return Leaf(segs: streams[s].segs.filter { $0.page == n }.map { SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont) }, x: x, y: y,
+        return Leaf(segs: streams[s].segs.filter { $0.page == n }.map { SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont, tuck: $0.tuck ? true : nil) }, x: x, y: y,
                     glosses: saved(s, n), touched: streams[s].edits[n].flatMap { $0 > 0 ? $0 : nil })
     }
 
@@ -408,7 +422,7 @@ final class Paper {
             // 书的字存在书架上，这里只记是哪一本、第几页
             st.book != nil ? SavedStream(title: st.title, x: st.x, y: st.y, segs: [], universe: st.universe, book: st.book, page: st.page) :
             SavedStream(title: st.title, x: st.x, y: st.y, segs: st.segs.map {
-                SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont)
+                SavedSeg(ink: $0.ink, text: pending?.seg == $0.id ? pending!.text : $0.text, cont: $0.cont, tuck: $0.tuck ? true : nil)
             }, universe: st.universe, glosses: saved(i))
         }, lastX: last?.0, lastY: last?.1)
     }
@@ -423,7 +437,7 @@ final class Paper {
                 if let c = Shelf.card(b) { addBook(c, page: min(st.page ?? 0, c.pages.count - 1), at: streams.count, universe: st.universe ?? Universe()) }
                 continue
             }
-            addStream(title: st.title, x: old ? 0 : st.x, y: old ? 0 : st.y, segs: st.segs.map { makeSeg($0.ink, $0.text, cont: $0.cont) },
+            addStream(title: st.title, x: old ? 0 : st.x, y: old ? 0 : st.y, segs: st.segs.map { makeSeg($0) },
                       universe: old ? Texts.dress(st.title, st.universe) : p.version < 3 ? Texts.renew(st.title, st.universe) : st.universe ?? Universe())
             anchor(st.glosses ?? [], in: streams.count - 1)
         }

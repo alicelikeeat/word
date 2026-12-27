@@ -14,6 +14,8 @@ struct Board {
         var brow = false
         /// 这一块是译文，说的是哪一段、那一段有几个字
         var of: (seg: Int, count: Int)?
+        /// 收成了双行夹注
+        var tuck = false
         var rect: CGRect { CGRect(x: layout.flat ? x : x - layout.width, y: y, width: layout.width, height: max(layout.size, layout.height)) }
     }
     struct Scroll {
@@ -58,6 +60,16 @@ struct Board {
 
     /// 段落编号 → 在 boxes 里的下标。一章书有上百段，挨个找太慢
     private var place: [Int: Int] = [:]
+
+    /// 正在写的那一段先摊开，写完再收回去
+    var open: Int?
+    /// 这一段现在照夹注排：收着、没在写、前面紧挨着书里的句子
+    private func tucked(_ st: Stream, _ i: Int) -> Bool { st.segs[i].tuck && st.segs[i].id != open && i > 0 && st.segs[i - 1].ink == .print && st.segs[i - 1].page == st.segs[i].page }
+    /// 接在夹注后面的那半截
+    private func runs(_ st: Stream, _ i: Int) -> Bool { i > 1 && st.segs[i].cont && st.segs[i].ink == .print && tucked(st, i - 1) }
+    private static func end(_ l: SegLayout) -> CGFloat { l.next ?? (l.flat ? l.carets.last?.x : l.carets.last?.y) ?? 0 }
+    /// 夹注夹在正文里，照正文的栏来排
+    private mutating func note(_ st: Stream, _ i: Int, _ from: CGFloat, _ old: Cache) -> SegLayout { layout(of: st.segs[i], in: st, Self.style(st, i - 1, own: false, tail: false), from, old, tuck: true) }
 
     mutating func build(_ paper: Paper) {
         boxes = []; scrolls = []; plates = []
@@ -112,13 +124,21 @@ struct Board {
     /// 手卷：正文，后面是画，字可以写在画的空水面上
     private mutating func hand(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
         let own = st.mine
-        var d: CGFloat = own || st.segs.first?.ink != .title ? 26 : 0, tail: CGFloat?, body: CGFloat = 0, last: Ink?
+        var d: CGFloat = own || st.segs.first?.ink != .title ? 26 : 0, tail: CGFloat?, body: CGFloat = 0, last: Ink?, stop: CGFloat = 0
         for (i, g) in st.segs.enumerated() {
+            if tucked(st, i) || runs(st, i) {
+                // 夹注和它后面的半截，都接着前面那一栏往下排
+                let t = tucked(st, i), l = t ? note(st, i, stop, old) : layout(of: g, in: st, Self.style(st, i, own: own, tail: false), stop, old)
+                d -= l.pitch
+                boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: Self.style(st, t ? i - 1 : i, own: own, tail: false).top, layout: l, count: g.chars.count, tuck: t))
+                d += l.width; last = .print; stop = Self.end(l)
+                continue
+            }
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
             if end { body = d; d += 86; tail = d }
             else if let last, last != .title, last != g.ink { d += 13 }
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? 64 : style.top, layout: l, count: g.chars.count))
-            d += l.width; last = g.ink
+            d += l.width; last = g.ink; stop = Self.end(l)
             if i == 0, g.ink == .title { s.head = d }
         }
         s.text = d
@@ -135,6 +155,12 @@ struct Board {
         var d = grid.start, free: CGFloat = 0, tailed = false
         var carry: (d: CGFloat, y: CGFloat)?                                    // 上一段正文停在哪一栏、多低
         for (i, g) in st.segs.enumerated() {
+            if tucked(st, i), let c = carry {
+                let l = note(st, i, c.y, old)
+                boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -c.d, y: Self.style(st, i - 1, own: own, tail: false).top, layout: l, count: g.chars.count, tuck: true))
+                d = c.d + l.width; carry = (d - grid.pitch, Self.end(l))
+                continue
+            }
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end)
             if form == .bound, g.ink == .mine, !own, !end {
                 let l = layout(of: g, in: st, .brow, 0, old), x = max(free, carry?.d ?? max(grid.start, d - grid.pitch))
@@ -143,7 +169,7 @@ struct Board {
                 continue
             }
             var from: CGFloat = 0
-            if form == .bound, g.cont, let c = carry { d = c.d; from = c.y }
+            if form == .bound && g.cont || runs(st, i), let c = carry { d = c.d; from = c.y }
             if end { d += grid.pitch; tailed = true; s.tail = d }
             let l = layout(of: g, in: st, style, from, old)
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? (form == .sutra ? 104 : 198) : style.top, layout: l, count: g.chars.count))
@@ -161,8 +187,15 @@ struct Board {
     /// 白页：横排，往下翻
     private mutating func page(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
         let own = st.mine
-        var y: CGFloat = own || st.segs.first?.ink != .title ? 92 : 58, last: Ink?
+        var y: CGFloat = own || st.segs.first?.ink != .title ? 92 : 58, last: Ink?, stop: CGFloat = 0
         for (i, g) in st.segs.enumerated() {
+            if tucked(st, i) || runs(st, i) {
+                let t = tucked(st, i), l = t ? note(st, i, stop, old) : layout(of: g, in: st, Self.style(st, i, own: own, tail: false), stop, old)
+                y -= l.pitch
+                boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -(Layout.pageWidth - Layout.margin), y: y, layout: l, count: g.chars.count, tuck: t))
+                y += l.height; last = .print; stop = Self.end(l)
+                continue
+            }
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old), turned = i > 0 && st.segs[i - 1].page != g.page
             // 一章完了空开一截，再写下一章的题目；一章太长分成的几页，中间不留痕迹
             if turned, g.ink == .title { y += 120 }
@@ -171,7 +204,7 @@ struct Board {
             if g.ink == .title { s.heads.append(i == 0 ? -1e5...y + l.height : y...y + l.height) }
             if end { s.tail = y }
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -(Layout.pageWidth - Layout.margin), y: y, layout: l, count: g.chars.count, of: g.ink == .twin && i > 0 ? (st.segs[i - 1].id, st.segs[i - 1].chars.count) : nil))
-            y += l.height; last = g.ink
+            y += l.height; last = g.ink; stop = Self.end(l)
             if i == 0, g.ink == .title { s.head = y }
         }
         if s.tail == 0 { s.tail = own ? 92 : y + 64 }
@@ -198,15 +231,16 @@ struct Board {
         }
     }
 
-    private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache) -> SegLayout {
-        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
+    private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache, tuck: Bool = false) -> SegLayout {
+        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(tuck ? "注" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
         let small = Multiverse.face(for: .print, in: st); var l: SegLayout
         switch (g.ink, form) {
+        case _ where tuck: l = Layout.tuck(g.chars, face: face, style: style, from: from, flat: form.flat)
         case (.title, .scroll): l = Layout.title(g.chars, face: face, small: small)
         case (.title, .page): l = Layout.poster(g.chars, face: face, small: small)
         case (.title, _): l = Layout.heading(g.chars, face: face, small: small, form: form)
-        case (_, .page): l = Layout.lines(g.chars, face: face, style: style, bag: st.bag)
+        case (_, .page): l = Layout.lines(g.chars, face: face, style: style, from: from, bag: st.bag)
         default: l = Layout.seg(g.chars, face: face, style: style, from: from, bag: st.bag)
         }
         Layout.loosen(&l, face.ps)
@@ -243,7 +277,9 @@ struct Board {
         if s.form.flat {
             if p.y > s.text + 18, !s.after { return .below(stream: stream) }
             guard let b = mine.min(by: { max($0.rect.minY - p.y, p.y - $0.rect.maxY) < max($1.rect.minY - p.y, p.y - $1.rect.maxY) }) else { return .blank }
-            return at(b, p)
+            // 同一行里可能前半截是正文，中间夹着注，后半截又是正文
+            let on = mine.filter { $0.rect.minY <= p.y && p.y < $0.rect.maxY }
+            return at(on.count > 1 ? on.min { away($0, p) < away($1, p) } ?? b : b, p)
         }
         func on(_ b: Box) -> Bool { p.x <= b.x + (b.brow ? 0 : 14) && p.x > b.x - b.layout.width }
         if s.form == .bound, p.y < Layout.Grid.bound.top, let b = mine.first(where: { $0.brow && on($0) }) { return at(b, p) }
@@ -259,8 +295,11 @@ struct Board {
     private func at(_ b: Box, _ p: CGPoint) -> Hit { b.of.map { .char(seg: $0.seg, index: $0.count) } ?? .char(seg: b.seg, index: index(in: b, at: p)) }
 
     private func away(_ b: Box, _ p: CGPoint) -> CGFloat {
-        let i = index(in: b, at: p)
-        return i < b.layout.carets.count ? abs(b.layout.carets[i].y + b.y - p.y) : .infinity
+        let i = index(in: b, at: p), c = b.layout.carets
+        guard i < c.count else { return .infinity }
+        guard b.layout.flat else { return abs(c[i].y + b.y - p.y) }
+        // 横排先看在不在这一行，再看左右差多少
+        return abs(c[i].x + b.x - p.x) + max(0, abs(c[i].y + b.y + b.layout.pitch / 2 - p.y) - b.layout.pitch / 2) * 40
     }
 
     /// 离这个点最近的字的下标。caret：落在字的后半边算后一个
@@ -282,6 +321,14 @@ struct Board {
     func rects(_ b: Box, _ r: Range<Int>) -> [CGRect] {
         let l = b.layout, cs = l.carets
         guard !r.isEmpty, r.upperBound < cs.count else { return [] }
+        if b.tuck {
+            // 夹注一栏里有两行小字，圈住这一栏的整块
+            func lane(_ c: CGPoint) -> Int { Int(((l.flat ? c.y + l.pitch / 2 : -c.x) / l.pitch).rounded(.down)) }
+            return Dictionary(grouping: r, by: { lane(cs[$0]) }).sorted { $0.key < $1.key }.map { n, all in
+                let v = all.map { l.flat ? cs[$0].x : cs[$0].y }, a = v.min()! - 2, z = v.max()! + l.size * 1.1 + 2
+                return l.flat ? CGRect(x: b.x + a, y: b.y + CGFloat(n) * l.pitch, width: z - a, height: l.pitch) : CGRect(x: b.x - CGFloat(n + 1) * l.pitch, y: b.y + a, width: l.pitch, height: z - a)
+            }
+        }
         let a = cs[r.lowerBound], z = cs[r.upperBound - 1], next = cs[r.upperBound], half = l.pitch / 2
         if l.flat {
             let end = abs(next.y - z.y) < 1 && next.x > z.x ? next.x : z.x + l.size

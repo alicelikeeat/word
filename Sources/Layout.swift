@@ -42,6 +42,8 @@ struct SegLayout {
     var height: CGFloat = 0
     /// 横排：坐标从左上角量，往右是正的；光标是竖的
     var flat = false
+    /// 夹注：后面的字从哪里接着排（竖排是多低，横排是多右）
+    var next: CGFloat?
 }
 
 /// 竖排，从右往左；白页是横排
@@ -207,9 +209,9 @@ enum Layout {
     private static let widest: CGFloat = 1.18
 
     /// 图和表格自己占一块，上下的字各排各的
-    static func lines(_ chars: [Character], face: Face, style s: Style, bag: Things.Bag? = nil) -> SegLayout {
+    static func lines(_ chars: [Character], face: Face, style s: Style, from: CGFloat = 0, bag: Things.Bag? = nil) -> SegLayout {
         guard let bag, chars.contains(where: { kind($0, bag) == .block }) else {
-            var l = text(chars, face: face, style: s, bag: bag)
+            var l = text(chars, face: face, style: s, from: from, bag: bag)
             weigh(&l, chars, all: s.heavy)
             return l
         }
@@ -226,7 +228,7 @@ enum Layout {
             while j < chars.count, kind(chars[j], bag) != .block { j += 1 }
             let part = Array(chars[i..<j])
             if part.allSatisfy({ $0.isWhitespace || Things.silent($0) }) { out.carets += part.map { _ in CGPoint(x: 0, y: y) }; i = j; continue }
-            let l = text(part, face: face, style: s, bag: bag)
+            let l = text(part, face: face, style: s, from: i == 0 ? from : 0, bag: bag)
             out.glyphs += l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + y, char: $0.char + i, mid: $0.mid, picture: $0.picture, note: $0.note) }
             out.carets += l.carets.dropLast().map { CGPoint(x: $0.x, y: $0.y + y) }
             y += l.height; i = j
@@ -237,7 +239,7 @@ enum Layout {
         return out
     }
 
-    private static func text(_ given: [Character], face: Face, style s: Style, bag: Things.Bag?) -> SegLayout {
+    private static func text(_ given: [Character], face: Face, style s: Style, from: CGFloat = 0, bag: Things.Bag?) -> SegLayout {
         var out = SegLayout()
         let measure = Layout.measure - s.inset * 2
         out.flat = true; out.pitch = s.pitch; out.size = s.size; out.width = Layout.measure
@@ -271,10 +273,14 @@ enum Layout {
         let setter = CTTypesetterCreateWithAttributedString(words)
         var at = 0, line = 0
         while at < total {
-            let n = max(1, CTTypesetterSuggestLineBreak(setter, at, Double(measure))), last = min(at + n, total), top = CGFloat(line) * s.pitch
+            // 接在夹注后面的，头一行从半中间开始；剩的地方放不下一个字，就从下一行起
+            let lead = at == 0 && line == 0 ? max(0, from - s.inset) : 0, wide = measure - lead
+            if lead > 0, wide < s.size * 1.3 { line = 1; continue }
+            let n = max(1, CTTypesetterSuggestLineBreak(setter, at, Double(wide))), last = min(at + n, total), top = CGFloat(line) * s.pitch
             var ct = CTTypesetterCreateLine(setter, CFRange(location: at, length: n))
             // 占满的一行两头对齐，段末不动
-            if last < total, !chars[map[last - 1]].isNewline, !whole || CTLineGetTypographicBounds(ct, nil, nil, nil) > Double(measure) * 0.93, let j = CTLineCreateJustifiedLine(ct, 1, Double(measure)) { ct = j }
+            if last < total, !chars[map[last - 1]].isNewline, !whole || CTLineGetTypographicBounds(ct, nil, nil, nil) > Double(wide) * 0.93, let j = CTLineCreateJustifiedLine(ct, 1, Double(wide)) { ct = j }
+            let edge = s.inset + lead
             for run in CTLineGetGlyphRuns(ct) as? [CTRun] ?? [] {
                 let m = CTRunGetGlyphCount(run)
                 guard m > 0, let f = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName as String] else { continue }
@@ -286,19 +292,19 @@ enum Layout {
                 for k in 0..<m {
                     let ch = map[min(ix[k], total)]
                     if ch < chars.count, chars[ch].isWhitespace || kinds[ch] == .silent { continue }
-                    if ch < chars.count, kinds[ch] == .note { if let g = mark(s.size, s.inset + ps[k].x + s.size * 0.29, top + s.pitch * 0.5 - s.size * 0.24, ch) { out.glyphs.append(g) }; continue }
+                    if ch < chars.count, kinds[ch] == .note { if let g = mark(s.size, edge + ps[k].x + s.size * 0.29, top + s.pitch * 0.5 - s.size * 0.24, ch) { out.glyphs.append(g) }; continue }
                     if ch < chars.count, kinds[ch] == .glyph {
                         let t = bag!.list[Things.index(given[ch])!], z = small(t, s.size)
-                        out.glyphs.append(stamp(t, bag!, face.font(s.size), z.height, s.inset + ps[k].x + z.width / 2, top + s.pitch * 0.5, ch)); continue
+                        out.glyphs.append(stamp(t, bag!, face.font(s.size), z.height, edge + ps[k].x + z.width / 2, top + s.pitch * 0.5, ch)); continue
                     }
                     let mid = CGPoint(x: ad[k].width / 2, y: (foreign ? face.font(s.size).pointSize : fs) * 0.36)       // 英文和中文坐在同一条线上
-                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k], thin: thin), font: font, x: s.inset + ps[k].x + mid.x / mended.scale + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
+                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k], thin: thin), font: font, x: edge + ps[k].x + mid.x / mended.scale + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
                 }
             }
-            for c in map[at]..<max(map[at], map[last]) { out.carets[c] = CGPoint(x: s.inset + CTLineGetOffsetForStringIndex(ct, starts[c], nil), y: top) }
+            for c in map[at]..<max(map[at], map[last]) { out.carets[c] = CGPoint(x: edge + CTLineGetOffsetForStringIndex(ct, starts[c], nil), y: top) }
             if last >= total {
                 if chars.last?.isNewline == true { line += 1; out.carets[chars.count] = CGPoint(x: 0, y: CGFloat(line) * s.pitch) }
-                else { out.carets[chars.count] = CGPoint(x: s.inset + CTLineGetOffsetForStringIndex(ct, total, nil), y: top) }
+                else { out.carets[chars.count] = CGPoint(x: edge + CTLineGetOffsetForStringIndex(ct, total, nil), y: top) }
             }
             at = last; line += 1
         }
@@ -502,6 +508,76 @@ enum Layout {
             if let latin, CTFontCopyPostScriptName(m.font) as String == latin.ps { m.thin = -CGFloat(latin.bold) * CTFontGetSize(m.font) }
             for k in 0..<n where ix[k] < total { out[map[ix[k]]].append(Piece(glyph: gs[k], font: m.font, x: ps[k].x, adv: ad[k].width * m.scale, thin: m.thin)) }
         }
+        return out
+    }
+
+    // MARK: 双行夹注
+
+    /// 像古书里的注：两行小字并排夹在正文的一栏里，先右后左（横排是先上后下），两行一样长，注完了正文接着往下写。
+    /// from：从这一栏多低的地方接起；next 是正文从哪里接着写
+    static func tuck(_ given: [Character], face: Face, style s: Style, from: CGFloat, flat: Bool) -> SegLayout {
+        let start = flat ? s.inset : 0, room = flat ? measure : s.bottom - s.top, q = min(s.size * 0.62, s.pitch * 0.46), gap = s.size * 0.2, half = min(q * 0.6, s.pitch * 0.24)
+        let chars = given.indices.map { i -> Character in given[i].isNewline ? " " : flat || given[i] == "’" && i > 0 && given[i - 1].isASCII && given[i - 1].isLetter ? given[i] : upright[given[i]] ?? given[i] }
+        let pieces = shape(chars, face.font(q), face.latin), kinds = chars.map { kind($0) }, one = q * (flat ? 1.06 : 1.12)
+        var out = SegLayout(); out.flat = flat; out.pitch = s.pitch; out.size = q
+        let wide = chars.indices.map { i -> CGFloat in
+            let w = pieces[i].reduce(0) { $0 + $1.adv }
+            switch kinds[i] {
+            case .space: return q * 0.3
+            case .point, .mark: return one * 0.66
+            case .open, .close: return min(w, q) * 0.8
+            case .side: return w
+            default: return max(one, min(w, q * widest))
+            }
+        }
+        // 不能拆开的一小团：洋文词，和跟在字后面的标点
+        var bits: [Range<Int>] = []
+        for i in chars.indices {
+            let stick = i > 0 && ([.point, .mark, .close].contains(kinds[i]) || kinds[i - 1] == .open || kinds[i] == .side && kinds[i - 1] == .side)
+            if stick, let l = bits.last { bits[bits.count - 1] = l.lowerBound..<i + 1 } else { bits.append(i..<i + 1) }
+        }
+        let long = bits.map { r in r.reduce(0) { $0 + wide[$1] } }
+        var at = 0, col = 0, y = from > start ? from + gap : start
+        out.carets = Array(repeating: .zero, count: chars.count + 1)
+        func row(_ r: Range<Int>, _ side: CGFloat) {
+            var v = y
+            for b in r { for i in bits[b] {
+                let across = flat ? (CGFloat(col) + 0.5) * s.pitch + side * half : -(CGFloat(col) + 0.5) * s.pitch - side * half
+                out.carets[i] = flat ? CGPoint(x: v, y: across - s.pitch / 2) : CGPoint(x: across, y: v)
+                if kinds[i] != .space {
+                    if flat {
+                        for p in pieces[i] {
+                            let fs = CTFontGetSize(p.font), name = CTFontCopyPostScriptName(p.font) as String
+                            out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: p.glyph, thin: p.thin), font: p.font, x: v + (p.x - pieces[i][0].x) + p.adv / 2 - (kinds[i] == .open ? q * 0.2 : 0), y: across, char: i, mid: CGPoint(x: p.adv / 2, y: q * 0.36)))
+                        }
+                    } else { place(pieces[i], i, kinds[i], across, v, wide[i], q, &out) }
+                }
+                v += wide[i]
+            } }
+        }
+        while at < bits.count {
+            let left = room - y
+            if y > start, left < one * 1.02 { out.height = max(out.height, flat ? 0 : y); col += 1; y = start; continue }
+            // 剩下的够不够在这一栏里分成两行
+            let all = long[at...].reduce(0, +); var m = at, sum: CGFloat = 0
+            while m < bits.count, sum + long[m] / 2 < all / 2 || m == at { sum += long[m]; m += 1 }
+            if max(sum, all - sum) <= left + 0.5 {
+                row(at..<m, -1); row(m..<bits.count, 1)
+                y += max(sum, all - sum); at = bits.count
+            } else {
+                func fill(_ a: Int) -> Int { var n = a, t: CGFloat = 0; while n < bits.count, t + long[n] <= left + 0.5 || n == a && y <= start { t += long[n]; n += 1 }; return n }
+                let a = fill(at)
+                if a == at { out.height = max(out.height, flat ? 0 : y); col += 1; y = start; continue }
+                let b = fill(a)
+                row(at..<a, -1); row(a..<b, 1)
+                out.height = max(out.height, flat ? 0 : room); at = b
+                if at < bits.count { col += 1; y = start } else { y = room }
+            }
+        }
+        out.next = y + gap
+        out.carets[chars.count] = flat ? CGPoint(x: y, y: CGFloat(col) * s.pitch) : CGPoint(x: -(CGFloat(col) + 0.5) * s.pitch, y: y)
+        out.height = flat ? CGFloat(col + 1) * s.pitch : max(out.height, y)
+        out.width = flat ? measure : CGFloat(col + 1) * s.pitch
         return out
     }
 
