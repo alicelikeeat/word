@@ -719,7 +719,7 @@ final class WordUITests: XCTestCase {
         (app.buttons["放进去"].exists ? app.buttons["放进去"] : app.buttons["排好放进去"]).tap(); sleep(4); XCTAssertTrue(title("甄士隐梦幻").exists); XCTAssertTrue(book("女娲氏炼石补天之时").exists); shot("h1-简体")
         app.buttons["目录"].tap(); sleep(2); XCTAssertTrue(app.buttons["看回繁体"].exists); shot("h2-目录"); app.buttons["分页-搜全书"].tap(); sleep(2)
         let f = app.textFields["搜什么"]; XCTAssertTrue(f.waitForExistence(timeout: 10)); if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { f.tap(); sleep(2) }; app.typeText("旧书"); sleep(3)
-        let hits = app.buttons.matching(identifier: "搜到的"); XCTAssertEqual(hits.count, 1); XCTAssertTrue(hits.firstMatch.label.contains("乾隆年间的旧书"), hits.firstMatch.label); shot("h3-搜"); hits.firstMatch.tap(); sleep(4)
+        let hits = app.buttons.matching(identifier: "搜到的"); _ = hits.firstMatch.waitForExistence(timeout: 20); XCTAssertEqual(hits.count, 1); XCTAssertTrue(hits.firstMatch.label.contains("乾隆年间的旧书"), hits.firstMatch.label); shot("h3-搜"); hits.firstMatch.tap(); sleep(4)
         XCTAssertTrue(book("也要把鞋子洗干净").exists); XCTAssertTrue(book("旋转乾坤").exists)
         app.buttons["目录"].tap(); sleep(2); app.buttons["分页-目录"].tap(); sleep(1); app.buttons["看回繁体"].tap(); sleep(3); XCTAssertTrue(book("也要把鞋子洗乾淨").exists); shot("h4-繁体")
         app.buttons["目录"].tap(); sleep(2); app.buttons["分页-目录"].tap(); sleep(1); app.buttons["繁体看成简体"].tap(); sleep(3); XCTAssertTrue(book("也要把鞋子洗干净").exists)
