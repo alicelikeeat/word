@@ -140,14 +140,14 @@ jobs:
           cat > /tmp/busy.py <<'S'
           import re, time
           t = open('/tmp/s.txt', errors='replace').read()
-          i = t.find('Thread_'); ls = t[i:].split('\n')
+          i = t.rfind('Thread_', 0, max(0, t.find('com.apple.main-thread'))); ls = t[i:].split('\n')
           b = [ls[0]]
           for l in ls[1:]:
               if re.match(r'\s+\d+ Thread_', l) or not l.strip(): break
               b.append(l)
           top = int(re.search(r'(\d+)', t[max(0, t.rfind('\n', 0, i)):i]).group(1))
           idle = sum(int(m.group(1)) for l in b for m in [re.search(r'(\d+) mach_msg2?_trap', l)] if m)
-          print('@@抽查', time.strftime('%H:%M:%S'), '一共', top, '闲着', idle)
+          print('@@抽查', time.strftime('%H:%M:%S'), '一共', top, '闲着', idle, '等显卡', 'nextDrawable' in '\n'.join(b))
           if idle < top * .5:
               for l in b:
                   m = re.search(r'(\d+) (.*)', l)
