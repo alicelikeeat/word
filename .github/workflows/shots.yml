@@ -1,0 +1,42 @@
+name: Glass shots
+# 只在这一个试验分支上跑，拍几张图和两段录像，不发布任何东西
+on:
+  push:
+    branches: [try/ether-glass]
+permissions: { contents: read }
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1); sudo xcode-select -s "$X/Contents/Developer"; xcodebuild -version
+          mkdir -p Ether.app shots
+          xcrun -sdk iphonesimulator swiftc -O -parse-as-library -swift-version 5 -target "$(uname -m)-apple-ios26.0-simulator" App.swift -o Ether.app/Ether
+          cp Info.plist res/* Ether.app/ && codesign -s - Ether.app
+      - name: Shoot
+        run: |
+          U=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; c=[x for k,v in sorted(d.items()) if 'iOS-26' in k for x in v if x['name'].startswith('iPhone')]; p=[x for x in c if x['name'].endswith('Pro')]; x=(p or c)[-1]; print(x['udid']); print(x['name'],file=sys.stderr)")
+          for n in 1 2 3; do perl -e 'alarm 360; exec @ARGV' xcrun simctl bootstatus "$U" -b > boot.log && break; xcrun simctl shutdown "$U" || true; sleep 5; done; tail -1 boot.log
+          xcrun simctl install "$U" Ether.app
+          B=dev.sample.etherglass
+          go() { n=$1; shift; xcrun simctl terminate "$U" $B 2>/dev/null || true; xcrun simctl launch "$U" $B "$@"; sleep 9; xcrun simctl io "$U" screenshot "shots/$n.png"; }
+          go warm -mode still
+          for s in shan yue xia; do go still-$s-clear -mode still -scene $s -glass clear; done
+          go still-shan-white -mode still -scene shan -glass white
+          go still-yue-regular -mode still -scene yue -glass regular
+          go still-shan-regular -mode still -scene shan -glass regular
+          for t in 1.6 3.6 5.6 7.4; do go melt-$t -mode melt -scene yue -glass clear -t $t; done
+          go melt-xia -mode melt -scene xia -glass clear -t 5.6
+          film() { n=$1; shift; xcrun simctl terminate "$U" $B || true; xcrun simctl io "$U" recordVideo --codec h264 --force "shots/$n.mp4" & R=$!; sleep 3; xcrun simctl launch "$U" $B "$@"; sleep 16; kill -INT $R; wait $R || true; }
+          film melt -mode melt -scene yue -glass clear
+          film system -mode system -scene shan -glass clear
+          xcrun simctl spawn "$U" log show --last 5m --predicate 'process == "Ether" AND messageType >= error' 2>/dev/null | tail -20 || true
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 14 }
