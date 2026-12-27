@@ -488,7 +488,7 @@ struct SizeRule: View {
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                     if !on { on = true; desk.sizing(true) }
                     var to = r.lowerBound + min(1, max(0, v.location.x / w)) * (r.upperBound - r.lowerBound)
-                    if abs(to - 1) < 0.035 { to = 1 }
+                    if abs(to - 1) < 0.035 { to = 1 }; if to < r.lowerBound + 0.03 { to = r.lowerBound }; if to > r.upperBound - 0.03 { to = r.upperBound }
                     desk.wear(zoom: to)
                 }.onEnded { _ in on = false; desk.sizing(false) })
             }

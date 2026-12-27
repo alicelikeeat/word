@@ -580,8 +580,7 @@ final class WordUITests: XCTestCase {
         for i in 0..<60 {
             on(true)
             let n = Int(probe[11]) ?? -1; if n != seen.last { seen.append(n); print("连着 到了第", n, "页", probe) }
-            let t = book("第三回").frame
-            if !seam, book("第三回").exists, t.minY > 80, t.minY < app.frame.height * 0.75 { seam = true; sleep(3); shot("a0-章与章相接") }
+            if !seam, book("第三回").exists, case let t = book("第三回").frame, t.minY > 80, t.minY < app.frame.height * 0.75 { seam = true; sleep(3); shot("a0-章与章相接") }
             if n == 7 || seen.count > 1 && i > 3 && probe[9] == "end" { break }
             if n >= 6, i > 8 { let was = probe[9]; on(true); on(true); if probe[9] == was { break } }
         }
@@ -599,7 +598,7 @@ final class WordUITests: XCTestCase {
         for _ in 0..<20 where probe[11] != "2" { on(true) }; on(true, 0.3); sleep(3)
         let line = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.first { $0.frame.minY > 150 && $0.frame.minY < 600 }, words = String((line?.label ?? "").prefix(12)), y = line?.frame.minY ?? 0; print("连着 停在", words, y, probe); shot("a4-关掉以前")
         app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 60)); sleep(5)
-        print("连着 再开", probe); shot("a5-再开"); XCTAssertEqual(probe[11], "2"); if !words.isEmpty { XCTAssertLessThan(abs(book(words).frame.minY - y), 30, "没停在原处") }
+        print("连着 再开", probe); shot("a5-再开"); XCTAssertEqual(probe[11], "2"); if !words.isEmpty { XCTAssertTrue(book(words).exists, "停的地方不对"); XCTAssertLessThan(abs(book(words).frame.minY - y), 30, "没停在原处") }
         app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(1); app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
     }
 
@@ -612,7 +611,7 @@ final class WordUITests: XCTestCase {
             app.buttons["宇宙"].tap(); let r = app.descendants(matching: .any).matching(identifier: "字号").firstMatch; XCTAssertTrue(r.waitForExistence(timeout: 10)); sleep(1); if x == 1 { shot("b0-滑杆") }
             // 两头各是一个「字」，中间是滑杆
             let f = r.frame, a = f.minX + 20 + 15 + 14, b = f.maxX - 20 - 27 - 14, o = app.coordinate(withNormalizedOffset: .zero), now = (CGFloat(Int(probe[13]) ?? 100) / 100 - 0.8) / 0.8
-            o.withOffset(CGVector(dx: a + (b - a) * now, dy: f.midY)).press(forDuration: 0.1, thenDragTo: o.withOffset(CGVector(dx: a + (b - a) * x + (x == 1 ? 8 : x == 0 ? -8 : 0), dy: f.midY))); sleep(2)
+            o.withOffset(CGVector(dx: a + (b - a) * now, dy: f.midY)).press(forDuration: 0.1, thenDragTo: o.withOffset(CGVector(dx: a + (b - a) * x + (x == 1 ? 24 : x == 0 ? -24 : 0), dy: f.midY))); sleep(2)
             app.buttons["好了"].tap(); sleep(3)
         }
         func top() -> String { let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.filter { $0.frame.maxY > 90 }.min { $0.frame.minY < $1.frame.minY }; return String((l?.label ?? "").prefix(10)) }
