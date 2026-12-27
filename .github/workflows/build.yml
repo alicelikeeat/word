@@ -132,11 +132,34 @@ jobs:
           # 先编译完再测，两样挤在一起，模拟器会慢到连不上
           xcodebuild build-for-testing "${O[@]}" > build.log 2>&1 || { grep -E "error" build.log; tail -20 build.log; exit 1; }
           grep -E "warning: .*Sources" build.log | sort -u || true
+          cat > /tmp/busy.py <<'S'
+          import re, time
+          t = open('/tmp/s.txt', errors='replace').read()
+          i = t.find('Thread_'); ls = t[i:].split('\n')
+          b = [ls[0]]
+          for l in ls[1:]:
+              if re.match(r'\s+\d+ Thread_', l) or not l.strip(): break
+              b.append(l)
+          top = int(re.search(r'(\d+)', t[max(0, t.rfind('\n', 0, i)):i]).group(1))
+          idle = sum(int(m.group(1)) for l in b for m in [re.search(r'(\d+) mach_msg2?_trap', l)] if m)
+          print('@@抽查', time.strftime('%H:%M:%S'), '一共', top, '闲着', idle)
+          if idle < top * .5:
+              for l in b:
+                  m = re.search(r'(\d+) (.*)', l)
+                  if m and int(m.group(1)) > top * .3: print('@@  ', m.group(1), m.group(2)[:150])
+          S
+          touch busy.txt
+          ( set +e +o pipefail; while true; do sleep 10; P=$(pgrep -x Word | head -1); [ -z "$P" ] && { echo "@@没在跑 $(date +%T) 负载 $(sysctl -n vm.loadavg)" >> busy.txt; continue; }
+              S=$(date +%s); perl -e 'alarm 60; exec @ARGV' sample "$P" 1 -file /tmp/s.txt >/dev/null 2>&1
+              echo "@@抽查用了 $(( $(date +%s) - S )) 秒 负载 $(sysctl -n vm.loadavg)" >> busy.txt
+              python3 /tmp/busy.py >> busy.txt 2>&1
+            done ) &
+          W=$!; trap 'kill $W || true; tail -c 90000 busy.txt' EXIT
           for n in 1 2 3; do
             rm -rf result.xcresult; ok=0
             xcodebuild test-without-building "${O[@]}" -resultBundlePath result.xcresult ${{ matrix.only }} \
-              -retry-tests-on-failure -test-iterations 2 2>&1 | tee test.log \
-              | grep -E "error|材料读入|没打进去|没看见|没有键盘|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|沉浸|说了原因|Test Case|failed|passed|TEST" | tail -400 || ok=1
+              -test-iterations 3 2>&1 | tee test.log \
+              | grep -E "^    t = |error|材料读入|没打进去|没看见|没有键盘|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|沉浸|说了原因|Test Case|failed|passed|TEST" | while IFS= read -r l; do echo "$(date +%T) $l"; done | tail -1500 || ok=1
             [ $ok = 0 ] && exit 0
             # 只有测试程序自己没启动起来、一条测试都没跑，才重开模拟器再来；测试真的没过就是没过
             grep -q "failed to initialize for UI testing" test.log && ! grep -q "Test Case.*started" test.log || exit 1
