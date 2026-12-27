@@ -115,7 +115,8 @@ jobs:
           test -f Payload/Word.app/Metadata.appintents/extract.actionsdata      # 快捷指令认得出来
           python3 -c "import json; d=json.load(open('Payload/Word.app/Metadata.appintents/extract.actionsdata')); print('快捷指令', sorted(d['actions']))"
           ls Payload/Word.app/*.ttf Payload/Word.app/*.otf Payload/Word.app/*-OFL.txt Payload/Word.app/*-APL.txt
-          test $(ls Payload/Word.app/*.[ot]tf | wc -l) = $(ls Sources/Fonts | wc -l) && test $(ls Payload/Word.app/*-[OA]*L.txt | wc -l) = $(ls Sources/Licenses | wc -l)
+          test $(ls Payload/Word.app/*.[ot]tf | wc -l) = $(ls Sources/Fonts | wc -l)
+          for f in Sources/Licenses/*; do test -f "Payload/Word.app/$(basename "$f")" || { echo "没带上 $f"; exit 1; }; done
           plutil -p Payload/Word.app/Info.plist | grep -E "Version|MinimumOS"
           zip -qry "Word-v$VER-unsigned.ipa" Payload && ls -lh *.ipa
       - uses: actions/upload-artifact@v4
