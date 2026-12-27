@@ -308,7 +308,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 铜锈擦亮过的几处
     private var rubs: [(at: SIMD2<Float>, row: Float, force: Float)] = []
     /// 有几个题目上的字正在动，给测试看
-    var moving: Int { live.values.filter { $0.act > -0.5 }.count }
+    private(set) var moving = 0
 
     private func near(_ p: SIMD2<Float>, _ id: Int) -> Bool {
         guard let s = board.scroll(id) else { return false }
@@ -317,7 +317,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 立刻静下来
     private func still() {
         for key in live.keys where live[key]!.act != -1 { live[key]!.act = -1 }
-        due = []; actEnd = 0; actNext = 0; press = 0; finger = nil; rubs = []; fillInstances()
+        due = []; actEnd = 0; actNext = 0; moving = 0; press = 0; finger = nil; rubs = []; fillInstances()
     }
     /// 量好了的，一个接一个动起来
     private func start(_ t: Float) {
@@ -331,6 +331,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let at = max(t, 0.001, actNext)
             live[key]!.act = at; actNext = at + step; actEnd = max(actEnd, at + (live[key]!.skin?.lasts ?? 3))
         }
+        moving = live.values.filter { $0.act > -0.5 }.count
         fillInstances()
     }
     /// 按住题目：这几个字从头再做一遍
@@ -438,7 +439,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             live[key]!.t0 = 0; live[key]!.dur = 0; live[key]!.a0 = 1; live[key]!.a1 = 1; live[key]!.born = -1
             if live[key]!.act > -1.5 { live[key]!.act = -1 }
         }
-        atlas?.settled(); epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0; actEnd = 0; actNext = 0
+        atlas?.settled(); epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0; actEnd = 0; actNext = 0; moving = 0
         fillInstances()
     }
 

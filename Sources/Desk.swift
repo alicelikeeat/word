@@ -17,6 +17,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var far = false
     private(set) var universe = Universe()
     private(set) var frames = 0
+    private(set) var moving = 0
     var picking = false { didSet { if picking { hint = false; materials = Multiverse.materials } } }
     /// 正在台子上做一份新材质
     var making = false { didSet { if making { stopWriting() } } }
@@ -1316,6 +1317,7 @@ final class Desk: NSObject, UITextViewDelegate {
         if far != view.isFar { far = view.isFar }
         if writing { placePen() }
         syncUniverse()
+        if moving != view.moving { moving = view.moving }
         if still { frames = view.frames; save() }
     }
 
