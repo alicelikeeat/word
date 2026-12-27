@@ -662,7 +662,8 @@ final class Desk: NSObject, UITextViewDelegate {
         guard let s = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
         let st = paper.streams[s], from = word(st.id).flatMap { paper.whereIs($0) }, page = from.flatMap { f in st.segs.first { $0.id == f.seg }?.page } ?? st.page
         var go = from == nil, chars: [Character] = []; airy = []
-        for g in st.segs where g.page == page && (g.ink == .print || g.ink == .mine) {
+        let twice = st.twice
+        for g in st.segs where g.page == page && (g.ink == .print || g.ink == .mine) && !twice.contains(g.id) {
             var a = 0
             if !go { guard g.id == from?.seg else { continue }; go = true; a = Sentence.whole(g.chars, at: min(from!.index, max(0, g.chars.count - 1))).lowerBound }
             let seen = st.shown(g)
