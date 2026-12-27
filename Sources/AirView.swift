@@ -1,0 +1,230 @@
+import MetalKit
+import SwiftUI
+import UIKit
+
+/// 空灵模式的画面：只画眼前那几十个字，全静了就停
+final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
+    private struct Glyph { var at: SIMD2<Float>, size: Float, born: Float, gone: Float, seed: Float, trace: Float, slice: Float }
+    private static let side = 256, em: CGFloat = 140, room = 96
+    let air: Air
+    private var queue: MTLCommandQueue?, pipe: MTLRenderPipelineState?, sheet: MTLTexture?
+    /// 每个字住在第几张小图，上次什么时候用过
+    private var slots: [Character: (slice: Int, used: Int)] = [:], making: Set<Character> = [], ready: [(Character, [UInt8])] = []
+    private let bench = DispatchQueue(label: "air", qos: .userInitiated, attributes: .concurrent)
+    private var turn = 0, last = 0.0
+    let ring = CAShapeLayer(), aim = CAShapeLayer()
+    private let pen = UITextView()
+    /// 画过多少张，给测试看
+    private(set) var frames = 0
+
+    init(_ a: Air) {
+        air = a
+        super.init(frame: .zero, device: MTLCreateSystemDefaultDevice())
+        a.view = self; delegate = self; isOpaque = false; layer.isOpaque = false; backgroundColor = .clear; clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        colorPixelFormat = .bgra8Unorm; preferredFramesPerSecond = 60; enableSetNeedsDisplay = false; accessibilityIdentifier = "空灵"
+        isAccessibilityElement = true
+        guard let device, let lib = device.makeDefaultLibrary() else { return }
+        queue = device.makeCommandQueue()
+        let d = MTLRenderPipelineDescriptor(); d.vertexFunction = lib.makeFunction(name: "airV"); d.fragmentFunction = lib.makeFunction(name: "airF")
+        let c = d.colorAttachments[0]!; c.pixelFormat = colorPixelFormat; c.isBlendingEnabled = true; c.sourceRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .one; c.destinationRGBBlendFactor = .oneMinusSourceAlpha; c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        pipe = try? device.makeRenderPipelineState(descriptor: d)
+        let t = MTLTextureDescriptor(); t.textureType = .type2DArray; t.pixelFormat = .rgba8Unorm; t.width = Self.side; t.height = Self.side; t.arrayLength = Self.room; t.mipmapLevelCount = 4; t.usage = .shaderRead; t.storageMode = .shared
+        sheet = device.makeTexture(descriptor: t)
+        for l in [ring, aim] { l.fillColor = nil; l.lineWidth = 1.4; layer.addSublayer(l) }
+        pen.frame = CGRect(x: 0, y: -80, width: 40, height: 40); pen.alpha = 0.01; pen.delegate = self; pen.autocorrectionType = .no; pen.accessibilityIdentifier = "空灵的笔"; addSubview(pen)
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
+    }
+    required init(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() { super.layoutSubviews(); air.lay(bounds.size); wake() }
+    func wake() { if isPaused || last == 0 { last = CACurrentMediaTime(); isPaused = false } }
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { wake() }
+
+    @objc private func tap(_ g: UITapGestureRecognizer) { air.tapped(g.location(in: self)) }
+    override func touchesBegan(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesBegan(ts, with: e); air.touch(ts.first?.location(in: self)) }
+    override func touchesMoved(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesMoved(ts, with: e); air.touch(ts.first?.location(in: self)) }
+    override func touchesEnded(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesEnded(ts, with: e); air.touch(nil) }
+    override func touchesCancelled(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesCancelled(ts, with: e); air.touch(nil) }
+
+    func type() { pen.becomeFirstResponder() }
+    func rest() { pen.resignFirstResponder(); air.stopTyping() }
+    func textViewDidChange(_ t: UITextView) { if t.markedTextRange == nil { air.typed(t.text) } }
+
+    // MARK: 字的小图
+
+    /// 要用的字先备好；没备好的过一会儿才浮出来
+    private func slot(_ c: Character) -> Int? {
+        if let s = slots[c] { slots[c]!.used = turn; return s.slice }
+        guard !making.contains(c), making.count < 12 else { return nil }
+        making.insert(c); let font = air.font
+        bench.async { [weak self] in let d = AirView.draw(c, font); DispatchQueue.main.async { self?.ready.append((c, d)); self?.wake() } }
+        return nil
+    }
+    private func settle() {
+        guard let sheet, !ready.isEmpty else { return }
+        for (c, all) in ready {
+            making.remove(c); var at = slots.count
+            if at >= Self.room { guard let old = slots.min(by: { $0.value.used < $1.value.used }), old.value.used < turn - 3 else { continue }; at = old.value.slice; slots[old.key] = nil }
+            var from = 0, n = Self.side
+            for m in 0..<4 { all.withUnsafeBytes { sheet.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: m, slice: at, withBytes: $0.baseAddress! + from, bytesPerRow: n * 4, bytesPerImage: n * n * 4) }; from += n * n * 4; n /= 2 }
+            slots[c] = (at, turn)
+        }
+        ready = []
+    }
+
+    /// 四格：形状、离笔画边多远、糊开一点、糊开很多；再缩三级
+    private static func draw(_ c: Character, _ font: UIFont) -> [UInt8] {
+        let n = side, big = font.withSize(em * 0.92)
+        var raw = [UInt8](repeating: 0, count: n * n)
+        raw.withUnsafeMutableBytes { p in
+            guard let g = CGContext(data: p.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+            let l = CTLineCreateWithAttributedString(NSAttributedString(string: String(c), attributes: [.font: big, .foregroundColor: UIColor.white])), b = CTLineGetImageBounds(l, g)
+            let mark = "，。、；：？！,.;:?!…—".contains(c), adv = CTLineGetTypographicBounds(l, nil, nil, nil)
+            g.textPosition = mark ? CGPoint(x: (CGFloat(n) - adv) / 2, y: CGFloat(n) / 2 - em * 0.38) : CGPoint(x: CGFloat(n) / 2 - b.midX, y: CGFloat(n) / 2 - b.midY)
+            CTLineDraw(l, g)
+        }
+        let a = raw.map { Float($0) / 255 }; var i1 = a.map { $0 > 0.5 ? Float(1e12) : 0 }, o1 = a.map { $0 > 0.5 ? Float(0) : 1e12 }
+        relief_edt(&i1, Int32(n)); relief_edt(&o1, Int32(n))
+        var b1 = a, b2 = a, t = [Float](repeating: 0, count: n * n); relief_blur(&b1, Int32(n), 5.6, &t); relief_blur(&b2, Int32(n), 14, &t)
+        var out = [UInt8](repeating: 0, count: n * n * 4)
+        for i in 0..<n * n {
+            let s = a[i] > 0.02 && a[i] < 0.98 ? a[i] - 0.5 : a[i] > 0.5 ? i1[i].squareRoot() - 0.5 : 0.5 - o1[i].squareRoot()
+            out[i * 4] = raw[i]; out[i * 4 + 1] = UInt8(max(0, min(255, 128 + s * 5))); out[i * 4 + 2] = UInt8(max(0, min(255, b1[i] * 255))); out[i * 4 + 3] = UInt8(max(0, min(255, b2[i] * 255)))
+        }
+        var all = out, was = out, m = n
+        for _ in 0..<3 {
+            let h = m / 2; var next = [UInt8](repeating: 0, count: h * h * 4)
+            for y in 0..<h { for x in 0..<h { for k in 0..<4 { let i = (y * 2 * m + x * 2) * 4 + k; next[(y * h + x) * 4 + k] = UInt8((Int(was[i]) + Int(was[i + 4]) + Int(was[i + m * 4]) + Int(was[i + m * 4 + 4]) + 2) / 4) } } }
+            all += next; was = next; m = h
+        }
+        return all
+    }
+
+    // MARK: 画
+
+    #if DEBUG
+    /// 截图用：走到这一秒就停住
+    private static let moment: Double? = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-moment").flatMap { $0 + 1 < a.count ? Double(a[$0 + 1]) : nil } }()
+    #else
+    private static let moment: Double? = nil
+    #endif
+
+    func draw(in view: MTKView) {
+        guard let queue, let pipe, let sheet, bounds.width > 60, let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return }
+        turn += 1; frames += 1; settle(); air.cool()
+        let t = CACurrentMediaTime(); var dt = min(0.05, max(0, t - last)); last = t
+        if let m = Self.moment { dt = min(dt, max(0, m - air.now)) }
+        let busy = air.tick(dt), now = air.now
+        var g: [Glyph] = [], waiting = false; let s = Float(air.glyph)
+        func put(_ c: Character, _ x: Double, _ y: Double, _ size: Float, _ born: Double, _ gone: Double, _ seed: Double, _ trace: Double) {
+            guard let k = slot(c) else { waiting = true; return }
+            // 减弱动态效果的时候只淡入淡出，不洇也不流
+            g.append(Glyph(at: SIMD2(Float(x), Float(y)), size: size, born: Float(Air.gentle ? 9 : born), gone: Float(Air.gentle && gone >= 0 ? gone + 2 : gone), seed: Float(seed), trace: Float(trace), slice: Float(k)))
+        }
+        func one(_ b: Air.Bit) {
+            guard let a = b.born, a <= now else { if b.born != nil { waiting = true }; return }
+            let tr = air.trace(b), gone = b.out.map { now - $0 } ?? -1
+            if gone > air.look.life, tr <= 0 { return }
+            let p = air.spot(b); put(b.char, p.x, p.y, s, now - a, gone, b.seed, tr)
+            if let m = b.mark, m != " " { put(m, p.x + air.glyph * 0.5, p.y + air.glyph * 0.42, s * 0.8, now - a, gone, b.seed + 5, tr) }
+        }
+        if let i = air.aiming { let p = air.mark(i), c = Array("静心看这里")[i]; put(c, p.x, p.y, s, air.aimed + 0.4, -1, 3, 1) }
+        else {
+            for i in air.window where !air.ended || air.kept.contains(air.bits[i].line) || air.bits[i].out != nil { one(air.bits[i]) }
+            air.mine.forEach(one); air.ghosts.forEach(one)
+            // 后面几个字先备着
+            for i in air.window.suffix(18) { _ = slot(air.bits[i].char); if let m = air.bits[i].mark, m != " " { _ = slot(m) } }
+        }
+        rings()
+        if !g.isEmpty, let ib = device?.makeBuffer(bytes: g, length: g.count * MemoryLayout<Glyph>.stride), let enc = cb.makeRenderCommandEncoder(descriptor: pass) {
+            var u = SIMD4<Float>(Float(bounds.width), Float(bounds.height), Float(contentScaleFactor), air.look.number)
+            enc.setRenderPipelineState(pipe); enc.setVertexBuffer(ib, offset: 0, index: 0); enc.setVertexBytes(&u, length: 16, index: 1); enc.setFragmentBytes(&u, length: 16, index: 1); enc.setFragmentTexture(sheet, index: 0)
+            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: g.count); enc.endEncoding()
+        } else { cb.makeRenderCommandEncoder(descriptor: pass)?.endEncoding() }
+        cb.present(drawable); cb.commit()
+        let hot = ProcessInfo.processInfo.isLowPowerModeEnabled || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue, fps = hot || air.seeing ? 30 : 60
+        if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
+        accessibilityLabel = air.bits.isEmpty ? "" : String(air.bits[air.window].filter { $0.born != nil && $0.out == nil }.map(\.char)) + String(air.mine.map(\.char))
+        accessibilityValue = "\(air.reached)|\(air.kept.count)|\(air.ended ? "end" : "read")|\(frames)"
+        if !busy, !waiting, making.isEmpty, ready.isEmpty { isPaused = true }
+    }
+
+    /// 留下的句子旁边点着朱圈
+    private func rings() {
+        let p = UIBezierPath(), r = CGFloat(air.glyph) * 0.055
+        if !air.ended { for i in air.window where air.kept.contains(air.bits[i].line) { let b = air.bits[i]; p.append(UIBezierPath(arcCenter: CGPoint(x: b.x + air.glyph * 0.72, y: b.y), radius: r + 1.5, startAngle: 0, endAngle: .pi * 2, clockwise: true)) } }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        ring.path = p.isEmpty ? nil : p.cgPath; ring.strokeColor = UIColor(red: 0.78, green: 0.26, blue: 0.18, alpha: 0.9).cgColor
+        CATransaction.commit()
+    }
+}
+
+struct AirPaper: UIViewRepresentable {
+    let air: Air
+    func makeUIView(context: Context) -> AirView { AirView(air) }
+    func updateUIView(_ v: AirView, context: Context) {}
+}
+
+/// 空灵模式的一屏：纸、字，和几秒后自己隐去的几样开关
+struct AirScreen: View {
+    let air: Air, close: (Air) -> Void
+    @State private var tools = false
+
+    var body: some View {
+        let light = air.look.dark
+        ZStack(alignment: .bottom) {
+            ground
+            AirPaper(air: air).ignoresSafeArea()
+            VStack(spacing: 10) {
+                if !air.said.isEmpty { Text(air.said).font(Kit.font(15)).foregroundStyle(light ? Color.white.opacity(0.72) : Kit.ink.opacity(0.72)).multilineTextAlignment(.center).padding(.horizontal, 30).transition(.opacity).accessibilityIdentifier("空灵说明") }
+                if tools { panel.transition(.opacity.combined(with: .offset(y: 12))) }
+                else if !air.writing {
+                    HStack {
+                        mark("回到书里", "出") { air.view?.rest(); air.close(); close(air) }
+                        Spacer()
+                        mark("质感和读法", "调") { tools = true }
+                    }.padding(.horizontal, 22).opacity(0.55)
+                }
+            }.padding(.bottom, 14)
+        }
+        .animation(.easeOut(duration: 0.3), value: air.said).animation(.easeOut(duration: 0.24), value: tools)
+        .statusBarHidden().persistentSystemOverlays(.hidden)
+        .overlay(alignment: .topTrailing) { if air.writing { Button { air.view?.rest() } label: { Text("写好了").font(Kit.font(18)).foregroundStyle(Kit.red).padding(.horizontal, 18).frame(height: 46).contentShape(.rect) }.buttonStyle(Press()).sheet().padding(16).accessibilityIdentifier("写好了") } }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private var ground: some View {
+        GeometryReader { g in
+            Image(uiImage: Self.photo(air.look)).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped()
+                .overlay { if air.look == .water { Color.black.opacity(0.06) } }
+        }.ignoresSafeArea().allowsHitTesting(false)
+    }
+    private static var photos: [Air.Look: UIImage] = [:]
+    private static func photo(_ l: Air.Look) -> UIImage {
+        if let i = photos[l] { return i }
+        let i = Photos.image(Library.folder.appending(path: "\(l.ground)/base.jpg")).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage(); photos[l] = i; return i
+    }
+
+    private func mark(_ name: String, _ t: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Text(t).font(Kit.font(18)).foregroundStyle(air.look.dark ? Color(red: 0.86, green: 0.72, blue: 0.46) : Kit.red).frame(width: 34, height: 34).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(air.look.dark ? Color(red: 0.86, green: 0.72, blue: 0.46) : Kit.red, lineWidth: 1.2)).frame(width: 48, height: 48).contentShape(.rect) }
+            .buttonStyle(Press()).accessibilityLabel(name).accessibilityIdentifier(name)
+    }
+
+    private var panel: some View {
+        @Bindable var air = air
+        return VStack(spacing: 4) {
+            HStack(spacing: 0) { ForEach(Air.Look.allCases) { l in pick(l.rawValue, air.look == l, "质感-") { air.look = l } } }
+            Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
+            HStack(spacing: 0) { ForEach(Air.Way.allCases) { w in pick(w.rawValue, air.way == w, "读法-") { air.choose(w) }.opacity(w == .eyes && !Air.canSee ? 0.4 : 1) } }
+            if air.way == .auto {
+                HStack(spacing: 14) { Text("慢").font(Kit.font(15)); Slider(value: $air.speed, in: 1...8).tint(Kit.red).accessibilityIdentifier("空灵快慢"); Text("快").font(Kit.font(15)) }.padding(.horizontal, 20).frame(height: 44)
+            }
+            if air.way == .eyes { Text(air.off.map { "上回认眼睛，大约差 \(String(format: "%.1f", $0)) 厘米。画面不存，也不传出去" } ?? "画面不存，也不传出去").font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 16).padding(.vertical, 8) }
+            Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
+            pick("收起", false, "空灵-") { tools = false }
+        }.sheet().padding(.horizontal, 24)
+    }
+    private func pick(_ t: String, _ on: Bool, _ id: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Text(t).font(Kit.font(18)).foregroundStyle(on ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 48).contentShape(.rect) }.buttonStyle(Press()).accessibilityIdentifier(id + t).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}

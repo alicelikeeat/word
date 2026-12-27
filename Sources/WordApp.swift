@@ -45,6 +45,7 @@ struct RootView: View {
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
         .animation(.easeOut(duration: 0.18), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
+        .fullScreenCover(item: $desk.air) { AirScreen(air: $0) { desk.closeAir($0) } }
         .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
         .fullScreenCover(isPresented: $desk.rubbing) { RubberView(into: desk.rubInto) { desk.gotRubbing($0) } }
         .onOpenURL { desk.open(file: $0) }
@@ -234,6 +235,7 @@ struct Dock: View {
             }
             // 沉浸时别的印都收走，只在角上留淡淡一方，点它出来
             if phase == .idle, desk.calm, desk.turnable { Stamp(image: desk.across ? "seal-down" : "seal-across", name: desk.across ? "竖排" : "横排", size: 32, caption: false) { desk.flip() }.opacity(0.4) }
+            if phase == .idle, desk.calm { Stamp(image: "seal-air", name: "空灵", size: 32, caption: false, id: "空灵模式") { desk.openAir() }.opacity(0.4) }
             if phase == .idle, desk.calm { Stamp(image: "seal-calm", name: "离开沉浸阅读", size: 32, caption: false) { desk.immerse(false) }.opacity(0.4) }
             if phase == .idle, !desk.calm {
                 Stamp(image: "seal-calm", name: "沉浸", size: 32, caption: desk.hint, id: "沉浸阅读") { desk.immerse(true) }

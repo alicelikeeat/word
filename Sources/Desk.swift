@@ -646,6 +646,43 @@ final class Desk: NSObject, UITextViewDelegate {
         return nil
     }
 
+    // MARK: 空灵模式
+
+    var air: Air?
+    /// 空灵里第几个字，是书上哪一段的第几个
+    @ObservationIgnored private var airy: [(seg: Int, at: Int)] = []
+
+    /// 从眼前读到的这个字起，到这一章（这一卷）完
+    func openAir() {
+        endNoting(); stopWriting(); clearChoice(); footnote = nil; aloud.stop()
+        guard let s = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
+        let st = paper.streams[s], from = word(st.id).flatMap { paper.whereIs($0) }, page = from.flatMap { f in st.segs.first { $0.id == f.seg }?.page } ?? st.page
+        var go = from == nil, chars: [Character] = []; airy = []
+        for g in st.segs where g.page == page && (g.ink == .print || g.ink == .mine) {
+            var a = 0
+            if !go { guard g.id == from?.seg else { continue }; go = true; a = Sentence.whole(g.chars, at: min(from!.index, max(0, g.chars.count - 1))).lowerBound }
+            for i in a..<max(a, g.chars.count) { chars.append(g.chars[i]); airy.append((g.id, i)) }
+            chars.append("\n"); airy.append((g.id, max(0, g.chars.count - 1)))
+        }
+        guard chars.contains(where: { $0.isLetter || $0.isNumber }) else { return say("这里没有字可读了") }
+        let f = Multiverse.face(for: .title, in: st), font = f.ps.isEmpty ? Multiverse.face("kai") : f
+        air = Air(title: st.title, chars: chars, font: font.font(60)); buzz()
+    }
+
+    /// 出来：停在刚才读到的地方。接着写了的，和留下的句子一起存成新的一卷；书上的字不动
+    func closeAir(_ a: Air) {
+        air = nil
+        if airy.indices.contains(a.reached) || a.reached >= airy.count, let l = airy.isEmpty ? nil : airy[min(a.reached, airy.count - 1)], let b = view.board.box(l.seg) {
+            view.show(view.board.rects(b, l.at..<l.at + 1), in: b.stream)
+        }
+        let k = a.keepsake
+        guard !k.mine.isEmpty else { return }
+        var segs = k.kept.isEmpty ? [] : [paper.makeSeg(.print, k.kept)]; segs.append(paper.makeSeg(.mine, k.mine))
+        let i = paper.addStream(title: "", x: 0, y: 0, segs: segs, universe: Form.page.dress)
+        refresh(animated: false); view.stock(paper.streams.map(\.universe.material)) { }
+        _ = i; save(); say("写下的存成新的一卷了，在最下面")
+    }
+
     // MARK: 查字
 
     /// 圈着的这几个字能不能查：圈得短才查

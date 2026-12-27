@@ -708,6 +708,24 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(app.buttons["查字"].waitForExistence(timeout: 5)); app.buttons["查字"].tap(); sleep(4); shot("e8-查字")
     }
 
+    /// 空灵模式：三种质感各停在出来的一刻和散到一半；留一句、停住、读完接着写，出来停在读到的地方
+    func testAir() {
+        func open(_ a: [String]) { app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"] + a; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); XCTAssertTrue(app.buttons["空灵模式"].waitForExistence(timeout: 10)); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)) }
+        var air: XCUIElement { app.otherElements["空灵"] }
+        func v(_ i: Int) -> String { (air.value as? String ?? "").components(separatedBy: "|")[safe: i] ?? "" }
+        func pick(_ n: String...) { app.buttons["质感和读法"].tap(); sleep(1); for x in n { app.buttons[x].tap(); sleep(1) }; app.buttons["空灵-收起"].tap() }
+        for (i, l) in ["墨", "金", "水"].enumerated() {
+            for (k, m) in ["2.2", "9.5"].enumerated() { open(["-moment", m]); pick("质感-\(l)"); sleep(14); shot("g\(i)-\(l)-\(k == 0 ? "浮出来" : "散到一半")"); print("空灵", l, m, air.label, air.value ?? "") }
+        }
+        open([]); sleep(4); app.buttons["质感和读法"].tap(); sleep(1); shot("g3-开关"); app.sliders["空灵快慢"].adjust(toNormalizedSliderPosition: 1); app.buttons["空灵-收起"].tap(); sleep(6)
+        at(0.5, 0.93).tap(); sleep(6); let a = v(3); sleep(3); print("空灵 停住", a, v(3), air.value ?? ""); XCTAssertEqual(v(3), a, "停住了还在画"); let w = v(0); at(0.5, 0.93).tap(); sleep(3); XCTAssertNotEqual(v(0), w)
+        // 留一句，读到完，接着写
+        at(0.82, 0.3).tap(); sleep(1); print("空灵 留下", air.value ?? "")
+        for _ in 0..<60 where v(2) != "end" { sleep(2) }; XCTAssertEqual(v(2), "end", "没读完 \(air.value ?? "")"); sleep(4); shot("g4-读完")
+        at(0.5, 0.5).tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(1); app.typeText("夜里又读了一遍"); sleep(6); shot("g5-接着写"); XCTAssertTrue(air.label.contains("夜里又读了一遍"), air.label)
+        app.buttons["写好了"].tap(); sleep(2); app.buttons["回到书里"].tap(); sleep(4); shot("g6-出来"); app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["看全部"].tap(); sleep(4); XCTAssertTrue(book("夜里又读了一遍").exists, "没存成新的一卷"); shot("g7-看全部")
+    }
+
     // MARK: 书里的图、注释、表格
 
     private func plate(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'plate' AND label CONTAINS %@", label)).firstMatch }
@@ -875,3 +893,5 @@ final class WordUITests: XCTestCase {
         }
     }
 }
+
+private extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }
