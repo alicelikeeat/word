@@ -658,6 +658,14 @@ struct ArrivalPanel: View {
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
                     }.buttonStyle(Press()).accessibilityIdentifier("拆成对照")
                 }
+                if desk.old {
+                    Button { desk.simple.toggle() } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(desk.simple ? "简" : "繁").font(Kit.font(17)).foregroundStyle(Kit.red)
+                            Text(desk.simple ? "繁体的书：看成简体。存的还是繁体，随时能看回去" : "繁体的书：照原样看。点一下看成简体").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                    }.buttonStyle(Press()).accessibilityIdentifier("看成简体")
+                }
                 if let o = desk.older {
                     Text("纸上已经有一本《\(o.title)》，那时候还读不了图。可以把图和注释补进去，写过的字都留着。").font(Kit.font(14)).foregroundStyle(Kit.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
                     act("补进原来那本", Kit.red) { desk.refill() }
@@ -699,8 +707,8 @@ struct ContentsPanel: View {
         if let b = desk.book {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(b.title).font(Kit.font(22)).lineLimit(1)
-                    Text(([b.author].filter { !$0.isEmpty } + ["\(b.chapters) 章", ArrivalPanel.size(b.count), "读到 \(Self.percent(b, desk.page))"]).joined(separator: "，")).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68))
+                    Text(b.shown(b.title)).font(Kit.font(22)).lineLimit(1)
+                    Text(([b.shown(b.author)].filter { !$0.isEmpty } + ["\(b.chapters) 章", ArrivalPanel.size(b.count), "读到 \(Self.percent(b, desk.page))"]).joined(separator: "，")).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68))
                 }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 6)
                 HStack(spacing: 22) {
                     ForEach(Tab.allCases) { t in
@@ -726,6 +734,10 @@ struct ContentsPanel: View {
                     small(b.tidied ? "退回原样" : "一键排版", Kit.ink) { b.tidied ? desk.untidyBook() : desk.tidy() }
                     small(b.twins == true ? "收起译文" : "对照", Kit.ink) { if b.twins == nil { asking.toggle() } else { desk.flipTwins() } }
                     small("合上", Kit.red) { desk.contents = false }
+                }
+                if desk.bookIsOld {
+                    rule
+                    small(b.simple == true ? "看回繁体" : "繁体看成简体", Kit.ink) { desk.flipSimple() }
                 }
                 if asking, b.twins == nil {
                     rule
@@ -760,10 +772,10 @@ struct ContentsPanel: View {
     private func row(_ r: Row, _ b: BookCard) -> some View {
         let on = Self.start(b, desk.page) == r.page
         return VStack(alignment: .leading, spacing: 0) {
-            if let p = r.part { Text(p).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 20).padding(.top, 12) }
+            if let p = r.part { Text(b.shown(p)).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 20).padding(.top, 12) }
             Button { desk.turn(to: r.page) } label: {
                 HStack {
-                    Text(r.title).font(Kit.font(17)).lineLimit(1).foregroundStyle(on ? Kit.red : Kit.ink)
+                    Text(b.shown(r.title)).font(Kit.font(17)).lineLimit(1).foregroundStyle(on ? Kit.red : Kit.ink)
                     Spacer(minLength: 8)
                     if r.mine > 0 { Text("写了 \(r.mine) 字").font(Kit.font(12)).foregroundStyle(Kit.red.opacity(0.8)) }
                 }.padding(.horizontal, 20).frame(height: 44).contentShape(.rect)

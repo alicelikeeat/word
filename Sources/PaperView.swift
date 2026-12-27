@@ -211,7 +211,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 var lastChar = -1, sub: UInt64 = 0
                 let red = st.universe.shape == .bound, skin = Skin.find(st.universe.skin)
                 var load = 0, before: Character?
-                let glyphs = clear?.seg == g.id ? Layout.clear(box.layout, g.chars, clear!.range, Multiverse.body(Multiverse.face(for: g.ink, in: st))) : box.layout.glyphs
+                let glyphs = clear?.seg == g.id ? Layout.clear(box.layout, st.shown(g), clear!.range, Multiverse.body(Multiverse.face(for: g.ink, in: st))) : box.layout.glyphs
                 for pg in glyphs {
                     sub = pg.char == lastChar ? sub + 1 : 0
                     lastChar = pg.char
@@ -650,7 +650,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let l = slips[s.id] ?? {
                 let l = SlipView(); l.alpha = 0; addSubview(l); slips[s.id] = l; return l
             }()
-            let name = s.title.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            let name = (s.simple ? Han.simple(s.title) : s.title).split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
             l.set(name.isEmpty ? "未题" : String(name.prefix(9)), Multiverse.face("kai"))
         }
         placeSlips()

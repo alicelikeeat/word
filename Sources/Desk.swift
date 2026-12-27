@@ -291,9 +291,12 @@ final class Desk: NSObject, UITextViewDelegate {
         Task { AI.warmUp() }
     }
 
-    func text(of seg: Int) -> String? { paper.echo(text: seg) ?? paper.find(seg).map { spoken($0.s, paper.streams[$0.s].segs[$0.g].chars, aloud: true) } }
+    func text(of seg: Int) -> String? { paper.echo(text: seg) ?? paper.find(seg).map { spoken($0.s, paper.streams[$0.s].shown(paper.streams[$0.s].segs[$0.g]), aloud: true) } }
     /// 去掉占位的记号，拷出去、念出来、交给 AI 的都是字
     private func spoken(_ s: Int, _ c: some Sequence<Character>, aloud: Bool = false) -> String { paper.streams[s].bag.map { Things.words(c, $0.list, spoken: aloud) } ?? String(c.map { $0 }) }
+
+    /// 这一卷看成简体的时候，跟着换成简体
+    private func seen(_ s: Int, _ t: String) -> String { paper.streams[s].simple ? Han.simple(t) : t }
 
     // MARK: 手势传进来的事
 
@@ -395,13 +398,13 @@ final class Desk: NSObject, UITextViewDelegate {
         let c = paper.streams[s].segs[g].chars
         guard c.indices.contains(i) else { return }
         if let old = paper.glossed(s).last(where: { $0.spans.contains { $0.seg == seg && $0.range.contains(i) } })?.gloss {
-            noting = Noting(id: old.id, quote: spoken(s, Array(paper.quote(old.id)), aloud: true), old: true, text: old.text)
+            noting = Noting(id: old.id, quote: seen(s, spoken(s, Array(paper.quote(old.id)), aloud: true)), old: true, text: old.text)
         } else {
             var r = Sentence.whole(c, at: i)
             while let f = r.first, c[f].isWhitespace || c[f].isNewline { r = f + 1..<r.upperBound }
             while let l = r.last, c[l].isWhitespace || c[l].isNewline { r = r.lowerBound..<l }
             guard !r.isEmpty, !Tidy.blank(spoken(s, c[r])), let n = paper.gloss(seg, r, "") else { return }
-            noting = Noting(id: n, quote: spoken(s, c[r]), old: false, text: "")
+            noting = Noting(id: n, quote: seen(s, spoken(s, c[r])), old: false, text: "")
         }
         drawMarks(); exposeNoted(); buzz()
     }
@@ -661,12 +664,13 @@ final class Desk: NSObject, UITextViewDelegate {
         for g in st.segs where g.page == page && (g.ink == .print || g.ink == .mine) {
             var a = 0
             if !go { guard g.id == from?.seg else { continue }; go = true; a = Sentence.whole(g.chars, at: min(from!.index, max(0, g.chars.count - 1))).lowerBound }
-            for i in a..<max(a, g.chars.count) { chars.append(g.chars[i]); airy.append((g.id, i)) }
+            let seen = st.shown(g)
+            for i in a..<max(a, g.chars.count) { chars.append(seen[i]); airy.append((g.id, i)) }
             chars.append("\n"); airy.append((g.id, max(0, g.chars.count - 1)))
         }
         guard chars.contains(where: { $0.isLetter || $0.isNumber }) else { return say("这里没有字可读了") }
         let f = Multiverse.face(for: .title, in: st), font = f.ps.isEmpty ? Multiverse.face("kai") : f
-        air = Air(title: st.title, chars: chars, font: font.font(60)); buzz()
+        air = Air(title: st.simple ? Han.simple(st.title) : st.title, chars: chars, font: font.font(60)); buzz()
     }
 
     /// 出来：停在刚才读到的地方。接着写了的，和留下的句子一起存成新的一卷；书上的字不动
@@ -688,7 +692,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 圈着的这几个字能不能查：圈得短才查
     var choiceWord: String? {
         guard let c = choice, !c.whole, c.range.count <= 12, let (s, g) = paper.find(c.seg) else { return nil }
-        let t = spoken(s, paper.streams[s].segs[g].chars[c.range]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = spoken(s, paper.streams[s].shown(paper.streams[s].segs[g])[c.range]).trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? nil : t
     }
     /// 用手机自带的词典
@@ -718,7 +722,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     func copyChoice() {
         guard let c = choice, let (s, g) = paper.find(c.seg) else { return }
-        let t = spoken(s, paper.streams[s].segs[g].chars[c.range])
+        let t = spoken(s, paper.streams[s].shown(paper.streams[s].segs[g])[c.range])
         guard !Tidy.blank(t) else { clearChoice(); return say("这里是图，点一下能放大看") }
         UIPasteboard.general.string = t
         clearChoice(); say("已拷贝")
@@ -1133,12 +1137,12 @@ final class Desk: NSObject, UITextViewDelegate {
                 let b = try await work(tell), shape = Tidy.Shape(b.chapters.flatMap(\.lines))
                 var n = Tidy.Count()
                 for c in b.chapters { _ = Shelf.tidy(Shelf.segs(c.lines), shape, &n) }
-                return (b, n, Twin.woven(b))
+                return (b, n, Twin.woven(b), Han.old(b.chapters.prefix(30).flatMap { $0.lines.prefix(60) }.joined(separator: "\n")))
             }
             do {
-                let (b, n, w) = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+                let (b, n, w, o) = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
                 guard !Task.isCancelled, let self else { return }
-                self.woven = w; self.split = w; self.arrival = .ready(b, n); self.buzz()
+                self.woven = w; self.split = w; self.old = o; self.arrival = .ready(b, n); self.buzz()
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.arrival = nil
@@ -1152,6 +1156,9 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 正要放进来的这本是一段中文一段英文；拆不拆成对照
     private(set) var woven = false
     var split = true
+    /// 正要放进来的这本是繁体；看不看成简体，记住上回选的
+    private(set) var old = false
+    var simple = UserDefaults.standard.bool(forKey: "simple") { didSet { UserDefaults.standard.set(simple, forKey: "simple") } }
     /// 正请手机翻译的这一页。系统的翻译只肯在界面里开工，所以放在这里等界面来取
     private(set) var asking: TranslationSession.Configuration?
 
@@ -1165,6 +1172,22 @@ final class Desk: NSObject, UITextViewDelegate {
         hold(paper.streams[s].id) { paper.streams[s].twinned = !on }
         if !on, !paper.streams[s].universe.shape.flat { say(calm ? "点一段，看它的译文" : "长按一段，再点「译文」") }
         buzz(); save(); translateHere()
+    }
+
+    /// 眼前这本是不是繁体
+    var bookIsOld: Bool {
+        guard let c = book, let s = paper.streams.first(where: { $0.book == c.id }) else { return false }
+        return c.simple != nil || Han.old(c.pages.map(\.title).joined(separator: "") + String(s.segs.filter { $0.ink == .print }.flatMap(\.chars).prefix(1500)))
+    }
+    /// 繁体看成简体，再点一下看回繁体。存着的字不动
+    func flipSimple() {
+        guard var c = book, let s = paper.streams.firstIndex(where: { $0.book == c.id }) else { return }
+        contents = false; footnote = nil; endNoting(); stopWriting(); clearChoice()
+        c.simple = !(c.simple == true); simple = c.simple == true
+        do { try Shelf.save(c) } catch { return say("没存上，看看手机还有没有空间") }
+        book = c
+        hold(paper.streams[s].id) { paper.streams[s].simple = c.simple == true }
+        say(c.simple == true ? "看成简体了，书上存的还是繁体" : "看回繁体了"); buzz(); save()
     }
 
     /// 挑同一本书的另一种文字的版本，配成对照
@@ -1274,10 +1297,13 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 放上纸：在眼前这一卷的上面添一卷
     func accept(tidy: Bool) {
         guard case .ready(let b, _) = arrival else { return }
-        let split = woven && self.split
+        let split = woven && self.split, old = self.old, simple = self.simple
         arrival = .busy("正在放上纸")
         reader = Task { @MainActor [weak self] in
-            let c = try? await Task.detached(priority: .userInitiated) { try Shelf.add(b, tidy: tidy, split: split) }.value
+            let c = try? await Task.detached(priority: .userInitiated) { 
+                var c = try Shelf.add(b, tidy: tidy, split: split); if old { c.simple = simple; try Shelf.save(c) }
+                return c
+            }.value
             guard let self else { return }
             self.arrival = nil
             guard let c, let id = self.paper.addBook(c, at: self.view.here?.index ?? 0, universe: Form.page.dress) else { return self.say("没放成，看看手机还有没有空间") }
@@ -1323,7 +1349,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 手上正拉着：n 是松手会翻去哪边
     func tugging(_ n: Int) {
         guard n != 0, let c = book else { if tug != nil { tug = nil }; return }
-        let p = c.pages[min(max(0, page + n), c.pages.count - 1)], t = p.more && n > 0 || n < 0 && c.pages[page].more ? "松手，接着读" : "松手，\(n > 0 ? "翻到" : "回到")\(p.title.prefix(16))"
+        let p = c.pages[min(max(0, page + n), c.pages.count - 1)], t = p.more && n > 0 || n < 0 && c.pages[page].more ? "松手，接着读" : "松手，\(n > 0 ? "翻到" : "回到")\(c.shown(p.title).prefix(16))"
         if tug != t { tug = t; buzz() }
     }
 

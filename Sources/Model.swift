@@ -55,6 +55,10 @@ struct Stream: Identifiable {
     /// 这一页的译文，和要不要摆出来
     var echoes: [Echo] = []
     var twinned = false
+    /// 繁体看成简体
+    var simple = false
+    /// 纸上看到的字。自己写的照自己写的样子
+    func shown(_ g: Seg) -> [Character] { simple && g.ink != .mine ? Han.simple(g.chars) : g.chars }
     var mine: Bool { segs.allSatisfy { $0.ink == .mine } }
 
     /// 每段译文跟在哪一段后面。那一段的字删光了，译文也不摆
@@ -184,6 +188,7 @@ final class Paper {
         if c.things ?? 0 > 0 { s.bag = Things.Bag(Shelf.things(c.id), Shelf.home(c.id).appendingPathComponent("图"), cover: c.cover) }
         nextSeg += 1
         s.twinned = c.twins == true
+        s.simple = c.simple == true
         let n = min(max(0, i), streams.count)
         streams.insert(s, at: n)
         join(n, l)
@@ -238,7 +243,7 @@ final class Paper {
         guard let id = streams[s].book, let l = sheet(id, n) else { return nil }
         streams[s].page = n
         streams[s].segs = []; streams[s].glosses = []; streams[s].echoes = []; streams[s].edits = [:]; streams[s].sheets = 0..<0
-        streams[s].twinned = Shelf.card(id)?.twins == true
+        let c = Shelf.card(id); streams[s].twinned = c?.twins == true; streams[s].simple = c?.simple == true
         join(s, l)
         return l.leaf
     }

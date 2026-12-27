@@ -93,7 +93,7 @@ struct GatherList: View {
                     if all.chapters.isEmpty { Text("这本书里还没有写过字").font(Kit.font(16)).foregroundStyle(Kit.ink.opacity(0.6)).frame(maxWidth: .infinity).padding(.vertical, 60) }
                     ForEach(all.chapters) { c in
                         if c.folded > 0 { crease(c.folded) }
-                        Text(c.title).font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 2)
+                        Text(book.shown(c.title)).font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 2)
                         ForEach(c.pieces) { p in
                             if p.folded > 0 { crease(p.folded) }
                             piece(p)
@@ -115,10 +115,10 @@ struct GatherList: View {
     private func piece(_ p: Gather.Piece) -> some View {
         Button { desk.go(to: p.spot) } label: {
             VStack(alignment: .leading, spacing: 5) {
-                if !p.quote.isEmpty { Text(p.quote).font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.62)).lineLimit(3) }
+                if !p.quote.isEmpty { Text(book.shown(p.quote)).font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.62)).lineLimit(3) }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if p.kind != .mine { Text(p.kind == .gloss ? "批" : "升").font(Kit.font(12)).foregroundStyle(Kit.red).padding(3).overlay(Rectangle().strokeBorder(Kit.red.opacity(0.7), lineWidth: 0.7)) }
-                    Text(p.text).font(Kit.font(19)).foregroundStyle(p.kind == .ai ? Kit.ink : Kit.red).multilineTextAlignment(.leading)
+                    Text(p.kind == .ai ? book.shown(p.text) : p.text).font(Kit.font(19)).foregroundStyle(p.kind == .ai ? Kit.ink : Kit.red).multilineTextAlignment(.leading)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 9).contentShape(.rect)
@@ -157,8 +157,8 @@ struct FindList: View {
                     ForEach(hits) { h in
                         Button { typing = false; desk.go(to: h.spot) } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                (Text(h.before) + Text(h.word).foregroundColor(Kit.red).bold() + Text(h.after)).font(Kit.font(17)).lineLimit(2).multilineTextAlignment(.leading)
-                                Text(title(h.spot.page) + (h.ink == .mine ? "，你写的" : "")).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.5)).lineLimit(1)
+                                (Text(book.shown(h.before)) + Text(book.shown(h.word)).foregroundColor(Kit.red).bold() + Text(book.shown(h.after))).font(Kit.font(17)).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(book.shown(title(h.spot.page)) + (h.ink == .mine ? "，你写的" : "")).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.5)).lineLimit(1)
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8).contentShape(.rect)
                         }.buttonStyle(Press()).accessibilityIdentifier("搜到的")
                     }

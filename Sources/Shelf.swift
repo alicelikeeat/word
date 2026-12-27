@@ -23,6 +23,9 @@ struct BookCard: Codable, Equatable, Identifiable {
     var twins: Bool?
     /// 译文由手机一页页翻：翻成哪种文字
     var into: String?
+    /// 繁体的书看成简体。存着的还是繁体
+    var simple: Bool?
+    func shown(_ t: String) -> String { simple == true ? Han.simple(t) : t }
     var name: String { author.isEmpty ? title : "\(title) · \(author)" }
     var count: Int { pages.reduce(0) { $0 + $1.count } }
     var chapters: Int { pages.filter { !$0.more }.count }

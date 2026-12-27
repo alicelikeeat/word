@@ -92,10 +92,11 @@ enum Gather {
         var id: Spot { spot }
     }
 
-    /// 全角半角、大小写、简单的空格都当一样；一个字对一个字，位置不会错
+    /// 全角半角、大小写、繁体简体都当一样；一个字对一个字，位置不会错
     static func fold(_ c: Character) -> Character {
         var c = c
         if let v = c.unicodeScalars.first?.value, c.unicodeScalars.count == 1, (0xFF01...0xFF5E).contains(v) { c = Character(UnicodeScalar(v - 0xFEE0)!) }
+        c = Han.fold(c)
         let l = c.lowercased(); return l.count == 1 ? l.first! : c
     }
 
