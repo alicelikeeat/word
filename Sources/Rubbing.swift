@@ -162,7 +162,7 @@ struct Slab: Sendable {
                 guard let d = c.data else { continue }
                 sum += lift_alike(own, nil, 150, 150, 0, d.assumingMemoryBound(to: UInt8.self), Int32(side), Int32(side)); n += 1
             }
-            if n > 0 { score.append((f.ps, sum / Float(n) - (f.brush == 0 ? 0.13 : 0) - (n < 2 ? 0.05 : 0))) }
+            if n > 0 { score.append((f.ps, sum / Float(n) - (f.brush == 0 && f.id != "duobao" ? 0.13 : 0) - (n < 2 ? 0.05 : 0))) }
         }
         return score.sorted { $0.1 > $1.1 }.map(\.0)
     }
