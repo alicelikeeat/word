@@ -36,7 +36,9 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
     }
     required init(coder: NSCoder) { fatalError() }
 
-    override func layoutSubviews() { super.layoutSubviews(); air.lay(bounds.size); wake() }
+    /// 大小真的变了才重画，别自己把自己叫醒
+    private var laid = CGSize.zero
+    override func layoutSubviews() { super.layoutSubviews(); guard bounds.size != laid else { return }; laid = bounds.size; air.lay(laid); wake() }
     func wake() { if isPaused || last == 0 { last = CACurrentMediaTime(); isPaused = false } }
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { wake() }
 
@@ -153,8 +155,9 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
     private func rings() {
         let p = UIBezierPath(), r = CGFloat(air.glyph) * 0.055
         if !air.ended { for i in air.window where air.kept.contains(air.bits[i].line) { let b = air.bits[i]; p.append(UIBezierPath(arcCenter: CGPoint(x: b.x + air.glyph * 0.72, y: b.y), radius: r + 1.5, startAngle: 0, endAngle: .pi * 2, clockwise: true)) } }
+        let path = p.isEmpty ? nil : p.cgPath; guard path != ring.path else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        ring.path = p.isEmpty ? nil : p.cgPath; ring.strokeColor = UIColor(red: 0.78, green: 0.26, blue: 0.18, alpha: 0.9).cgColor
+        ring.path = path; ring.strokeColor = UIColor(red: 0.78, green: 0.26, blue: 0.18, alpha: 0.9).cgColor
         CATransaction.commit()
     }
 }
