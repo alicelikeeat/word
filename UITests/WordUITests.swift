@@ -715,8 +715,8 @@ final class WordUITests: XCTestCase {
     /// 繁体的书看成简体：放进来的时候选，或者在目录里点；批注、搜索、横竖排都对得上；看得回去
     func testHan() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "y-繁體.epub"]; app.launch()
-        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); XCTAssertTrue(app.buttons["看成简体"].exists); if !app.buttons["看成简体"].label.contains("随时") { app.buttons["看成简体"].tap(); sleep(1) }; shot("h0-放进来")
-        app.buttons["排好放进去"].tap(); sleep(4); XCTAssertTrue(title("甄士隐梦幻").exists); XCTAssertTrue(book("女娲氏炼石补天之时").exists); shot("h1-简体")
+        XCTAssertTrue(app.buttons["看成简体"].waitForExistence(timeout: 90)); sleep(1); if !app.buttons["看成简体"].label.contains("随时") { app.buttons["看成简体"].tap(); sleep(1) }; shot("h0-放进来")
+        (app.buttons["放进去"].exists ? app.buttons["放进去"] : app.buttons["排好放进去"]).tap(); sleep(4); XCTAssertTrue(title("甄士隐梦幻").exists); XCTAssertTrue(book("女娲氏炼石补天之时").exists); shot("h1-简体")
         app.buttons["目录"].tap(); sleep(2); XCTAssertTrue(app.buttons["看回繁体"].exists); shot("h2-目录"); app.buttons["分页-搜全书"].tap(); sleep(2)
         let f = app.textFields["搜什么"]; XCTAssertTrue(f.waitForExistence(timeout: 10)); if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { f.tap(); sleep(2) }; app.typeText("旧书"); sleep(3)
         let hits = app.buttons.matching(identifier: "搜到的"); XCTAssertEqual(hits.count, 1); XCTAssertTrue(hits.firstMatch.label.contains("乾隆年间的旧书"), hits.firstMatch.label); shot("h3-搜"); hits.firstMatch.tap(); sleep(4)
