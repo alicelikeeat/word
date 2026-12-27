@@ -73,9 +73,36 @@ struct Stream: Identifiable {
     }
     /// 摆在纸上的一段段。横着排的时候，译文夹在原文中间；竖排的不打断，点了才看
     var laid: [Seg] {
+        let t = twice, segs = t.isEmpty ? segs : segs.filter { !t.contains($0.id) }
         guard universe.shape.flat else { return segs }
         let h = hung
         return h.isEmpty ? segs : segs.flatMap { [$0] + (h[$0.id] ?? []) }
+    }
+    /// 有的书，回目写了一遍，正文开头又印一遍。纸上只摆一遍，存着的一个字不动。
+    /// 只认「第几回」这样的题目，字要一样；批过、跟着写过字的照样摆出来
+    var twice: Set<Int> {
+        guard book != nil else { return [] }
+        func key(_ c: some Sequence<Character>) -> String { String(c.filter { $0.isLetter || $0.isNumber }) }
+        var out: Set<Int> = []
+        for (i, g) in segs.enumerated() where g.ink == .title && g.chars.count <= 80 {
+            let name = g.text.prefix { $0 != "\n" }, full = key(name)
+            guard Tidy.heading(String(name)) != nil else { continue }
+            // 「第三回」后面的那几个字
+            let tail = name.split(whereSeparator: \.isWhitespace).dropFirst().reduce("") { $0 + key($1) }
+            var said = "", went: [Int] = []
+            for k in (i + 1)..<min(segs.count, i + 4) where k < segs.count {
+                let x = segs[k]
+                guard x.ink == .print, x.page == g.page, !x.cont, x.chars.count <= 80, !x.chars.contains(where: { Things.index($0) != nil }) else { break }
+                said += key(x.chars); went.append(k)
+                guard full.hasPrefix(said) || tail.hasPrefix(said) else { break }
+                guard said == full || !tail.isEmpty && said == tail else { continue }
+                if k + 1 < segs.count, segs[k + 1].ink != .print, segs[k + 1].ink != .title { break }
+                let ids = Set(went.flatMap { segs[$0].ids })
+                if !glosses.contains(where: { $0.ids.contains(where: ids.contains) }) { out.formUnion(went.map { segs[$0].id }) }
+                break
+            }
+        }
+        return out
     }
     /// 这一段的译文
     func echo(of seg: Int) -> String? {
