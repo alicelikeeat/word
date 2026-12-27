@@ -650,7 +650,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let l = slips[s.id] ?? {
                 let l = SlipView(); l.alpha = 0; addSubview(l); slips[s.id] = l; return l
             }()
-            let name = (s.simple ? Han.simple(s.title) : s.title).split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            let name = s.title.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
             l.set(name.isEmpty ? "未题" : String(name.prefix(9)), Multiverse.face("kai"))
         }
         placeSlips()
