@@ -77,16 +77,25 @@ jobs:
         include: ${{ fromJSON(needs.parts.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
+      # intel 机器上装 xcodegen 要现编译七八分钟，编好的留着下回用
+      - uses: actions/cache@v4
+        id: gen
+        with: { path: ~/gen, key: "xcodegen-1-${{ runner.os }}-${{ runner.arch }}" }
       - name: Newest Xcode 26
         run: |
           X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
           sudo xcode-select -s "$X/Contents/Developer"
           xcodebuild -version
           # 两样东西同时装，省几分钟
-          (HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen || brew install xcodegen) > brew.log 2>&1 & B=$!
+          if ! ~/gen/bin/xcodegen --version; then
+            (HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen || brew install xcodegen) > brew.log 2>&1 & B=$!
+          fi
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-          wait $B || { cat brew.log; exit 1; }
-          xcodegen generate
+          if [ -n "${B:-}" ]; then
+            wait $B || { cat brew.log; exit 1; }
+            mkdir -p ~/gen && cp -RL "$(brew --prefix xcodegen)/" ~/gen/
+          fi
+          ~/gen/bin/xcodegen generate
       - name: Build (no signing)
         if: matrix.part == 'look'
         run: |
