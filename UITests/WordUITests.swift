@@ -254,6 +254,23 @@ final class WordUITests: XCTestCase {
         menu("章-1"); XCTAssertTrue(twin("quick brown fox").waitForExistence(timeout: 20)); shot("98-翻到下一页接着翻")
     }
 
+    /// 多宝颜楷：大字、正文小字、竖排各看一张，里头带一个生僻字；再从「字」里自己挑一次
+    func testYan() {
+        for (n, w) in [("page", "paper-new"), ("bound", "stele")] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "duobao", w, n]; app.launch()
+            XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(8)
+            XCTAssertEqual(probe[2], "duobao"); shot("75-颜体-\(n)-\(w)")
+        }
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "龍靈飛鏡.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1)
+        (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4)
+        func pick() { app.buttons["字路-楷书"].tap(); sleep(1); find(app.buttons["字体-duobao"], "字体-"); app.buttons["字体-duobao"].tap(); sleep(2) }
+        app.buttons["宇宙"].tap(); sleep(3); pick(); shot("76-颜体-挑字体"); app.buttons["好了"].tap(); sleep(5)
+        XCTAssertEqual(probe[2], "duobao"); XCTAssertTrue(book("山僧喫茶").exists); shot("77-颜体-正文")
+        app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-scroll"].tap(); sleep(3); pick(); app.buttons["好了"].tap(); sleep(5)      // 换样子会先配回那个样子的字
+        XCTAssertEqual(probe[8], "scroll"); XCTAssertEqual(probe[2], "duobao"); shot("78-颜体-竖排")
+    }
+
     func testLatin() {
         for (i, w) in [["song", "paper-new", "page"], ["xuan", "indigo-gold", "sutra"], ["xia", "paper-old", "scroll"]].enumerated() {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world"] + w; app.launch()
