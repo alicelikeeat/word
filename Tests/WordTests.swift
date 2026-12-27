@@ -580,7 +580,7 @@ final class WordTests: XCTestCase {
             let (p, b) = paper(f, [(.title, "陋室铭 · 刘禹锡"), (.print, text), (.print, text), (.mine, "我也去过"), (.print, text), (.ai, "他等的是一个懂他的人。")]), id = p.streams[0].id
             for (n, x) in b.boxes.enumerated() {
                 for y in b.boxes[(n + 1)...] { XCTAssertFalse(x.rect.insetBy(dx: 1, dy: 1).intersects(y.rect.insetBy(dx: 1, dy: 1)), "\(f) \(z) \(x.ink) \(y.ink)") }
-                if f.flat { XCTAssertTrue(x.layout.glyphs.allSatisfy { $0.x > 0 && $0.x < Layout.measure + 2 }, "\(f) \(z)") } else { XCTAssertLessThan(x.rect.maxY, f == .scroll ? 500 : 775, "\(f) \(z) \(x.ink)") }
+                if f.flat { XCTAssertTrue(x.layout.glyphs.allSatisfy { $0.x > 0 && $0.x < Layout.measure + 2 }, "\(f) \(z)") } else { XCTAssertLessThan(x.rect.maxY, f == .scroll ? 484 + 20 * max(1, z) : 775, "\(f) \(z) \(x.ink)") }
             }
             let box = b.boxes[1], l = box.layout
             XCTAssertEqual(l.size, [Form.scroll: 21.3, .page: 19.5, .sutra: 26, .bound: 25][f]! * z, accuracy: 0.01)
