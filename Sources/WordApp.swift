@@ -277,26 +277,35 @@ struct Dock: View {
     }
 
     private var choice: some View {
-        let own = desk.choice?.own ?? true, echo = desk.choiceEcho != nil, tuck = desk.choiceTuck, look = desk.choiceWord != nil, pad: CGFloat = [echo, tuck != nil, look].filter { $0 }.count > 1 ? 8 : 11
-        return HStack(spacing: 0) {
-            if echo { word("译文", Kit.ink, pad) { desk.showEcho() }; line }
-            if let tuck { word(tuck ? "摊开" : "夹注", Kit.ink, pad) { desk.tuckChoice() }; line }
-            ForEach(own ? Upgrade.own : Upgrade.book) { u in
-                word(u.name, Kit.red, pad) { desk.upgrade(u) }
-                line
-            }
-            if look { word("查字", Kit.ink, pad) { desk.lookUp() }; line }
-            word("朗读", Kit.ink, pad) { desk.readChoice() }; line
-            word("拷贝", Kit.ink, pad) { desk.copyChoice() }
+        let own = desk.choice?.own ?? true, echo = desk.choiceEcho != nil, tuck = desk.choiceTuck, look = desk.choiceWord != nil, two = echo || tuck != nil || look
+        // 能做的事多了就分两排：上面请 AI 改，下面别的
+        let ai = ForEach(own ? Upgrade.own : Upgrade.book) { u in
+            word(u.name, Kit.red, 12) { desk.upgrade(u) }.frame(maxWidth: two ? CGFloat.infinity : nil)
+            if !two || u.id != (own ? Upgrade.own : Upgrade.book).last?.id { line }
         }
-        .fixedSize(horizontal: false, vertical: true)
+        let rest = Group {
+            if echo { word("译文", Kit.ink, 12) { desk.showEcho() }; line }
+            if let tuck { word(tuck ? "摊开" : "夹注", Kit.ink, 12) { desk.tuckChoice() }; line }
+            if look { word("查字", Kit.ink, 12) { desk.lookUp() }; line }
+            word("朗读", Kit.ink, 12) { desk.readChoice() }; line
+            word("拷贝", Kit.ink, 12) { desk.copyChoice() }
+        }
+        return Group {
+            if two {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) { ai }.fixedSize(horizontal: false, vertical: true)
+                    Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5).padding(.horizontal, 12)
+                    HStack(spacing: 0) { rest }.fixedSize(horizontal: false, vertical: true)
+                }.fixedSize()
+            } else { HStack(spacing: 0) { ai; rest }.fixedSize() }
+        }
         .sheet()
     }
 
     private var line: some View { Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5).padding(.vertical, 12) }
 
     private func word(_ t: String, _ c: Color, _ pad: CGFloat = 20, _ act: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).foregroundStyle(c).padding(.horizontal, pad).frame(height: 54).contentShape(.rect) }
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).lineLimit(1).fixedSize().foregroundStyle(c).padding(.horizontal, pad).frame(height: 54).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: act))
     }
 
