@@ -52,7 +52,7 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)")
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.view.moving)")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif
@@ -404,6 +404,13 @@ struct UniversePanel: View {
             FaceShelf(desk: desk)
             SizeRule(desk: desk)
             HStack {
+                Button { desk.lively.toggle() } label: {
+                    HStack(spacing: 7) {
+                        RoundedRectangle(cornerRadius: 2).fill(desk.lively ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(desk.lively ? Kit.red : Kit.ink.opacity(0.5), lineWidth: 1))
+                        Text("会动").font(Kit.font(18))
+                    }.frame(height: 44).padding(.leading, 16).padding(.trailing, 6).contentShape(.rect)
+                }
+                .buttonStyle(Press()).accessibilityLabel("会动的材质").accessibilityValue(desk.lively ? "开" : "关").accessibilityIdentifier("会动")
                 Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityIdentifier("穿越")
                 Spacer()

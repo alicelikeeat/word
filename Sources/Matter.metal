@@ -12,15 +12,16 @@ struct Inst {
     float t0, dur, a0, a1;
     float row, born, seed, dry;          // 第几卷、什么时候落笔、这个字自己的编号、毛笔干到几分（-1 不是毛笔字）
     float relief, gem;                   // 大字的起伏量在第几页（-1 没量）；钻石的光路从第几格开始（-1 没有）
+    float act, layer, size, pad;         // 什么时候动起来的（-1 没在动）；1 是盖在最上面的那一遍，只画字；字号
 };
 // ink：0 书，1 你写的，2 题目，3 AI 新写的，4 退回的改动，5 还没上屏的拼音
 
 // u[0] 视图宽高、缩放、每点多少像素；u[1] 时间、AI 扫光（-1 是没有）、远看几分、一共几卷
 // u[2] 光、夜里、几块圈选；u[3] 字模每点多少像素、每卷多高、卷与卷隔多远、键盘把印章抬高了多少
-// u[4..6] 圈选；u[7...] 卷子，三格一卷：右上角在屏幕哪里、多长、画从哪里开始；
+// u[4..6] 圈选；u[7] 手指按着哪里（字心的坐标、第几卷、按得多实）；u[8..15] 手指擦过的几处（照片像素、几分、第几卷），u[16..23] 空着；u[24...] 卷子，三格一卷：右上角在屏幕哪里、多长、画从哪里开始；
 // 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸
 // h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的）。正文那格的最后一个数：小数是小字底下的花纹淡几成；再一格的最后是闪光能比白纸亮多少；最后一格是眼前两个题目各从哪里到哪里
-constant int SEL = 4, ROW = 7, EACH = 3, ST = 5, HS = 7;
+constant int SEL = 4, ROW = 24, EACH = 3, ST = 5, HS = 7;
 constant float PXPT = 2.975, DRY = 5.;                                  // 照片里 2600 像素 = 画心 874 点
 
 static float hash1(float x) { return fract(abs(sin(x * 127.1 + 3.7)) * 437.585453); }
@@ -54,7 +55,7 @@ static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 
 
 // ---- 字 ----
 
-struct V { float4 pos [[position]]; float2 uv; float2 lp; float page; float alpha; float wet; float seed; float scale; float span; float cell; float dry; float row; float relief [[flat]]; int gem [[flat]]; float2 lo [[flat]]; float3 s0 [[flat]]; float3 s1 [[flat]]; float3 s2 [[flat]]; float3 s3 [[flat]]; int ink [[flat]]; int mat [[flat]]; };
+struct V { float4 pos [[position]]; float2 uv; float2 lp; float page; float alpha; float wet; float seed; float scale; float span; float cell; float dry; float row; float relief [[flat]]; int gem [[flat]]; float2 lo [[flat]]; float3 s0 [[flat]]; float3 s1 [[flat]]; float3 s2 [[flat]]; float3 s3 [[flat]]; int ink [[flat]]; int mat [[flat]]; float age [[flat]]; float layer [[flat]]; float size [[flat]]; float ext [[flat]]; };
 
 vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Inst *inst [[buffer(0)]], constant float4 *u [[buffer(1)]],
                  constant float4 *hs [[buffer(3)]], const device float4 *cuts [[buffer(4)]]) {
@@ -64,13 +65,14 @@ vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device I
     float s = g.a0 < g.a1 ? mix(.92, 1., e) : 1., a = mix(g.a0, g.a1, e);
     int ink = int(g.ink + .5), r = ROW + int(g.row + .5) * EACH;
     if (ink == 2 && u[r + 1].z != 1) a *= 1 - u[1].z;                   // 远看时题目写在题签上；白页的题目够大，不用题签
-    float2 c = float2(vid & 1, vid >> 1), lp = mix(g.from, g.to, e) + (c - .5) * g.span * s, p = u[r].xy + (lp - float2(0, u[r + 1].w)) * k;
+    int hand0 = int(floor(hs[int(g.row + .5) * HS].w + .5)); float age = g.act < -1.5 ? 0. : g.act < 0. || now <= 0. ? 1e3 : max(0., now - g.act), ext = age < 100. && g.relief > -.5 && g.layer < .5 && (hand0 == 20 || hand0 == 21 || hand0 == 24) ? 1.6 : 1.;       // 火苗和飞着的金箔会出格子
+    float2 c = (float2(vid & 1, vid >> 1) - .5) * ext + .5, lp = mix(g.from, g.to, e) + (c - .5) * g.span * s, p = u[r].xy + (lp - float2(0, u[r + 1].w)) * k;
     V o;
     o.pos = float4(p / u[0].xy * float2(2, -2) + float2(-1, 1), 0, 1);
     o.uv = g.uv + c * g.cell; o.lp = lp; o.page = g.page; o.alpha = a; o.seed = g.seed; o.span = g.span; o.cell = g.cell; o.dry = g.dry; o.row = g.row; o.relief = g.relief; o.lo = g.uv;
     o.scale = k * s * u[0].w / (g.cell * 2048. / g.span);               // 屏幕像素比字模像素
     o.wet = g.born < 0 ? 0 : 1 - smoothstep(.15, 1., (now - g.born) / DRY);
-    o.ink = ink; o.mat = int(u[r + 1].x + .5);
+    o.ink = ink; o.mat = int(u[r + 1].x + .5); o.age = age; o.layer = g.layer; o.size = g.size; o.ext = ext;
     // 钻石：先看眼下哪几片最亮，在那里起星芒。一个字最多四颗，隔得开，大小有别
     o.gem = int(g.gem); o.s0 = o.s1 = o.s2 = o.s3 = float3(0.); int hand = int(floor(hs[int(g.row + .5) * HS].w + .5));
     if (g.gem > -.5 && hand >= 15 && hand <= 17 && u[1].z < .5) {
@@ -97,13 +99,13 @@ vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device I
 constant float3 SHELL[8] = { float3(.63, .58, .47), float3(.78, .75, .66), float3(.66, .72, .60), float3(.80, .68, .64),
                              float3(.58, .64, .62), float3(.86, .84, .74), float3(.70, .66, .50), float3(.62, .74, .70) };
 
-fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> ra [[texture(5)]], texture2d_array<float> rb [[texture(6)]], texture2d_array<float> ids [[texture(7)]],
+fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> ra [[texture(5)]], texture2d_array<float> rb [[texture(6)]], texture2d_array<float> ids [[texture(7)]], texture2d_array<float> fires [[texture(8)]],
                        constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]], constant float4 *hs [[buffer(3)]], const device float4 *cuts [[buffer(4)]]) {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
     constant float4 *q = m + i.mat * ST, *h = hs + int(i.row + .5) * HS; bool worn = h[0].w > -.5;      // 换过字的材质
     int kind = worn ? 0 : int(q[0].w + .5); uint pg = uint(i.page + .5);
     float lb = max(0., -log2(i.scale)), near = smoothstep(.45, .85, u[0].z * u[0].w / 3.);
-    float2 uv = i.uv;
+    float2 uv = i.uv; if (i.ext > 1.) uv = clamp(uv, i.lo + 1. / 2048., i.lo + i.cell - 1. / 2048.);
     if (i.dry >= 0) {                                                   // 手写的字，同一个字每次都差一点点
         float cell = i.cell * 2048.; float2 q = uv * 2048. / cell * 3.2 + i.seed * float2(1.7, 2.3);
         uv += float2(vnoise(q), vnoise(q + 31.7)) * cell * .010 / 2048.;
@@ -148,7 +150,12 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         a *= mix(1., keep, saturate(i.dry * 9.) * near);
         if (kind != 1 && kind != 3) a *= 1. - i.dry * (1.2 - two.y) * mix(1.5, .34, smoothstep(50., 110., i.span));
     }
-    float shine = 0, blaze = 0;
+    float shine = 0, blaze = 0; float2 to = i.lp - u[7].xy; float held = abs(u[7].z - i.row) < .5 ? max(0., u[7].w) : 0.;
+    if (worn && i.ink != 2) {                                           // 小字也照那种材质落笔：金属是烫的，凉下来才亮；墨和颜料湿的时候深
+        int hk = int(h[0].w + .5); float w = max(u[7].w < -.5 ? 0. : i.wet * near, held * exp(-dot(to, to) / 1500.) * .8); bool hotly = hk == 24 || hk == 14 || hk == 16 || hk == 17 || hk == 0 || hk == 7 || hk == 8;
+        if (hotly && w > 0.) { float t = w * w; col = mix(col, saturate(gam(glow(mix(900., 1650., t)) * 1.4)), saturate(t * 1.6)); }
+        else if (w > 0.) col *= 1. - .3 * w;
+    }
     if (i.wet > .001 && near > 0) {                                     // 刚写下：水还鼓着，迎光的一边亮一线
         float2 o = float2(3.5, 4.5) / 2048.; float w = i.wet * near;
         float up = gly.sample(s, uv - o, pg, level(1.6)).x, dn = gly.sample(s, uv + o, pg, level(1.6)).x;
@@ -159,6 +166,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     if (worn && i.relief > -.5 && i.ink <= 2 && near > 0) {             // 大字：按那门手艺做出来。只记下它把底变暗、变亮了多少，叠在旁边的字上也不脏
         Craft c = craft(tex, ra, rb, i.mat, i.lp, i.row, i.pos.xy / u[0].w, u, h);
         c.page = uint(i.relief + .5); c.at = i.uv; c.scale = float2(i.cell / (i.span * PXPT)); c.lo2 = i.lo + .5 / 1024.; c.hi2 = i.lo + i.cell - .5 / 1024.;
+        c.burn = fires; c.age = i.age; c.time = u[1].x; c.wide = i.span * PXPT; c.body = i.size * PXPT; c.unit = clamp(c.body / 420., .5, 1.15); c.press = held * exp(-dot(to, to) / (2000. * c.unit * c.unit)); c.rub = u + (abs(u[8].w - i.row) < .5 ? 8 : 16);
         c.org0 = px - (i.uv - i.lo) / c.scale; c.px1 = PXPT / (u[0].z * u[0].w); c.ids = ids; c.leaf = uint(i.relief + .5); c.fine = float2(4096.); bool stone = c.hd.kind >= 15 && c.hd.kind <= 17;
         // 钻石还没切好，先是一块没开的暗料（镶钻的先是金字），切好了慢慢亮起来；位子不够、切不了的一直是银字
         float grow = 1.; float3 raw = c.hd.kind == 15 ? c.hd.c1 * .14 : c.hd.c1;
@@ -170,13 +178,15 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         }
         float have = smoothstep(.2, .5, c.A(px).y), ready = have * near; // 还没量好的先按平常的写法画，淡淡一个字影
         out *= mix(.42, 1., have); a *= mix(.42, 1., have);
+        if (i.layer > .5 && (ready <= 0 || c.SD(px) < -2.)) return float4(0.);
         if (ready > 0) {
             float3 b0, t = gam(c.shade(px, b0)); b0 = gam(b0);
             if (stone && grow < 1.) { Craft d = c; d.hd.kind = 14; d.hd.c1 = raw; float3 b1; t = mix(gam(d.shade(px, b1)), t, grow); }
             if (stone) { float un = c.cut[0].z; float2 w = px - c.org0; float g = star(w, i.s0, un, c.px1) + star(w, i.s1, un, c.px1) + star(w, i.s2, un, c.px1) + star(w, i.s3, un, c.px1); g *= grow; t = 1. - (1. - saturate(t)) * (1. - saturate(float3(1., .99, .965) * g * 1.3)); blaze = h[5].w * smoothstep(.35, 1., g) * ready; }
-            float2 e = min(i.uv - i.lo, i.lo + i.cell - i.uv) / i.cell;
+            float2 e = (min(i.uv - i.lo, i.lo + i.cell - i.uv) / i.cell + (i.ext - 1.) * .5) / i.ext;
+            if (i.layer > .5) { out = t * c.cvr * ready; a = c.cvr * ready; } else {
             t = mix(b0, t, smoothstep(0., .04, min(e.x, e.y))); float3 z = 1. - t / max(b0, .004); float a2 = saturate(max(z.x, max(z.y, z.z)));
-            out = mix(out, max(t - (1. - a2) * b0, 0.), ready); a = mix(a, a2, ready);
+            out = mix(out, max(t - (1. - a2) * b0, 0.), ready); a = mix(a, a2, ready); }
         }
     }
     float fade = i.alpha * (i.ink == 5 ? .55 : i.ink == 4 ? .5 : i.ink == 6 ? .86 : 1.);
@@ -253,7 +263,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
         if (h[1].w > -.5) {                                             // 新的底：走近了照着光画
             float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, lp, float(at), p, u, h); far = mix(far, gam(g.ground(lp * PXPT)), w); }
             // 过了题目，花纹就淡下去，让小字好读；走近下一章的题目，又浓起来。深底再沉一点，浅底再亮一点，字更跳得出来
-            float run = r[1].z == 1 ? lp.y : -lp.x; float2 off = max(smoothstep(-12., 44., run - h[6].yw), smoothstep(-12., 44., h[6].xz - run));
+            float run = r[1].z == 1 ? lp.y : -lp.x; float2 off = max(smoothstep(float2(-12.), float2(44.), run - h[6].yw), smoothstep(float2(-12.), float2(44.), h[6].xz - run));
             far = mix(far, saturate(q[0].rgb * (dark ? .76 : 1.12)), fract(h[4].w) * min(off.x, off.y)); c.rgb = far;
         }
         float d = scene(lp, r, land, hill, u) * q[4].w;

@@ -302,7 +302,7 @@ final class WordTests: XCTestCase {
 
     /// 十七种手艺编号不重，都有样子图；小字配哪种底都读得清
     func testSkinsAreReadableOnEveryGround() {
-        XCTAssertEqual(Skin.all.count, 17); XCTAssertEqual(Set(Skin.all.map(\.id)).count, 17)
+        XCTAssertEqual(Skin.all.count, 22); XCTAssertEqual(Set(Skin.all.map(\.id)).count, 22)
         for s in Skin.all {
             XCTAssertNotNil(Photos.image(Library.folder.appending(path: "skins/\(s.id).jpg")), s.id)
             for m in Multiverse.materials {

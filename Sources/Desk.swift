@@ -753,6 +753,9 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 单换英文；空的就跟着中文字体配
     func wear(latin: String?) { universe.latin = latin; dress() }
 
+    /// 材质会不会动
+    var lively: Bool { get { access(keyPath: \.lively); return view.lively } set { withMutation(keyPath: \.lively) { view.lively = newValue } } }
+
     /// 单换字的材质；空的是用底子原来的写法
     func wear(skin: String?) { universe.skin = skin; dress() }
 
@@ -890,7 +893,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func jump() { let n = Multiverse.random(not: universe); universe.skin = Multiverse.material(universe.material).pair; wear(face: n.face, material: n.material) }
 
     private func dress() {
-        if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.shape.flat { fold(s) } }
+        if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { let old = paper.streams[s].universe; if old.skin != universe.skin || old.material != universe.material { view.acting = view.current }; paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.shape.flat { fold(s) } }
         refresh(animated: false)      // 换了字体整页重排，字直接就位，不满屏乱飞
         if penSeg != nil { moveCaret() }
         buzz(); save()
@@ -1329,6 +1332,9 @@ final class Desk: NSObject, UITextViewDelegate {
     var penElement: UIView? { writing ? pen : nil }
 
     // MARK: 杂
+
+    /// 正在这一段里写
+    func writes(_ seg: Int) -> Bool { penSeg == seg }
 
     private func refresh(animated: Bool = true, turning: Int? = nil) {
         var tint: [UInt32: Float] = [:]

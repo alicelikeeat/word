@@ -11,6 +11,9 @@ void relief_edt(float *g, int n);
 void relief_blur(float *a, int n, float s, float *t);
 void relief_blur_in(float *a, int n, int W, int H, float s, float *t);
 uint16_t relief_half(float f);
+/// 火从字边上往外烧。a：relief 出的那一张（e×e）；unit：字有多大，样图里那么大是 1。
+/// out：e×e，每点两个半精度浮点：落笔以后几秒烧到这里、离烧掉的边多远（里正外负）
+void relief_burn(const uint16_t *a, int32_t e, float px, float unit, uint32_t seed, uint16_t *out);
 
 /// 把一个大字切成钻石：每一笔沿着边切出刻面，底下顺着笔势一道 V 形，再让光按折射率 2.42 走一遍。
 /// cov：n×n 的字形；px：一个像素等于样本照片里的几个像素；dot：屏幕上的一点等于这里几个像素。

@@ -17,6 +17,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var born: Float, seed: Float
         /// 蘸墨以后第几个字，干到几分（-1 不是毛笔字）
         var load = 0, dry: Float = -1
+        /// 大字什么时候动起来：-1 没在动，-2 等量好了就动；几号字，哪种材质
+        var act: Float = -1, size: Float = 0, skin: Skin?
         func pos(_ now: Float) -> SIMD2<Float> {
             guard dur > 0 else { return to }
             let t = min(1, max(0, (now - t0) / dur)), e = 1 - (1 - t) * (1 - t) * (1 - t)
@@ -29,6 +31,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var t0: Float, dur: Float, a0: Float, a1: Float
         var row: Float, born: Float, seed: Float, dry: Float
         var relief: Float, gem: Float
+        var act: Float, layer: Float, size: Float, pad: Float = 0
     }
 
     private(set) var board = Board()
@@ -242,6 +245,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     }
                     n.slot = slot; n.ink = red && ink == 1 ? 3 : ink              // 线装书里自己的字用朱笔
                     n.seed = Float(id % 1021)
+                    n.size = Float(pg.key.size); n.skin = slot.relief >= 0 && !pg.note && g.ink != .ai && g.ink != .twin ? skin : nil
+                    if n.skin == nil { n.act = -1 }
+                    else if moves, acting == st.id ? near(to, st.id) : !known && animated && turning == nil && g.ink == .title && desk?.writes(g.id) == true { n.act = -2 }
+                    if n.act < -1.5 { due.insert(key) }
                     latest = max(latest, n.t0 + n.dur)
                     next[key] = n
                 }
@@ -264,7 +271,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
             if ghosts.count > 1500 { ghosts.removeFirst(ghosts.count - 1500) }
         }
-        live = next
+        live = next; acting = nil
+        due = due.filter { live[$0]?.act ?? 0 < -1.5 }
         animEnd = max(animEnd, latest)
         fillInstances()
         if here == nil, !board.scrolls.isEmpty {
@@ -280,6 +288,96 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         wake()
     }
     private var regenerating = false
+
+    // MARK: 会动的材质
+    // 写下题目、换一种材质、按住题目的时候才动，动完就静下来；读书的时候一直是静的
+
+    /// 「会动」这个开关
+    var lively = UserDefaults.standard.object(forKey: "lively") as? Bool ?? true { didSet { UserDefaults.standard.set(lively, forKey: "lively"); if !lively { still() }; wake() } }
+    /// 现在能不能动：关了、系统里减弱了动态效果、省电、发热，都不动
+    private var moves: Bool {
+        lively && !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+    }
+    /// 下一次排字的时候，这一卷的题目从头做一遍
+    var acting: Int?
+    private var due: Set<UInt64> = []
+    private var actEnd: Float = 0, actNext: Float = 0
+    /// 手指按着题目：在哪一卷哪里，按得多实
+    private var finger: (row: Float, at: SIMD2<Float>)?
+    private var press: Float = 0, touched = SIMD3<Float>(0, 0, -9)
+    /// 铜锈擦亮过的几处
+    private var rubs: [(at: SIMD2<Float>, row: Float, force: Float)] = []
+    /// 有几个题目上的字正在动，给测试看
+    var moving: Int { live.values.filter { $0.act > -0.5 }.count }
+
+    private func near(_ p: SIMD2<Float>, _ id: Int) -> Bool {
+        guard let s = board.scroll(id) else { return false }
+        return bounds.insetBy(dx: -40, dy: -40).contains(screen(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)), in: s))
+    }
+    /// 立刻静下来
+    private func still() {
+        for key in live.keys where live[key]!.act != -1 { live[key]!.act = -1 }
+        due = []; actEnd = 0; actNext = 0; press = 0; finger = nil; rubs = []; fillInstances()
+    }
+    /// 量好了的，一个接一个动起来
+    private func start(_ t: Float) {
+        guard !due.isEmpty else { return }
+        guard moves else { return still() }
+        let now = due.filter { live[$0].map { atlas.ready($0.slot) } ?? true }.sorted()
+        guard !now.isEmpty else { return }
+        due.subtract(now)
+        let step = min(0.35, 1.8 / Float(now.count))
+        for key in now where live[key] != nil {
+            let at = max(t, 0.001, actNext)
+            live[key]!.act = at; actNext = at + step; actEnd = max(actEnd, at + (live[key]!.skin?.lasts ?? 3))
+        }
+        fillInstances()
+    }
+    /// 按住题目：这几个字从头再做一遍
+    private func replay(_ p: CGPoint, in s: Board.Scroll) {
+        guard moves, let b = title(p, in: s) else { return }
+        let r = b.rect.insetBy(dx: -4, dy: -4)
+        for (key, l) in live where Int(l.row) == s.index && l.skin != nil && r.contains(CGPoint(x: CGFloat(l.to.x), y: CGFloat(l.to.y))) { live[key]!.act = -2; due.insert(key) }
+        fillInstances(); wake()
+    }
+    private func title(_ p: CGPoint, in s: Board.Scroll) -> Board.Box? { board.boxes.first { $0.stream == s.id && $0.ink == .title && $0.rect.insetBy(dx: -8, dy: -8).contains(p) } }
+
+    private func touch(_ p: CGPoint?) {
+        guard let p, moves, !isFar, let at = place(p), Skin.find(at.scroll.universe.skin) != nil, finger != nil || title(at.point, in: at.scroll) != nil else {
+            if finger != nil { finger = nil; lightGoal = Self.sun; wake() }
+            return
+        }
+        let q = SIMD2(Float(at.point.x), Float(at.point.y))
+        finger = (Float(at.scroll.index), q)
+        // 灯跟着手指走，底和字都亮一亮
+        let c = SIMD2(Float(p.x / max(1, bounds.width) - 0.5), Float(p.y / max(1, bounds.height) - 0.5))
+        lightGoal = simd_normalize(Self.sun * 0.6 + c * 1.6)
+        if Skin.find(at.scroll.universe.skin)?.craft == 19, rubs.last.map({ simd_distance($0.at, q) > 9 || $0.row != finger!.row }) ?? true {
+            rubs.append((q, finger!.row, 1)); if rubs.count > 8 { rubs.removeFirst() }
+        }
+        wake()
+    }
+    override func touchesBegan(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesBegan(ts, with: e); if ts.count == 1, let t = ts.first, Reach.under(t.location(in: nil)) == nil { touch(t.location(in: self)) } }
+    override func touchesMoved(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesMoved(ts, with: e); if finger != nil, let t = ts.first { touch(t.location(in: self)) } }
+    override func touchesCancelled(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesCancelled(ts, with: e); touch(nil) }
+
+    /// 这一刻还在动吗；顺便把手指的劲道往前推一步
+    private func stir(_ t: Float, _ dt: Float) -> Bool {
+        start(t)
+        let goal: Float = finger == nil ? 0 : 1
+        press += (goal - press) * (1 - exp(-dt * (goal > press ? 4 : 1 / 0.55)))
+        if goal == 0, press < 0.01 { press = 0 }
+        for i in rubs.indices where finger == nil { rubs[i].force -= dt / 6 }         // 擦亮的地方，过几秒又锈回去
+        rubs.removeAll { $0.force <= 0 }
+        return t < actEnd || press > 0 || !rubs.isEmpty
+    }
+
+    #if DEBUG
+    /// 截图用：动到这一刻就停住
+    private static let moment: Float? = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-moment").flatMap { $0 + 1 < a.count ? Float(a[$0 + 1]) : nil } }()
+    #else
+    private static let moment: Float? = nil
+    #endif
 
     /// 连着的书很长：只摆眼前和上下几屏的字，走近边上了再摆
     private var spans: [Int: [ClosedRange<CGFloat>]] = [:]
@@ -320,13 +418,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func fillInstances() {
         var a: [Inst] = []
         a.reserveCapacity(live.count + ghosts.count)
-        func put(_ l: Live) {
+        func put(_ l: Live, top: Bool = false) {
             a.append(Inst(from: l.from, to: l.to, uv: SIMD2(l.slot.u, l.slot.v), page: l.slot.page, cell: l.slot.cell, span: l.slot.span, ink: l.ink,
-                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry, relief: l.slot.relief, gem: l.slot.gem))
+                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry, relief: l.slot.relief, gem: l.slot.gem, act: l.act, layer: top ? 1 : 0, size: l.size))
         }
         let rows = Float(board.scrolls.count)
         ghosts.forEach { if $0.row < rows { put($0) } }
-        live.values.forEach(put)
+        live.values.forEach { put($0) }
+        live.values.forEach { if $0.skin?.spills == true { put($0, top: true) } }
         instanceCount = a.count
         instances = a.isEmpty ? nil : device?.makeBuffer(bytes: a, length: a.count * MemoryLayout<Inst>.stride)
     }
@@ -337,8 +436,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         for key in live.keys {
             live[key]!.from = live[key]!.to
             live[key]!.t0 = 0; live[key]!.dur = 0; live[key]!.a0 = 1; live[key]!.a1 = 1; live[key]!.born = -1
+            if live[key]!.act > -1.5 { live[key]!.act = -1 }
         }
-        atlas?.settled(); epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0
+        atlas?.settled(); epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0; actEnd = 0; actNext = 0
         fillInstances()
     }
 
@@ -620,7 +720,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard on, motion.isDeviceMotionAvailable, !UIAccessibility.isReduceMotionEnabled else { motion.stopDeviceMotionUpdates(); return }
         motion.deviceMotionUpdateInterval = 1 / 20
         motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
-            guard let self, let g = m?.gravity, let s = self.here else { return }
+            guard let self, let g = m?.gravity, let s = self.here, self.finger == nil else { return }
             let now = SIMD2(Float(g.x), Float(-g.y))
             let base = self.level ?? now
             self.level = base + (now - base) * 0.01           // 慢慢认出平常的拿法
@@ -663,10 +763,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         light += (lightGoal - light) * Float(1 - exp(-Double(dt) * 7))
         if simd_distance(light, lightGoal) < 0.004 { light = lightGoal } else { busy = true }
         busy = busy || t < animEnd || flight != nil
+        let stirring = stir(t, Float(dt))
 
         // 只是在等墨干，或者 AI 在想，一秒画三十张就够；手上在动才用足
-        let slow = !busy && (t < wetEnd || working)
-        var fps = slow ? 30 : hot || ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : 120
+        let slow = !busy && !stirring && (t < wetEnd || working)
+        var fps = slow ? 30 : hot || ProcessInfo.processInfo.isLowPowerModeEnabled || stirring && !busy ? 60 : 120
         // 显卡画不过来就少画几张，让出地方给键盘和别的 App。只降到整除的档位，不会一顿一顿。
         // 真机的显卡闲下来会自己放慢，所以等真的赶不上这一档才降，免得越降越低；模拟器没有真显卡，留一半给别人
         #if targetEnvironment(simulator)
@@ -676,7 +777,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         #endif
         fps = min(fps, need < 1 / 120.0 ? 120 : need < 1 / 60.0 ? 60 : need < 1 / 30.0 ? 30 : max(4, Int(1 / need)))
         if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
-        busy = busy || slow
+        busy = busy || slow || stirring
 
         if !busy {
             settle()
@@ -735,7 +836,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         frames += 1
         let f = { (v: CGFloat) in Float(v) }
         let e = opened(k)
-        var u = [SIMD4<Float>](repeating: .zero, count: 7)
+        var u = [SIMD4<Float>](repeating: .zero, count: 24), t = t
+        if let m = Self.moment, let first = live.values.filter({ $0.act >= 0 }).map(\.act).min() { t = min(t, first + m); if actEnd > 0 { actEnd = .infinity } }
         u[0] = SIMD4(f(bounds.width), f(bounds.height), f(k), f(contentScaleFactor))
         u[1] = SIMD4(t, working ? (t / 1.9).truncatingRemainder(dividingBy: 1) : -1, f(1 - e), Float(board.scrolls.count))
         var sel = 0
@@ -746,6 +848,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
         }
         u[2] = SIMD4(light.x, light.y, dark ? 1 : 0, Float(sel))
+        u[7] = SIMD4(finger?.at.x ?? touched.x, finger?.at.y ?? touched.y, finger?.row ?? touched.z, lively ? press : -1)
+        if let q = finger { touched = SIMD3(q.at.x, q.at.y, q.row) }
+        for i in 8..<24 { u[i] = SIMD4(0, 0, 0, -9) }
+        for (i, r) in rubs.enumerated() { u[8 + i] = SIMD4(r.at.x * 2.975, r.at.y * 2.975, r.force, r.row) }
         u[3] = SIMD4(f(glyphScale), f(Layout.height), f(Board.gap), f(lifted / k))
         for s in board.scrolls {
             // 左边总是伸到屏幕外；白页远看是一张单页，走近了才铺满
@@ -762,7 +868,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
         enc.setVertexBuffer(ub, offset: 0, index: 1); enc.setFragmentBuffer(ub, offset: 0, index: 1)
         enc.setFragmentBuffer(materials, offset: 0, index: 2); enc.setFragmentBuffer(hb, offset: 0, index: 3)
-        enc.setFragmentTexture(atlas.shape, index: 5); enc.setFragmentTexture(atlas.grain, index: 6); enc.setFragmentTexture(atlas.chips, index: 7)
+        enc.setFragmentTexture(atlas.shape, index: 5); enc.setFragmentTexture(atlas.grain, index: 6); enc.setFragmentTexture(atlas.chips, index: 7); enc.setFragmentTexture(atlas.fires, index: 8)
         enc.setVertexBuffer(hb, offset: 0, index: 3); enc.setVertexBuffer(atlas.cuts, offset: 0, index: 4); enc.setFragmentBuffer(atlas.cuts, offset: 0, index: 4)
         enc.setFragmentTexture(atlas.texture, index: 0)
         enc.setFragmentTexture(photos, index: 2); enc.setFragmentTexture(land, index: 3); enc.setFragmentTexture(hills, index: 4)
@@ -811,7 +917,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool { Reach.under(t.location(in: nil)) == nil }
     override func touchesEnded(_ ts: Set<UITouch>, with e: UIEvent?) {
         if let t = ts.first, ts.count == 1, let id = Reach.under(t.location(in: nil)) { Reach.leaked(id) }
-        super.touchesEnded(ts, with: e)
+        super.touchesEnded(ts, with: e); touch(nil)
     }
 
     private enum Axis { case along, across, free, roll }
@@ -911,6 +1017,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             dragging = true; pulled = 0
             undecided = true
             desk?.startedReading()
+            if Skin.find(here?.universe.skin)?.craft != 19 { touch(nil) }
         case .changed: move(g)
         case .ended, .cancelled, .failed:
             // 手机卡一下的时候，中间一次 .changed 都没来就松手了：把还没算进去的那一段补上，不然这一划白划
@@ -973,7 +1080,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
         guard !isFar, let at = place(g.location(in: self)), !calm || g.state != .began || at.scroll.id == current else { return }
         switch g.state {
-        case .began: desk?.held(at.point, in: at.scroll.id)
+        case .began: replay(at.point, in: at.scroll); desk?.held(at.point, in: at.scroll.id)
         case .changed: desk?.circled(to: at.point)
         case .ended, .cancelled: desk?.released()
         default: break

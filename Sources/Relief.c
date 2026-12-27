@@ -120,3 +120,52 @@ void relief(const uint8_t *cov, int32_t n, float px, uint32_t seed, int32_t fine
     }
     free(in); free(ou); free(sd); free(t); free(hw); free(c2); free(s2); free(ang); free(z); free(st); free(al); free(u); free(ins); free(near);
 }
+
+// ---- 火怎么走 ----
+// 从写好的笔画边上点着，顺着纸的纤维往外，快慢不一，走一小段自己灭。记下每一点几秒烧到、离烧掉的边多远
+static float unhalf(uint16_t h) { union { uint32_t u; float f; } v; uint32_t e = h >> 10 & 31, m = h & 1023; if (!e) return 0; v.u = (uint32_t)(h & 0x8000) << 16 | (e + 112) << 23 | m << 13; return v.f; }
+static float grid(int x, int y, uint32_t s) { uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + s * 2246822519u; h = (h ^ h >> 13) * 1274126177u; h ^= h >> 16; return (float)(h & 0xffff) / 65535.f; }
+static float soft(float x, float y, uint32_t s) {        // 平均是 0，散开大约是 1
+    float o = 0, w = 1;
+    for (int k = 0; k < 3; k++) {
+        int i = (int)floorf(x), j = (int)floorf(y); float u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+        float a = grid(i, j, s + k), b = grid(i + 1, j, s + k), c = grid(i, j + 1, s + k), d = grid(i + 1, j + 1, s + k);
+        o += ((a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v - .5f) * w; w *= .6f; x = x * 2.03f + 7.1f; y = y * 2.03f + 3.7f;
+    }
+    return o * 4.2f;
+}
+typedef struct { float t, d; int i; } Spark;
+static void put(Spark *h, int *n, Spark s) { int i = (*n)++; while (i > 0 && h[(i - 1) / 2].t > s.t) { h[i] = h[(i - 1) / 2]; i = (i - 1) / 2; } h[i] = s; }
+static Spark take(Spark *h, int *n) { Spark top = h[0], s = h[--*n]; int i = 0; for (;;) { int c = 2 * i + 1; if (c >= *n) break; if (c + 1 < *n && h[c + 1].t < h[c].t) c++; if (h[c].t >= s.t) break; h[i] = h[c]; i = c; } h[i] = s; return top; }
+
+void relief_burn(const uint16_t *a, int32_t e, float px, float unit, uint32_t seed, uint16_t *out) {
+    static const int ox[16] = { 1, 0, -1, 0, 1, -1, 1, -1, 2, 1, 2, -1, -2, 1, -2, -1 }, oy[16] = { 0, 1, 0, -1, 1, 1, -1, -1, 1, 2, -1, 2, 1, -2, -1, -2 };
+    const int M = e * e; int cap = M * 6 + 16, n = 0; Spark *h = malloc(sizeof(Spark) * cap); float *T = malloc(sizeof(float) * M), *D = malloc(sizeof(float) * M), *in = malloc(sizeof(float) * M), *ou = malloc(sizeof(float) * M), *lim = malloc(sizeof(float) * M), *sp = malloc(sizeof(float) * M); uint8_t *ink = malloc(M);
+    const float q = px / unit;                                                                     // 小图一格在样图里是几个像素
+    uint32_t r = seed * 2654435761u | 1; for (int i = 0; i < 8; i++) rnd(&r);
+    for (int y = 0; y < e; y++) for (int x = 0; x < e; x++) {
+        int i = y * e + x; float X = x * q, Y = y * q; ink[i] = unhalf(a[i * 4]) > -.5f; T[i] = D[i] = 1e9f;
+        sp[i] = expf(.42f * soft(X / 21, Y / 18, seed) + .30f * soft(X / 7, Y / 36, seed + 11)) * 19.f / q;                     // 一秒走几格
+        float l = (11 + 17 * (.75f * soft(X / 62, Y / 62, seed + 23) + .45f * soft(X / 18, Y / 16, seed + 37))) / q; l = fminf(fmaxf(l, 1.5f / q), 43 / q);
+        int edge = x < y ? x : y; if (e - 1 - x < edge) edge = e - 1 - x; if (e - 1 - y < edge) edge = e - 1 - y;
+        lim[i] = fminf(l, fmaxf(0, (edge - 4 / q)));                                                 // 靠近格子的边就烧不过去了
+    }
+    for (int y = 0; y < e; y++) for (int x = 0; x < e; x++) { int i = y * e + x; if (!ink[i]) continue; T[i] = .75f * (.65f * y / e + .35f * (1 - (float)x / e)) + .75f * (.75f + .5f * rnd(&r)); D[i] = 0; put(h, &n, (Spark){ T[i], 0, i }); }
+    while (n) {
+        Spark s = take(h, &n); if (s.t > T[s.i]) continue; int x = s.i % e, y = s.i / e;
+        for (int k = 0; k < 16; k++) {
+            int X = x + ox[k], Y = y + oy[k]; if (X < 0 || Y < 0 || X >= e || Y >= e) continue;
+            int j = Y * e + X; float l = k < 4 ? 1 : k < 8 ? 1.4142f : 2.236f, d = s.d + l; if (d > lim[j]) continue;
+            float g = d / lim[j], t = s.t + l / sp[j] * (1 + 1.6f * g * g * g); if (t < T[j] && n < cap - 1) { T[j] = t; D[j] = d; put(h, &n, (Spark){ t, d, j }); }
+        }
+    }
+    for (int i = 0; i < M; i++) { int b = T[i] < 1e8f; in[i] = b ? 1e12f : 0; ou[i] = b ? 0 : 1e12f; }
+    relief_edt(in, e); relief_edt(ou, e);
+    // 没烧到的地方，也记下挨着的火线是几秒到的：离得近的几圈一点点往外传
+    for (int k = 0; k < 40; k++) for (int c = 0; c < 2; c++) for (int z = 0; z < M; z++) { int i = c ? M - 1 - z : z; if (T[i] < 1e8f || (k && ou[i] > (k + 2) * (k + 2) * 40)) continue; int x = i % e, y = i / e; float s = 0; int m = 0; if (x && T[i - 1] < 1e8f) { s += T[i - 1]; m++; } if (x < e - 1 && T[i + 1] < 1e8f) { s += T[i + 1]; m++; } if (y && T[i - e] < 1e8f) { s += T[i - e]; m++; } if (y < e - 1 && T[i + e] < 1e8f) { s += T[i + e]; m++; } if (m) T[i] = s / m; }
+    for (int i = 0; i < M; i++) if (T[i] > 1e8f) T[i] = 20;
+    float *t = malloc(sizeof(float) * M), *E = in; for (int i = 0; i < M; i++) E[i] = (in[i] > 0 ? sqrtf(in[i]) - .5f : .5f - sqrtf(ou[i])) * px;
+    relief_blur(T, e, .8f, t); relief_blur(E, e, .8f, t);
+    for (int i = 0; i < M; i++) { out[i * 2] = relief_half(T[i]); out[i * 2 + 1] = relief_half(fmaxf(-200, E[i])); }
+    free(h); free(T); free(D); free(in); free(ou); free(lim); free(sp); free(ink); free(t);
+}

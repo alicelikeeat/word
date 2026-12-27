@@ -25,11 +25,17 @@ final class Atlas {
     private(set) var shape: MTLTexture, grain: MTLTexture
     /// 切好的钻石：每一点是第几片（比字模细一倍），和每一片的光路。用到钻石才备
     private(set) var chips: MTLTexture, cuts: MTLBuffer
+    /// 熔金落在纸上，火几秒烧到哪里。用到熔金才备
+    private(set) var fires: MTLTexture
+    /// 已经量好、送进显存的字
+    private var seen: Set<Int> = []
+    private static func spot(_ page: Int, _ x: Int, _ y: Int) -> Int { page << 24 | x << 12 | y }
+    func ready(_ s: Slot) -> Bool { s.relief >= 0 && seen.contains(Self.spot(Int(s.page), Int((s.u * Float(Self.side)).rounded()) / 2, Int((s.v * Float(Self.side)).rounded()) / 2)) }
     static let room = 320_000                                 // 光路一共放多少格，一格四个数
     private var cutUsed = 0
     private var fold: [Int: Int] = [:]                        // 字模的哪一页，对着起伏的哪一页
     private var blank = false, bare = false                   // 旧的起伏、旧的切面还没擦
-    private struct Done { var a: [UInt16], b: [UInt8], m: Int, at: MTLOrigin, page: Int, ids: [UInt8], cut: [Float], gem: Int }
+    private struct Done { var a: [UInt16], b: [UInt8], m: Int, at: MTLOrigin, page: Int, ids: [UInt8], cut: [Float], gem: Int; var fire: [UInt16] = [], whole = true, spot = 0 }
     private var done: [Done] = []
     /// 这一张画面的钟点。切好的钻石记下它，从这时候慢慢亮起来
     var clock: Float = 0
@@ -53,8 +59,8 @@ final class Atlas {
         d.usage = .shaderRead
         d.storageMode = .private
         guard let t = device.makeTexture(descriptor: d) else { return nil }
-        guard let a = Self.sheet(device, .rgba16Float, 1, 1), let b = Self.sheet(device, .rgba8Unorm, 1, 1), let c = Self.sheet(device, .rg8Unorm, 1, 1), let k = device.makeBuffer(length: 64) else { return nil }
-        texture = t; shape = a; grain = b; chips = c; cuts = k
+        guard let a = Self.sheet(device, .rgba16Float, 1, 1), let b = Self.sheet(device, .rgba8Unorm, 1, 1), let c = Self.sheet(device, .rg8Unorm, 1, 1), let h = Self.sheet(device, .rg16Float, 1, 1), let k = device.makeBuffer(length: 64) else { return nil }
+        texture = t; shape = a; grain = b; chips = c; cuts = k; fires = h
         self.scale = scale
     }
     private static func sheet(_ device: MTLDevice, _ f: MTLPixelFormat, _ side: Int, _ n: Int) -> MTLTexture? {
@@ -81,12 +87,12 @@ final class Atlas {
         return (o.page, o.used % row * n, o.used / row * n)
     }
 
-    /// 同一个字，写法不同要分开放：平常的、照手艺做的、三种钻石的
+    /// 同一个字，写法不同要分开放：平常的、照手艺做的、三种钻石的、会着火的
     private struct Which: Hashable { let key: GlyphKey, gem: Int }
 
     /// skin：这个字要照哪门手艺做出来，除了字形还要量起伏，钻石还要切
     func slot(_ g: PlacedGlyph, skin: Skin? = nil) -> Slot {
-        let craft = skin.map(\.craft) ?? -1, gem = (15...17).contains(craft) && g.key.size >= 36 ? craft : 0, made = skin != nil && g.key.size >= 36, id = Which(key: g.key, gem: gem)
+        let craft = skin.map(\.craft) ?? -1, gem = ((15...17).contains(craft) || craft == 24) && g.key.size >= 36 ? craft : 0, made = skin != nil && g.key.size >= 36, id = Which(key: g.key, gem: gem)
         if var s = slots[id] {
             guard made, s.relief < 0 else { return s }
             measure(g, &s, gem); slots[id] = s
@@ -105,7 +111,7 @@ final class Atlas {
             return s
         }
         slots = [:]; open = [:]; used = 0; waiting = []; generation += 1
-        fold = [:]; done = []; fresh = []; blank = true; bare = true; cutUsed = 0
+        fold = [:]; done = []; fresh = []; seen = []; blank = true; bare = true; cutUsed = 0
         if cuts.length > 64, let k = texture.device.makeBuffer(length: cuts.length) { cuts = k }      // 旧的那块可能还在画，换一块新的
         return slot(g, skin: skin)
     }
@@ -121,7 +127,9 @@ final class Atlas {
         fold[from] = page; s.relief = Float(page)
         // 钻石最多切成几百片，先把地方留好；切完才写进去，没写的时候是零
         let most = 900, need = gem == 15 ? most * 4 : 16
-        if gem > 0 {
+        let burns = gem == 24
+        if burns, fires.width == 1, let f = Self.sheet(texture.device, .rg16Float, Self.side / 2, Self.folds) { fires = f }
+        if (15...17).contains(gem) {
             if cuts.length == 64, let k = texture.device.makeBuffer(length: Self.room * 16) { cuts = k }
             if gem == 15, chips.width == 1, let c = Self.sheet(texture.device, .rg8Unorm, Self.side * 2, 2) { chips = c; bare = true }
             if cuts.length > 64, cutUsed + need <= Self.room, gem != 15 || page < 2 && chips.width > 1 { s.gem = Float(cutUsed); cutUsed += need }
@@ -136,12 +144,16 @@ final class Atlas {
             Self.raster(glyph, N, k * CGFloat(fine), &two, hair: false)
             for i in 0..<N * N { one[i] = two[i * 2] }
             relief(one, Int32(N), 2.975 / Float(k) / Float(fine), UInt32(glyph.key.glyph) &+ 7, Int32(fine), &a, &b)
-            var ids: [UInt8] = [], cut: [Float] = []
+            var ids: [UInt8] = [], cut: [Float] = [], fire: [UInt16] = []
+            if burns {
+                fire = [UInt16](repeating: 0, count: m * m * 2)
+                relief_burn(a, Int32(m), 2 * 2.975 / Float(k), min(1.15, max(0.5, Float(glyph.key.size) * 2.975 / 420)), UInt32(glyph.key.glyph) &+ 7, &fire)
+            }
             if base >= 0, gem == 15 {
                 // 切过的存着，直接拿来；没切过的先把字的起伏送上去顶着，再慢慢切
                 let kept = Self.shelf(glyph, n, k)
                 if let old = kept.flatMap(Self.fetch), old.ids.count == n * n * 8, old.cut.count % 4 == 0, old.cut.count <= most * 16 { ids = old.ids; cut = old.cut } else {
-                nonisolated(unsafe) let first = Done(a: a, b: b, m: m, at: at, page: page, ids: [], cut: [], gem: -1)
+                nonisolated(unsafe) let first = Done(a: a, b: b, m: m, at: at, page: page, ids: [], cut: [], gem: -1, whole: false)
                 DispatchQueue.main.async { guard let self, self.generation == age else { return }; self.done.append(first); self.measured() }
                 // 切的时候用细的字形，存成比字模细一倍
                 let w = n * 2, k2 = max(1, 684 / w), half = w > 1100, n2 = half ? w / 2 : w * k2, small = UInt32(glyph.key.glyph) &+ 7
@@ -162,7 +174,7 @@ final class Atlas {
                 let c = Int(gem_set(one, Int32(N), 2.975 / Float(k) / Float(fine), Int32(gem - 16), &st))
                 cut = [Float(gem), Float(c), st[2] / (gem == 16 ? 40 : 19), 0] + st[..<(c * 8)]
             }
-            nonisolated(unsafe) let out = Done(a: a, b: b, m: m, at: at, page: page, ids: ids, cut: cut, gem: base)
+            nonisolated(unsafe) let out = Done(a: a, b: b, m: m, at: at, page: page, ids: ids, cut: cut, gem: base, fire: fire, spot: Self.spot(from, at.x, at.y))
             DispatchQueue.main.async { guard let self, self.generation == age else { return }; self.done.append(out); self.measured() }
         } }
     }
@@ -274,6 +286,10 @@ final class Atlas {
             let z = MTLSize(width: d.m, height: d.m, depth: 1)
             guard let a = texture.device.makeBuffer(bytes: d.a, length: d.a.count * 2), let b = texture.device.makeBuffer(bytes: d.b, length: d.b.count) else { continue }
             e.copy(from: a, sourceOffset: 0, sourceBytesPerRow: d.m * 8, sourceBytesPerImage: d.m * d.m * 8, sourceSize: z, to: shape, destinationSlice: d.page, destinationLevel: 0, destinationOrigin: d.at)
+            if !d.fire.isEmpty, fires.width > 1, let f = texture.device.makeBuffer(bytes: d.fire, length: d.fire.count * 2) {
+                e.copy(from: f, sourceOffset: 0, sourceBytesPerRow: d.m * 4, sourceBytesPerImage: d.m * d.m * 4, sourceSize: z, to: fires, destinationSlice: d.page, destinationLevel: 0, destinationOrigin: d.at)
+            }
+            if d.whole { seen.insert(d.spot) }
             e.copy(from: b, sourceOffset: 0, sourceBytesPerRow: d.m * 4, sourceBytesPerImage: d.m * d.m * 4, sourceSize: z, to: grain, destinationSlice: d.page, destinationLevel: 0, destinationOrigin: d.at)
         }
         done = []; e.endEncoding()

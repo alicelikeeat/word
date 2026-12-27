@@ -591,7 +591,7 @@ final class WordUITests: XCTestCase {
         // 到了书尾再使劲，还是这本
         for _ in 0..<3 { on(true, 0.8) }; sleep(1); XCTAssertEqual(probe[5], home)
         // 跳回第三回，往回滑到书头
-        app.buttons["目录"].tap(); sleep(2); app.buttons["章-1"].tap(); sleep(4); XCTAssertEqual(probe[11], "1", "\(probe)"); XCTAssertTrue(book("第三回").exists); let t = book("第三回").frame; XCTAssertGreaterThan(t.minY, 0); XCTAssertLessThan(t.minY, 200); shot("a2-跳到第三回")
+        app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(2); app.buttons["章-1"].tap(); sleep(4); XCTAssertEqual(probe[11], "1", "\(probe)"); XCTAssertTrue(book("第三回").exists); let t = book("第三回").frame; XCTAssertGreaterThan(t.minY, 0); XCTAssertLessThan(t.minY, 200); shot("a2-跳到第三回"); app.buttons["沉浸阅读"].tap(); sleep(6)
         for _ in 0..<12 where probe[11] != "0" { on(false) }
         XCTAssertEqual(probe[11], "0"); for _ in 0..<12 { let was = probe[9]; on(false); if probe[9] == was { break } }
         sleep(1); XCTAssertEqual(probe[9], "0", "没滑到书头 \(probe)"); XCTAssertEqual(probe[5], home); shot("a3-书头")
@@ -630,6 +630,40 @@ final class WordUITests: XCTestCase {
         tap(app.frame.midX, app.frame.height * 0.5); write("字大了好写"); seenAboveKeyboard("字大了好写"); shot("b7-大字里写")
         swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(2); size(0.25)
         app.buttons["目录"].tap(); sleep(1); app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
+    }
+
+    /// 会动的材质：换上就做一遍，做完就静；按住再做一遍；关了就不动。每种在同一刻停住拍一张
+    func testMove() {
+        func open(_ a: [String], _ w: [String]) { app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"] + a + ["-world"] + w; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6) }
+        func wear(_ s: String) { app.buttons["宇宙"].tap(); sleep(2); find(app.buttons["字材-\(s)"], "字材-"); app.buttons["字材-\(s)"].tap() }
+        let still = { () -> Bool in let a = self.probe[0]; sleep(2); return self.probe[0] == a }
+        func rest(_ n: Int = 40) -> Bool { for _ in 0..<n { if still(), probe[15] == "0" { return true }; sleep(1) }; return false }
+        // 先看一眼没动的，再停在正动着的几个时刻，最后等它自己静下来
+        for (i, w) in [("molten", "paper-new", ["0.8", "1.7", "3.0"]), ("leaf", "lacquer-shell", ["1.6"]), ("patina", "bronze", ["4.0"]), ("wash", "paper-new", ["1.5"]), ("rubbing", "stele", ["1.8"])].enumerated() {
+            for m in w.2 {
+                open(["-moment", m], ["mashan", w.1, "page", "ink"])
+                if m == w.2[0] { XCTAssertTrue(rest(6)); XCTAssertEqual(probe[15], "0"); shot("c\(i)-\(w.0)-0-动之前") }
+                wear(w.0); app.buttons["好了"].tap(); until(15) { $0 != "0" }; sleep(8); print("动 停在", w.0, m, probe)
+                XCTAssertNotEqual(probe[15], "0", "没动起来 \(w.0)"); shot("c\(i)-\(w.0)-1-第\(m)秒")
+            }
+            open([], ["mashan", w.1, "page", "ink"]); wear(w.0); app.buttons["好了"].tap()
+            XCTAssertTrue(rest(), "没静下来 \(w.0) \(probe)"); shot("c\(i)-\(w.0)-2-静下来"); print("动 静了", w.0, probe)
+        }
+        // 熔金：按住题目，再做一遍；松手以后又静下来
+        open([], ["mashan", "paper-new", "page", "molten"]); XCTAssertTrue(rest(6), "一打开就在动 \(probe)")
+        let t = app.staticTexts.matching(identifier: "title").firstMatch.frame, p = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: t.midX, dy: t.midY))
+        p.press(forDuration: 1.2); print("动 按过", probe); XCTAssertNotEqual(probe[15], "0", "按住没动"); shot("c6-按过"); XCTAssertTrue(rest(), "松手没静下来 \(probe)")
+        // 上下滑着读，不会动
+        for _ in 0..<2 { swipe(at(0.5, 0.75), at(0.5, 0.3)); sleep(1); XCTAssertEqual(probe[15], "0", "读着读着动了") }
+        for _ in 0..<2 { swipe(at(0.5, 0.3), at(0.5, 0.75)); sleep(1) }
+        // 关掉「会动」：换了就是静的，按住也不动，关掉再开还记得
+        app.buttons["宇宙"].tap(); sleep(2); shot("c7-开关"); XCTAssertEqual(app.buttons["会动"].value as? String, "开"); app.buttons["会动"].tap(); sleep(1); XCTAssertEqual(app.buttons["会动"].value as? String, "关")
+        find(app.buttons["字材-patina"], "字材-"); app.buttons["字材-patina"].tap(); sleep(1); XCTAssertEqual(probe[15], "0", "关了还动"); app.buttons["好了"].tap(); sleep(3)
+        p.press(forDuration: 1); XCTAssertEqual(probe[15], "0", "关了还动"); XCTAssertTrue(rest(6)); shot("c8-关了")
+        app.terminate(); app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(3)
+        app.buttons["宇宙"].tap(); sleep(2); XCTAssertEqual(app.buttons["会动"].value as? String, "关", "没记住"); app.buttons["会动"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(1)
+        // 写题目：写下的那几个字自己烧一遍
+        open([], ["mashan", "paper-new", "page", "molten"]); p.tap(); write("火"); print("动 写了", probe); shot("c9-写下"); XCTAssertTrue(rest(), "写完没静下来 \(probe)")
     }
 
     // MARK: 书里的图、注释、表格
