@@ -232,16 +232,16 @@ struct Board {
     }
 
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache, tuck: Bool = false) -> SegLayout {
-        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(tuck ? "注" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
+        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(tuck ? "注" : "")\(st.simple ? "简" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
-        let small = Multiverse.face(for: .print, in: st); var l: SegLayout
+        let small = Multiverse.face(for: .print, in: st), text = st.shown(g); var l: SegLayout
         switch (g.ink, form) {
-        case _ where tuck: l = Layout.tuck(g.chars, face: face, style: style, from: from, flat: form.flat)
-        case (.title, .scroll): l = Layout.title(g.chars, face: face, small: small)
-        case (.title, .page): l = Layout.poster(g.chars, face: face, small: small)
-        case (.title, _): l = Layout.heading(g.chars, face: face, small: small, form: form)
-        case (_, .page): l = Layout.lines(g.chars, face: face, style: style, from: from, bag: st.bag)
-        default: l = Layout.seg(g.chars, face: face, style: style, from: from, bag: st.bag)
+        case _ where tuck: l = Layout.tuck(text, face: face, style: style, from: from, flat: form.flat)
+        case (.title, .scroll): l = Layout.title(text, face: face, small: small)
+        case (.title, .page): l = Layout.poster(text, face: face, small: small)
+        case (.title, _): l = Layout.heading(text, face: face, small: small, form: form)
+        case (_, .page): l = Layout.lines(text, face: face, style: style, from: from, bag: st.bag)
+        default: l = Layout.seg(text, face: face, style: style, from: from, bag: st.bag)
         }
         Layout.loosen(&l, face.ps)
         cache[g.id] = (g.ids, key, l)

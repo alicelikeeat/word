@@ -316,6 +316,27 @@ final class BookTests: XCTestCase {
         let q = Paper(); q.load(p.snapshot(last: nil)); XCTAssertEqual(q.streams[0].sheets, 3..<4); XCTAssertEqual(q.leaf(0, x: 0, y: 0).segs, all[3].segs)
     }
 
+    /// 繁体看成简体：只换看到的字，存的不动；一字多用的按词认，位置一个不差
+    func testOldFormsReadAsSimple() throws {
+        for (a, b) in [("旋轉乾坤的人，也要把鞋子洗乾淨", "旋转乾坤的人，也要把鞋子洗干净"), ("乾隆年間的舊書，紙已經乾了", "乾隆年间的旧书，纸已经干了"), ("他看著窗外，想著那本著名的著作，反覆讀了幾遍，彷彿聽見後面有人說話", "他看着窗外，想着那本著名的著作，反复读了几遍，仿佛听见后面有人说话"), ("頭髮白了，發憤的心還在。皇后站在臺階後面，隻身一人，只有月亮", "头发白了，发愤的心还在。皇后站在台阶后面，只身一人，只有月亮"), ("裡面 A cup of tea。", "里面 A cup of tea。"), ("", "")] {
+            XCTAssertEqual(Han.simple(a), b); XCTAssertEqual(Han.simple(Array(a)).count, a.count)
+        }
+        XCTAssertFalse(Han.old("月光落在水面上，著名的一封信")); XCTAssertFalse(Han.old("")); XCTAssertTrue(Han.old("說起根由，雖近荒唐"))
+        var c = try shelve("y-繁體.epub", tidy: true); let p = Paper(), was = Shelf.leaf(c.id, 1)!
+        c.simple = true; try Shelf.save(c)
+        _ = try XCTUnwrap(p.addBook(c, page: 1, universe: Form.page.dress)); let st = p.streams[0]
+        XCTAssertTrue(st.simple); XCTAssertEqual(c.shown(c.title), "红楼梦选")
+        for g in st.segs { XCTAssertEqual(st.shown(g).count, g.chars.count) }
+        XCTAssertTrue(st.segs.contains { String(st.shown($0)).contains("旋转乾坤") && $0.text.contains("旋轉乾坤") })
+        // 批在简体上，记的还是繁体的那几个字；存下来一字没变
+        let g = st.segs.first { $0.text.contains("乾淨") && $0.ink == .print }!, at = g.chars.firstIndex(of: "淨")!
+        XCTAssertNotNil(p.gloss(g.id, at - 1..<at + 1, "干净")); XCTAssertEqual(p.leaf(0, x: 0, y: 0).glosses?.first?.quote, "乾淨"); XCTAssertEqual(p.leaf(0, x: 0, y: 0).segs, was.segs)
+        // 简体搜得到繁体，反过来也行；自己写的照自己写的样子
+        XCTAssertEqual(Gather.find("干净", in: was, page: 1).map(\.word), ["乾淨"]); XCTAssertEqual(Gather.find("舊書", in: was, page: 1).count, 1)
+        let mine = try XCTUnwrap(p.open(after: g.chars.count, in: g.id)); p.setText(mine, Array("學")); p.tidy()
+        XCTAssertEqual(p.streams[0].segs.first { $0.ink == .mine }.map { String(p.streams[0].shown($0)) }, "學")
+    }
+
     /// 译文也跟着自己那一页走
     func testTwinsJoinToo() throws {
         let c = try Shelf.add(try book("v-对照.txt"), tidy: true, split: true), p = Paper()
