@@ -81,6 +81,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 一张在显卡上大约花多少秒；最慢的一张花了多少毫秒，给测试看
     private var gpuTime = 0.0
     private(set) var gpuMost = 0.0
+    /// 交给显卡、还没画完的有几张
+    private var flying = 0
 
     /// 圈起来的字：在哪一卷，哪几块
     /// 正在写的那一句草书，换成好认的字
@@ -673,7 +675,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// 画一张；屏幕还没腾出地方时返回 false，下一次再画
     private func render(t: Float) -> Bool {
-        guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let pipe = pipes[drawable.texture.pixelFormat], let cb = queue.makeCommandBuffer() else { return false }
+        // 前面两张还没画完就先不要新的：硬要会停在这里等，手和键盘都跟着卡住
+        guard flying < 2, let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let pipe = pipes[drawable.texture.pixelFormat], let cb = queue.makeCommandBuffer() else { return false }
         frames += 1
         let f = { (v: CGFloat) in Float(v) }
         let e = opened(k)
@@ -720,9 +723,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         enc.endEncoding()
         cb.addCompletedHandler { [weak self] b in
             let t = b.gpuEndTime - b.gpuStartTime
-            DispatchQueue.main.async { if let self, t > 0 { self.gpuTime += (min(t, 0.2) - self.gpuTime) * 0.3; self.gpuMost = max(self.gpuMost, t * 1000) } }
+            DispatchQueue.main.async { self?.flying -= 1; if let self, t > 0 { self.gpuTime += (min(t, 0.2) - self.gpuTime) * 0.3; self.gpuMost = max(self.gpuMost, t * 1000) } }
         }
         cb.present(drawable)
+        flying += 1
         cb.commit()
         return true
     }
