@@ -759,7 +759,7 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(s.cells.count, 15); XCTAssertEqual(s.along, 1)
         XCTAssertGreaterThan(zip(want, got).filter { a, b in a == b || a.applyingTransform(StringTransform("Hant-Hans"), reverse: false) == b }.count, 9)
         let near = s.near(want); print("最像的", near)
-        XCTAssertEqual(near.count, 12)
+        XCTAssertEqual(near.count, 13); XCTAssertEqual(near.first, "DuobaoKai-Regular")      // 同是颜真卿写的，头一个就该认出多宝颜楷
         let id = try Foundry.keep(s.cells.indices.compactMap { s.mark($0, want[$0]) }, near: near, name: "颜勤礼碑", into: nil), f = Multiverse.face(id)
         XCTAssertEqual(f.name, "颜勤礼碑"); XCTAssertEqual(Foundry.rubbed(id)?.marks.count, 15)
         let l = Layout.seg(Array("積德，今天有風"), face: f, style: .mine)
