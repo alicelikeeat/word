@@ -192,7 +192,7 @@ struct AirScreen: View {
         }
         .animation(.easeOut(duration: 0.3), value: air.said).animation(.easeOut(duration: 0.24), value: tools)
         .statusBarHidden().persistentSystemOverlays(.hidden)
-        .overlay(alignment: .topTrailing) { if air.writing { Button { air.view?.rest() } label: { Text("写好了").font(Kit.font(18)).foregroundStyle(Kit.red).padding(.horizontal, 18).frame(height: 46).contentShape(.rect) }.buttonStyle(Press()).sheet().padding(16).accessibilityIdentifier("写好了") } }
+        .overlay(alignment: .bottomTrailing) { if air.writing { Button { air.view?.rest() } label: { Text("写好了").font(Kit.font(18)).foregroundStyle(Kit.red).padding(.horizontal, 18).frame(height: 46).contentShape(.rect) }.buttonStyle(Press()).sheet().padding(.horizontal, 16).padding(.bottom, 12).accessibilityIdentifier("写好了") } }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
