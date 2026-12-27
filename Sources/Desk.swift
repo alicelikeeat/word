@@ -694,7 +694,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 圈着的这几个字能不能查：圈得短才查
     var choiceWord: String? {
         guard let c = choice, !c.whole, c.range.count <= 12, let (s, g) = paper.find(c.seg) else { return nil }
-        let t = spoken(s, paper.streams[s].shown(paper.streams[s].segs[g])[c.range]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = spoken(s, paper.streams[s].shown(paper.streams[s].segs[g])[c.range]).trimmingCharacters(in: .alphanumerics.inverted)
         return t.isEmpty ? nil : t
     }
     /// 用手机自带的词典

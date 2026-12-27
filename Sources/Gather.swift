@@ -114,7 +114,7 @@ enum Gather {
                 if f[i] == want[0], f[i..<i + want.count].elementsEqual(want) {
                     let a = keep[i], b = keep[i + want.count - 1] + 1
                     func side(_ r: Range<Int>) -> String { plain(String(r.map { text[keep[$0]].isNewline ? " " : text[keep[$0]] })) }
-                    out.append(Hit(spot: spot(a, b - a), ink: ink, before: side(max(0, i - 12)..<i), word: String(text[a..<b]), after: side(i + want.count..<min(f.count, i + want.count + 24))))
+                    out.append(Hit(spot: spot(a, b - a), ink: ink, before: side((i > 16 ? i - 12 : 0)..<i), word: String(text[a..<b]), after: side(i + want.count..<min(f.count, i + want.count + 24))))
                     i += want.count
                 } else { i += 1 }
             }
