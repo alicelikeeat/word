@@ -192,6 +192,51 @@ final class BookTests: XCTestCase {
         XCTAssertTrue(Gather.find("黛玉", in: c, most: 5, leaf).more); XCTAssertEqual(Gather.find("黛玉", in: c, most: 5, leaf).hits.count, 5)
     }
 
+    // MARK: 空灵模式
+
+    /// 用假的眼睛读：一跳两三个字、偶尔回看，再加上手机的误差。没读到的字不能先散，也要读得完
+    func testEyesReadInOrder() {
+        var seed: UInt64 = 1
+        func r() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double((seed >> 33) & 0xFFFFFF) / Double(0xFFFFFF) }
+        func n() -> Double { (-2 * log(max(1e-9, r()))).squareRoot() * cos(6.283 * r()) }
+        var c: [Track.Spot] = []; for (f, k) in [10, 4, 4, 4, 6, 8, 5, 6, 7, 6, 5, 4, 5, 10].enumerated() { for i in 0..<k { c.append(.init(x: 340 - 110 * Double(f % 3), y: 90 + Double(i) * 52, line: f)) } }
+        for (err, most, least) in [(0.0, 0.01, 0.95), (0.5, 0.015, 0.95), (1.0, 0.03, 0.9)] {
+            var early = 0, done = 0
+            for run in 1...60 {
+                seed = UInt64(run) &* 7919
+                let ang = r() * 6.283, b = err * 60 * 0.85; var dx = 0.0, dy = 0.0, i = 0, left = 0.25, t = 0.0, far = 0, tr = Track(sigma: max(8, err * 54), step: 52), was: Set<Int> = []; let dt = 1.0 / 30
+                while t < 90 {
+                    t += dt; left -= dt
+                    if left <= 0 {
+                        let f = c[i].line; var j = r() < 0.12 && i > 3 ? i - 2 - Int(r() * 2) : i + (r() < 0.5 ? 2 : r() < 0.5 ? 3 : 1); let e = min(c.count - 1, j)
+                        if c[e].line > f { var k = e; while c[k - 1].line > f { k -= 1 }; j = r() < 0.5 ? k : min(k + 1, c.count - 1) }
+                        i = min(c.count - 1, max(0, min(j, Int(tr.shown)))); left = max(0.12, 0.25 + 0.07 * n()) + (c[i].line != f ? 0.12 : 0)
+                    }
+                    far = max(far, i)
+                    dx += (-dx * 0.3 + n() * err * 15) * dt.squareRoot() * 0.8; dy += (-dy * 0.3 + n() * err * 15) * dt.squareRoot() * 0.8
+                    tr.tick(dt, (c[i].x + b * cos(ang) + dx + n() * 6, c[i].y + b * sin(ang) + dy + n() * 6), c); tr.settle(c.count, t)
+                    early += tr.gone.subtracting(was).filter { $0 > far }.count; was.formUnion(tr.gone)
+                    if i == c.count - 1, tr.p > Double(c.count) - 2 { done += 1; break }
+                }
+            }
+            XCTAssertLessThan(Double(early) / Double(60 * c.count), most, "\(err)"); XCTAssertGreaterThan(Double(done) / 60, least, "\(err)")
+        }
+        // 眼睛移开，一个字也不散；回头看，散掉的又回来
+        var t = Track(sigma: 10, step: 52); for k in 0..<240 { t.tick(1 / 30.0, (c[min(9, k / 12)].x, c[min(9, k / 12)].y), c); t.settle(c.count, Double(k) / 30) }
+        XCTAssertGreaterThan(t.p, 7); XCTAssertTrue(t.gone.contains(2)); let g = t.gone.count, p = t.p
+        for k in 240..<400 { t.tick(1 / 30.0, nil, c); t.settle(c.count, Double(k) / 30) }; XCTAssertTrue(t.lost); XCTAssertEqual(t.p, p); XCTAssertEqual(t.gone.count, g)
+        for k in 400..<560 { t.tick(1 / 30.0, (c[2].x, c[2].y), c); t.settle(c.count, Double(k) / 30) }; XCTAssertLessThan(t.p, 4); XCTAssertFalse(t.gone.contains(2))
+        var q = Track(); XCTAssertLessThan(q.correct([((0, 0), (30, -20)), ((100, 0), (131, -19)), ((0, 100), (29, 79))]), 20); XCTAssertEqual(q.bias.x, 30, accuracy: 1); XCTAssertEqual(q.bias.y, -20, accuracy: 1)
+    }
+
+    /// 一句一列，标点挂在字后面；每个字都记得自己在原文里是第几个
+    func testPhrases() {
+        let t = Array("元丰六年十月十二日夜，解衣欲睡；“月色入户”，欣然起行。山、水、云、树都好\n念无与为乐者遂至承天寺寻张怀民怀民亦未寝"), l = Phrase.split(t, most: 10)
+        XCTAssertEqual(l.prefix(5).map { String($0.map(\.char)) }, ["元丰六年十月十二日夜", "解衣欲睡", "月色入户", "欣然起行", "山水云树都好"])
+        XCTAssertEqual(l[0].last?.mark, "，"); XCTAssertEqual(l[3].last?.mark, "。"); XCTAssertTrue(l.joined().allSatisfy { t[$0.at] == $0.char }); XCTAssertTrue(l.allSatisfy { $0.count <= 10 && $0.count > 1 })
+        XCTAssertEqual(l.joined().map(\.at), l.joined().map(\.at).sorted()); XCTAssertTrue(Phrase.split(Array("……\n，"), most: 8).isEmpty)
+    }
+
     // MARK: 中英对照
 
     private func book(_ f: String) throws -> Draft { try Reader.open([UInt8](Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Books").appendingPathComponent(f))), name: f) }
