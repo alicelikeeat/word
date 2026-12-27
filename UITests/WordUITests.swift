@@ -27,6 +27,8 @@ final class WordUITests: XCTestCase {
     private func until(_ i: Int, _ ok: (String) -> Bool) { for _ in 0..<15 { if ok(probe[i]) { return }; sleep(1) } }
     private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
     private func book(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND identifier != '批的哪一句'", s)).firstMatch }
+    /// 题目在系统眼里是「标题」，不算普通文字
+    private func title(_ s: String = "") -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: s.isEmpty ? "identifier == 'title'" : "identifier == 'title' AND label CONTAINS %@", s)).firstMatch }
     private func tap(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap() }
     private func swipe(_ a: XCUICoordinate, _ b: XCUICoordinate) { a.press(forDuration: 0.02, thenDragTo: b) }
     /// 等键盘真的起来了再打字，等字真的到了纸上再往下走
@@ -578,19 +580,20 @@ final class WordUITests: XCTestCase {
         // 滑到第二章的题目露出来：接缝拍一张
         var seen = [Int(probe[11]) ?? -1], seam = false
         for i in 0..<60 {
-            on(true)
+            // 快到第二页的时候慢慢拖，不让它一下冲过去
+            if !seam, seen.last == 0 { at(0.5, 0.75).press(forDuration: 0.05, thenDragTo: at(0.5, 0.35), withVelocity: .slow, thenHoldForDuration: 0.4) } else { on(true) }
             let n = Int(probe[11]) ?? -1; if n != seen.last { seen.append(n); print("连着 到了第", n, "页", probe) }
-            if !seam, book("第三回").exists, case let t = book("第三回").frame, t.minY > 80, t.minY < app.frame.height * 0.75 { seam = true; sleep(3); shot("a0-章与章相接") }
+            if !seam, title("第三回").exists, case let t = title("第三回").frame, t.minY > 80, t.minY < app.frame.height * 0.75 { seam = true; sleep(3); shot("a0-章与章相接") }
             if n == 7 || seen.count > 1 && i > 3 && probe[9] == "end" { break }
             if n >= 6, i > 8 { let was = probe[9]; on(true); on(true); if probe[9] == was { break } }
         }
-        print("连着 一路", seen, probe)
+        print("连着 一路", seen, probe); XCTAssertTrue(seam, "没看见两章相接的地方")
         XCTAssertGreaterThanOrEqual(seen.last ?? 0, 6, "没滑到末一章 \(seen)"); XCTAssertEqual(seen, seen.sorted()); XCTAssertEqual(probe[5], home, "滑出这本书了")
         XCTAssertLessThanOrEqual(Int(probe[14]) ?? 99, 6, "走远的页没有收起来 \(probe)"); shot("a1-书尾")
         // 到了书尾再使劲，还是这本
         for _ in 0..<3 { on(true, 0.8) }; sleep(1); XCTAssertEqual(probe[5], home)
         // 跳回第三回，往回滑到书头
-        app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(2); app.buttons["章-1"].tap(); sleep(4); XCTAssertEqual(probe[11], "1", "\(probe)"); XCTAssertTrue(book("第三回").exists); let t = book("第三回").frame; XCTAssertGreaterThan(t.minY, 0); XCTAssertLessThan(t.minY, 200); shot("a2-跳到第三回"); app.buttons["沉浸阅读"].tap(); sleep(6)
+        app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(2); app.buttons["章-1"].tap(); sleep(4); XCTAssertEqual(probe[11], "1", "\(probe)"); XCTAssertTrue(title("第三回").exists); let t = title("第三回").frame; XCTAssertGreaterThan(t.minY, 0); XCTAssertLessThan(t.minY, 200); shot("a2-跳到第三回"); app.buttons["沉浸阅读"].tap(); sleep(6)
         for _ in 0..<12 where probe[11] != "0" { on(false) }
         XCTAssertEqual(probe[11], "0"); for _ in 0..<12 { let was = probe[9]; on(false); if probe[9] == was { break } }
         sleep(1); XCTAssertEqual(probe[9], "0", "没滑到书头 \(probe)"); XCTAssertEqual(probe[5], home); shot("a3-书头")
@@ -650,7 +653,7 @@ final class WordUITests: XCTestCase {
         }
         // 熔金：按住题目，再做一遍；松手以后又静下来
         open([], ["mashan", "paper-new", "page", "molten"]); XCTAssertTrue(rest(6), "一打开就在动 \(probe)")
-        let t = app.staticTexts.matching(identifier: "title").firstMatch.frame, p = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: t.midX, dy: t.midY))
+        let t = title().frame, p = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: t.midX, dy: t.midY))
         p.press(forDuration: 1.2); print("动 按过", probe); XCTAssertNotEqual(probe[15], "0", "按住没动"); shot("c6-按过"); XCTAssertTrue(rest(), "松手没静下来 \(probe)")
         // 上下滑着读，不会动
         for _ in 0..<2 { swipe(at(0.5, 0.75), at(0.5, 0.3)); sleep(1); XCTAssertEqual(probe[15], "0", "读着读着动了") }
