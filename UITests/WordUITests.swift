@@ -646,10 +646,10 @@ final class WordUITests: XCTestCase {
                 open(["-moment", m], ["mashan", w.1, "page", "ink"])
                 if m == w.2[0] { XCTAssertTrue(rest(6)); XCTAssertEqual(probe[15], "0"); shot("c\(i)-\(w.0)-0-动之前") }
                 wear(w.0); app.buttons["好了"].tap(); until(15) { $0 != "0" }; sleep(8); print("动 停在", w.0, m, probe)
-                XCTAssertNotEqual(probe[15], "0", "没动起来 \(w.0)"); shot("c\(i)-\(w.0)-1-第\(m)秒")
+                XCTAssertNotEqual(probe[15], "0", "没动起来 \(w.0)"); shot("c\(i)-\(w.0)-1-第\(m.replacingOccurrences(of: ".", with: "点"))秒")
             }
             open([], ["mashan", w.1, "page", "ink"]); wear(w.0); app.buttons["好了"].tap()
-            XCTAssertTrue(rest(), "没静下来 \(w.0) \(probe)"); shot("c\(i)-\(w.0)-2-静下来"); print("动 静了", w.0, probe)
+            XCTAssertTrue(rest(), "没静下来 \(w.0) \(probe)"); sleep(8); shot("c\(i)-\(w.0)-2-静下来"); print("动 静了", w.0, probe)
         }
         // 熔金：按住题目，再做一遍；松手以后又静下来
         open([], ["mashan", "paper-new", "page", "molten"]); XCTAssertTrue(rest(6), "一打开就在动 \(probe)")

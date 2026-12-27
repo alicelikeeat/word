@@ -102,7 +102,7 @@ struct Craft {
     Ground gd; Hand hd;
     texture2d_array<float> burn;                                        // 火什么时候烧到这里、离烧掉的边多远
     float age, time, press, unit, wide, body;                           // 落笔多久了（静下来是 1000）、钟、按得多实、字有多大（样图那么大是 1）、这一格多宽、字号
-    float cvr;                                                          // 画完以后：这一点有几分是字
+    float cvr, over;                                                          // 画完以后：这一点有几分是字
     constant float4 *rub;                                           // 手指擦过的几处
 
     float3 key() { return normalize(float3(tilt.x * .95 - .42, tilt.y * .95 - .55, 1.05)); }
@@ -213,12 +213,12 @@ struct Craft {
     float3 foil(float2 p, float3 col, float3 bg, float sd, float2 lo, float cov) {
         bool alive = age < 100.; float P = 150. * max(unit, .55), s = P / 150., hit = 0., sh = 0.; float3 cc = float3(0.); float2 ce = floor(p / P);
         for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-            float2 cI = ce + float2(i, j), rr = h2(cI + 3.); float a1 = alive ? age - (.1 + ord((cI + .5) * P) * 1.6 + rr.x * .7) : 1e3; if (a1 < 0.) continue; float f = exp(-a1 * 2.6), bo = alive ? max(0., age - 3.4 - rr.y * .7) : 9.;
+            float2 cI = ce + float2(i, j), rr = h2(cI + 3.); if (alive && SD((cI + .5) * P) < -118. * s) continue; float a1 = alive ? age - (.1 + ord((cI + .5) * P) * 1.6 + rr.x * .7) : 1e3; if (a1 < 0.) continue; float f = exp(-a1 * 2.6), bo = alive ? max(0., age - 3.4 - rr.y * .7) : 9.;
             float2 ct = (cI + .5) * P + (rr - .5) * 16. * s + float2(sin(a1 * 3. + rr.x * 6.) * 46., -150.) * f * s, dr = float2(bo * bo * 300., -bo * bo * 90. - bo * 20.) * s; float an = (rr.y - .5) * .12 + f * .9 * (rr.x - .5), edge = 88. * s * (1. + .18 * f) + (vn(p * .06 + rr * 50.) - .5) * 9. * s;
             float2 q0 = turn(float2(cos(an), sin(an)), p - ct), q1 = turn(float2(cos(an), sin(an)), p - ct - dr); float in0 = smoothstep(1.5, -1.5, max(abs(q0.x), abs(q0.y)) - edge), in1 = smoothstep(1.5, -1.5, max(abs(q1.x), abs(q1.y)) - edge) * (1. - smoothstep(.5, 1.3, bo)), ish = smoothstep(26. * s, -10. * s, max(abs(q0.x - lo.x * 30. * f * s), abs(q0.y - lo.y * 30. * f * s)) - edge) * f;
-            float on = mix(in1, in0, smoothstep(-.6, .6, sd)); float2 nn = (rr - .5) * .16 + (float2(fb(q0 * .014 / s + rr * 9.), fb(q0 * .014 / s + rr * 9. + 5.)) - .5) * (.22 + 1.6 * f); float3 g1 = metal(AU, normalize(float3(nn + pn * float2(.5, .7), 1.)), .30) * 1.05; sh = max(sh, ish * .5); cc = mix(cc, g1, on); hit = max(hit, on);
+            float on = mix(in1, in0, smoothstep(-.6, .6, sd)); float2 nn = (rr - .5) * .16 + (float2(fb(q0 * .014 / s + rr * 9.), fb(q0 * .014 / s + rr * 9. + 5.)) - .5) * (.22 + 1.6 * f); float3 g1 = metal(AU, normalize(float3(nn + pn * float2(.5, .7), 1.)), .30) * 1.05; g1 /= max(1., max(g1.x, max(g1.y, g1.z))); sh = max(sh, ish * .5); cc = mix(cc, g1, on); hit = max(hit, on);
         }
-        col *= 1. - sh * (1. - hit); cc = mix(cc, bg * 1.1, smoothstep(.045, 0., abs(fb(p * .022 + 40.) - .5)) * smoothstep(.5, .7, fb(p * .01)) * .55 * smoothstep(-.6, .6, sd)); col = mix(col, cc, hit);
+        col *= 1. - sh * (1. - hit); cc = mix(cc, bg * 1.1, smoothstep(.045, 0., abs(fb(p * .022 + 40.) - .5)) * smoothstep(.5, .7, fb(p * .01)) * .55 * smoothstep(-.6, .6, sd)); col = mix(col, cc, hit); over = hit;
         if (press > .02) col += AU * press * smoothstep(-.6, .6, sd) * .5 * smoothstep(.55, .8, vn(p * .05 + time * 3.));
         return alive && age < 1.4 ? mix(col, col * .80 + float3(.03, .02, 0.), smoothstep(-.6, .6, sd) * .5 * (1. - hit)) : col;       // 先刷的一层胶
     }
@@ -230,7 +230,7 @@ struct Craft {
             float dd = -SD(p); hazy = exp(-max(dd, 0.) / (18. * unit)) * step(0., dd) * smoothstep(0., .3, age) * exp(-max(age - 1.5, 0.) / 1.6);
             float2 q = p * .022 + float2(0., time * 1.9); if (hazy > .01) p += (float2(vn(q), vn(q + 17.)) - .5) * 5. * hazy * unit;
         }
-        float3 bg = ground(p); bg0 = bg; cvr = 0.;
+        float3 bg = ground(p); bg0 = bg; cvr = 0.; over = 0.;
         float4 a = A(p), b = B(p); float sd = alive || hd.kind >= 19 ? SD(p) : a.x, hw = max(a.y, 1.); float2 dn = a.zw; int m = hd.kind;
         float2 g = float2(SD(p + float2(2, 0)) - SD(p - float2(2, 0)), SD(p + float2(0, 2)) - SD(p - float2(0, 2))) / 4.; float gl = length(g); g = gl > .01 ? g / max(gl, .35) : float2(0.);
         float th = .5 * atan2(b.y * 2. - 1., b.x * 2. - 1.), st = (b.z - .5) * 6., al = (b.w - .5) * 6.; float2 tg = float2(cos(th), sin(th)), cross = float2(-tg.y, tg.x);
@@ -373,7 +373,7 @@ struct Craft {
             if (press > .02) ink *= 1. - .35 * press * (.5 + .5 * sin(time * 9.));
             float ro = .5 * fb(p * .13 + 3.) + .5 * vn(p * .42), pit = smoothstep(.40, .26, ro) * .5, rec = smoothstep(-1.2, 1., sd + (vn(p * .5) - .5) * 1.6 + .4); ink *= .96 * (1. - .75 * pit) * mix(1., .05 + .10 * vn(p * .2), rec);
             float3 pap = float3(.80, .77, .70) * (.93 + .10 * fb(p * .05)) * (1. - .05 * (vn(p * float2(.9, .12)) - .5)) * (.90 + .10 * k.z), c = mix(pap, float3(.0045, .0043, .0045) * (1. + 1.6 * ro), ink * smoothstep(0., 7., eg)); c *= alive ? 1. - .22 * exp(-now * .7) : 1.;
-            col *= 1. - .42 * sh * vis; col = mix(col, c, on); cov = rec * on;
+            col *= 1. - .42 * sh * vis; col = mix(col, c, on); cov = rec * on; over = on;
         }
         cvr = cov; return col;
     }
