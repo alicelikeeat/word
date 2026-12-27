@@ -172,7 +172,8 @@ enum Library {
 enum Multiverse {
     static let builtin: [Face] = [
         Face(id: "qiu", name: "秋鸿楷", ps: "ChillCalligraphyChunQiu_QiuHong", scale: 1.08, plain: true, kind: .kai, brush: 0.26),
-        Face(id: "duobao", name: "多宝颜楷", ps: "DuobaoKai-Regular", scale: 1.04, plain: true, kind: .kai, brush: 0.18),
+        // 碑上的字墨是饱满的，笔锋靠边缘那一点尖：不枯笔、不抖边，毛笔墨会把它吃掉
+        Face(id: "duobao", name: "多宝颜楷", ps: "DuobaoKai-Regular", scale: 1.04, plain: true, kind: .kai),
         Face(id: "lingfei", name: "灵飞清楷", ps: "LingfeiQingkai-Bold", scale: 1.14, plain: true, kind: .kai, brush: 0.12),
         Face(id: "kai", name: "霞鹜文楷", ps: Face.kai, scale: 1.02, plain: true, kind: .kai),
         Face(id: "xuan", name: "玄宗体", ps: "XuanZongTi-Regular", scale: 1, kind: .kai, body: "lingfei", brush: 0.20),

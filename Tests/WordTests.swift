@@ -742,6 +742,7 @@ final class WordTests: XCTestCase {
             if ps == "DuobaoKai-Regular" { XCTAssertEqual(m.face, 87, accuracy: 5); XCTAssertEqual(m.stroke, 6.4, accuracy: 1.6) }
         }
         // 多宝颜楷缺的生僻字，由自己那一套补，不缩放、不削细
+        XCTAssertEqual(Multiverse.brush("DuobaoKai-Regular"), 0)      // 碑上的字不枯笔
         let l = Layout.seg(Array("山僧喫茶"), face: Multiverse.face("duobao"), style: .print)
         XCTAssertEqual(l.glyphs.map(\.key.font), ["DuobaoKai-Regular", "DuobaoKai-Regular", "DuobaoKaiExtra-Regular", "DuobaoKai-Regular"]); XCTAssertTrue(l.glyphs.allSatisfy { $0.key.thin == 0 })
         XCTAssertFalse(Foundry.measure(CTFontCreateWithName("NotoSerifSC-Medium" as CFString, 100, nil)).brushy)
@@ -758,7 +759,7 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(s.cells.count, 15); XCTAssertEqual(s.along, 1)
         XCTAssertGreaterThan(zip(want, got).filter { a, b in a == b || a.applyingTransform(StringTransform("Hant-Hans"), reverse: false) == b }.count, 9)
         let near = s.near(want); print("最像的", near)
-        XCTAssertEqual(near.count, 12)
+        XCTAssertEqual(near.count, 13); XCTAssertEqual(near.first, "DuobaoKai-Regular")      // 同是颜真卿写的，头一个就该认出多宝颜楷
         let id = try Foundry.keep(s.cells.indices.compactMap { s.mark($0, want[$0]) }, near: near, name: "颜勤礼碑", into: nil), f = Multiverse.face(id)
         XCTAssertEqual(f.name, "颜勤礼碑"); XCTAssertEqual(Foundry.rubbed(id)?.marks.count, 15)
         let l = Layout.seg(Array("積德，今天有風"), face: f, style: .mine)
