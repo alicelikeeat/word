@@ -304,6 +304,7 @@ final class Desk: NSObject, UITextViewDelegate {
         picking = false; contents = false; tidied = nil
         endNoting()
         stopWriting()
+        follow = false
     }
 
     private func seen() { if hint { hint = false; UserDefaults.standard.set(true, forKey: "hintSeen") } }
@@ -311,6 +312,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func tapped(_ p: CGPoint, in id: Int) {
         if picking || contents || tidied != nil { picking = false; contents = false; tidied = nil; return }
         guard arrival == nil else { return }
+        if aloud.on { return aloud.pause() }                                    // 念着的时候点一下纸，停一停、接着念
         if noting != nil { endNoting(); return }
         if choice != nil, working == nil { clearChoice(); return }
         if footnote != nil { footnote = nil; return }
@@ -461,6 +463,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 长按：先圈住整段，手指再走就圈一截
     func held(_ p: CGPoint, in id: Int) {
+        aloud.stop()
         if calm { return press(p, in: id) }
         guard working == nil, case .char(let hitSeg, let hitIndex) = view.board.hit(p, in: id), let at = paper.find(hitSeg) else { return }
         let ids = paper.streams[at.s].segs[at.g].ids
@@ -555,6 +558,107 @@ final class Desk: NSObject, UITextViewDelegate {
         clearChoice(); paper.tuck(c.seg, !on)
         refresh(); buzz(); save()
         if let b = view.board.box(c.seg) { view.show([b.rect], in: b.stream) }
+    }
+
+    // MARK: 找到书里的一处
+
+    /// 搜全书时打的字，收起来再打开还在
+    var sought = ""
+    /// 眼前改过的先存回书架，搜和收拢都从书架上看
+    func settleLeaf() { if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { writeLeaf(s) } }
+
+    /// 翻到书里的那一处，圈一下给你看
+    func go(to p: Gather.Spot) {
+        guard let s = paper.streams.firstIndex(where: { $0.id == view.current }), paper.streams[s].book != nil else { return }
+        // 先记住是哪个字：翻过去以后，拆开的段落会重新并起来
+        turn(to: p.page)
+        guard let s = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
+        let segs = paper.streams[s].segs.filter { $0.page == p.page }
+        guard segs.indices.contains(p.seg), let b = view.board.box(segs[p.seg].id) else { return }
+        let n = segs[p.seg].chars.count, a = min(max(0, p.at), n), r = view.board.rects(b, a..<min(n, a + max(1, p.count)))
+        view.show(r.isEmpty ? [b.rect] : r, in: b.stream)
+        glow(b.stream, r)
+    }
+    /// 圈一下，过一会儿自己散
+    private func glow(_ id: Int, _ r: [CGRect]) {
+        view.selection = (id, r)
+        Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(1.8)); guard let self, self.choice == nil, self.noting == nil, !self.aloud.on else { return }; self.view.selection = (0, []) }
+    }
+
+    // MARK: 朗读
+
+    let aloud = Aloud()
+    /// 念到哪个字了：下一句从它后面找
+    @ObservationIgnored private var heard: UInt32?
+    /// 手指划开了就不追，等那一句回到眼前再跟着走
+    @ObservationIgnored private var follow = true
+
+    /// 从圈着的这一处念起
+    func readChoice() {
+        guard let c = choice, let (s, g) = paper.find(c.seg), paper.streams[s].segs[g].ids.indices.contains(c.range.lowerBound) else { return }
+        let whole = Sentence.whole(paper.streams[s].segs[g].chars, at: c.range.lowerBound), first = c.whole ? c.range.lowerBound : whole.lowerBound
+        clearChoice(); stopWriting()
+        // 收了笔，段落可能并回去了
+        heard = nil; begin = paper.streams.indices.contains(s) ? paper.streams[s].segs.first { $0.id == c.seg }.flatMap { $0.ids.indices.contains(first) ? $0.ids[first] : nil } : nil
+        readAloud()
+    }
+    @ObservationIgnored private var begin: UInt32?
+    private func readAloud() {
+        follow = true
+        aloud.next = { [weak self] in self?.nextLine() }
+        aloud.ended = { [weak self] in self?.view.selection = (0, []) }
+        aloud.start(); buzz()
+    }
+
+    /// 下一句：圈住它，走到它跟前。这一页念完了接着翻
+    private func nextLine() -> String? {
+        for _ in 0..<40 {
+            guard let s = paper.streams.firstIndex(where: { $0.id == view.current }) else { return nil }
+            let segs = paper.streams[s].segs
+            var g = 0, i = 0
+            if let b = begin, let w = paper.whereIs(b), let k = segs.firstIndex(where: { $0.id == w.seg }) { g = k; i = w.index }
+            else if let h = heard, let w = paper.whereIs(h), let k = segs.firstIndex(where: { $0.id == w.seg }) { g = k; i = w.index + 1 }
+            else if heard != nil || begin != nil { return nil }                 // 换到别的卷上去了
+            begin = nil
+            while segs.indices.contains(g), i >= segs[g].chars.count { g += 1; i = 0 }
+            if segs.indices.contains(g) {
+                let c = segs[g].chars, end = max(i + 1, Sentence.end(c, from: i)), r = i..<min(c.count, end)
+                heard = segs[g].ids[r.upperBound - 1]
+                let t = spoken(s, c[r], aloud: true).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard t.contains(where: { $0.isLetter || $0.isNumber }) else { continue }
+                if let b = view.board.box(segs[g].id) {
+                    let box = view.board.rects(b, r); view.selection = (b.stream, box)
+                    if !follow { follow = view.sees(box, in: b.stream) }
+                    if follow { view.show(box, in: b.stream) }
+                }
+                return t
+            }
+            // 念到摊开的末尾了
+            guard paper.streams[s].book != nil, let last = paper.streams[s].sheets.last, last + 1 < paper.streams[s].pages else { return nil }
+            if paper.streams[s].universe.shape.flat {
+                let was = paper.streams[s].sheets.upperBound; for _ in 0..<3 { _ = unroll(rush: true); if paper.streams.indices.contains(s), paper.streams[s].sheets.upperBound > was { break } }
+                if paper.streams[s].sheets.upperBound > was { continue }
+            }
+            turn(to: last + 1)
+            guard let t = paper.streams.first(where: { $0.id == view.current }), let f = t.segs.first(where: { $0.page == last + 1 && !$0.ids.isEmpty }) else { return nil }
+            heard = nil; begin = f.ids[0]
+        }
+        return nil
+    }
+
+    // MARK: 查字
+
+    /// 圈着的这几个字能不能查：圈得短才查
+    var choiceWord: String? {
+        guard let c = choice, !c.whole, c.range.count <= 12, let (s, g) = paper.find(c.seg) else { return nil }
+        let t = spoken(s, paper.streams[s].segs[g].chars[c.range]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+    /// 用手机自带的词典
+    func lookUp() {
+        guard let t = choiceWord else { return }
+        clearChoice()
+        view.window?.rootViewController?.present(UIReferenceLibraryViewController(term: t), animated: true)
     }
 
     /// 圈着的这一段有没有译文可看。横着排、已经摆在下面的不用再翻
@@ -1234,6 +1338,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 从纸上取下一本书
     func takeDown() {
+        aloud.stop()
         guard let b = book, let s = paper.streams.firstIndex(where: { $0.book == b.id }) else { return }
         contents = false; tidied = nil
         stopWriting()

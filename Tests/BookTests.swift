@@ -145,6 +145,53 @@ final class BookTests: XCTestCase {
     override func setUp() { Shelf.folder = FileManager.default.temporaryDirectory.appendingPathComponent("书架-测试-\(UUID().uuidString)", isDirectory: true) }
     override func tearDown() { try? FileManager.default.removeItem(at: Shelf.folder) }
 
+    // MARK: 双行夹注、收拢、搜全书
+
+    /// 夹注收着的样子存得住，也只有跟在书后面的短话能收
+    func testTuckedNoteIsKept() throws {
+        let c = try shelve("x-连着读.txt", tidy: true), p = Paper(); _ = try XCTUnwrap(p.addBook(c, page: 0, universe: Form.page.dress))
+        let a = try XCTUnwrap(p.streams[0].segs.first { $0.ink == .print }), n = try XCTUnwrap(p.open(after: 3, in: a.id))
+        XCTAssertFalse(p.tuckable(a.id)); XCTAssertFalse(p.tuckable(n)); p.setText(n, Array("写得真好")); XCTAssertTrue(p.tuckable(n)); p.tuck(n, true); p.tidy()
+        try Shelf.save(p.leaf(0, x: 0, y: 0), 0, of: c.id)
+        let q = Paper(); _ = try XCTUnwrap(q.addBook(try XCTUnwrap(Shelf.card(c.id)), page: 0, universe: Form.page.dress))
+        XCTAssertEqual(q.streams[0].segs.filter(\.tuck).map(\.text), ["写得真好"]); XCTAssertEqual(q.manuscript, "写得真好")
+        p.setText(n, Array(repeating: "长", count: Paper.tucked + 1)); p.tuck(n, false); p.tuck(n, true); XCTAssertFalse(p.streams[0].segs.contains(where: \.tuck))
+        // 0.15 存下的没有这一格，照样读得出来
+        XCTAssertNil(try JSONDecoder().decode(SavedSeg.self, from: Data(#"{"ink":1,"text":"旧的","cont":false}"#.utf8)).tuck)
+    }
+
+    /// 收拢：只留写过的地方，折起来的字数加上留着的，正好是整本书
+    func testGatherKeepsOnlyWhatYouWrote() throws {
+        let c = try shelve("x-连着读.txt", tidy: true); func leaf(_ n: Int) -> Leaf? { Shelf.leaf(c.id, n) }
+        XCTAssertTrue(Gather.mine(c, leaf).chapters.isEmpty)
+        let last = c.pages.count - 1
+        for (n, t) in [(1, "头一处"), (last, "末一处")] {
+            let p = Paper(); _ = try XCTUnwrap(p.addBook(c, page: n, universe: Form.page.dress)); let a = try XCTUnwrap(p.streams[0].segs.last { $0.ink == .print })
+            let m = try XCTUnwrap(p.open(after: 9, in: a.id)); p.setText(m, Array(t))
+            if n == 1 { XCTAssertNotNil(p.gloss(p.streams[0].segs.first { $0.ink == .print }!.id, 2..<8, "批一句")) }
+            p.tidy(); try Shelf.save(p.leaf(0, x: 0, y: 0), n, of: c.id)
+        }
+        let g = Gather.mine(c, leaf); XCTAssertEqual(g.chapters.flatMap(\.pieces).map(\.text), ["批一句", "头一处", "末一处"]); XCTAssertEqual(g.chapters.count, 2)
+        XCTAssertEqual(g.chapters.flatMap(\.pieces).map(\.kind), [.gloss, .mine, .mine]); XCTAssertTrue(g.chapters.flatMap(\.pieces).allSatisfy { !$0.quote.isEmpty })
+        // 每一处说的位置，翻过去正是那几个字
+        for x in g.chapters.flatMap(\.pieces) { let s = try XCTUnwrap(leaf(x.spot.page)?.segs[x.spot.seg]); XCTAssertEqual(String(Array(s.text)[x.spot.at..<x.spot.at + x.spot.count]).filter { !$0.isNewline }, x.kind == .gloss ? x.quote : x.text) }
+        let all = c.pages.indices.reduce(0) { n, i in n + leaf(i)!.segs.filter { $0.ink == .print }.reduce(0) { $0 + $1.text.filter { !$0.isWhitespace && !Things.special($0) }.count } }
+        let folded = g.tail + g.chapters.reduce(0) { $0 + $1.folded + $1.tail + $1.pieces.reduce(0) { $0 + $1.folded } }, kept = g.chapters.flatMap(\.pieces).reduce(0) { $0 + $1.quote.filter { !$0.isWhitespace }.count }
+        XCTAssertEqual(Double(folded + kept), Double(all), accuracy: 70)          // 太长的句子只留半截，差一点
+    }
+
+    /// 搜全书：全角半角大小写都认，批注和自己写的也搜得到，位置对得上
+    func testFindInTheWholeBook() throws {
+        let c = try shelve("x-连着读.txt", tidy: true); func leaf(_ n: Int) -> Leaf? { Shelf.leaf(c.id, n) }
+        let p = Paper(); _ = try XCTUnwrap(p.addBook(c, page: 2, universe: Form.page.dress)); let a = try XCTUnwrap(p.streams[0].segs.first { $0.ink == .print })
+        let m = try XCTUnwrap(p.open(after: 9, in: a.id)); p.setText(m, Array("看到ＡBc黛玉")); XCTAssertNotNil(p.gloss(a.id, 0..<4, "这里黛玉没说话")); p.tidy(); try Shelf.save(p.leaf(0, x: 0, y: 0), 2, of: c.id)
+        let r = Gather.find("黛玉", in: c, leaf); XCTAssertGreaterThan(r.hits.count, 20); XCTAssertFalse(r.more)
+        for h in r.hits { let s = Array(leaf(h.spot.page)!.segs[h.spot.seg].text); if h.ink != .mine { XCTAssertEqual(String(s[h.spot.at..<h.spot.at + h.spot.count]), "黛玉") } }
+        XCTAssertEqual(r.hits.filter { $0.ink == .mine }.count, 2); XCTAssertEqual(Set(r.hits.map(\.spot)).count, r.hits.count)
+        XCTAssertEqual(Gather.find(" abC ", in: c, leaf).hits.map(\.word), ["ＡBc"]); XCTAssertTrue(Gather.find("没有这几个字的", in: c, leaf).hits.isEmpty); XCTAssertTrue(Gather.find("  ", in: c, leaf).hits.isEmpty)
+        XCTAssertTrue(Gather.find("黛玉", in: c, most: 5, leaf).more); XCTAssertEqual(Gather.find("黛玉", in: c, most: 5, leaf).hits.count, 5)
+    }
+
     // MARK: 中英对照
 
     private func book(_ f: String) throws -> Draft { try Reader.open([UInt8](Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Books").appendingPathComponent(f))), name: f) }

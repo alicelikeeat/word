@@ -173,7 +173,7 @@ struct Banner: View {
 struct Dock: View {
     let desk: Desk
 
-    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking, arriving, contents, tidied, noting }
+    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking, arriving, contents, tidied, noting, aloud }
     private var phase: Phase {
         if desk.arrival != nil { return .arriving }
         if desk.contents { return .contents }
@@ -183,6 +183,7 @@ struct Dock: View {
         if desk.noting != nil { return .noting }
         if desk.choice?.done == true { return .choice }
         if desk.pending != nil { return .pending }
+        if desk.aloud.on { return .aloud }
         if desk.writing { return .writing }
         return desk.far ? .far : .idle
     }
@@ -199,6 +200,7 @@ struct Dock: View {
             case .contents: ContentsPanel(desk: desk).transition(slide)
             case .tidied: tidied.transition(slide)
             case .noting: NotePanel(desk: desk).transition(slide)
+            case .aloud: AloudBar(desk: desk).transition(slide)
             }
         }
         .animation(.easeOut(duration: 0.24), value: phase)
@@ -273,7 +275,7 @@ struct Dock: View {
     }
 
     private var choice: some View {
-        let own = desk.choice?.own ?? true, echo = desk.choiceEcho != nil, tuck = desk.choiceTuck, pad: CGFloat = echo || tuck != nil ? 14 : 20
+        let own = desk.choice?.own ?? true, echo = desk.choiceEcho != nil, tuck = desk.choiceTuck, look = desk.choiceWord != nil, pad: CGFloat = [echo, tuck != nil, look].filter { $0 }.count > 1 ? 8 : 11
         return HStack(spacing: 0) {
             if echo { word("译文", Kit.ink, pad) { desk.showEcho() }; line }
             if let tuck { word(tuck ? "摊开" : "夹注", Kit.ink, pad) { desk.tuckChoice() }; line }
@@ -281,6 +283,8 @@ struct Dock: View {
                 word(u.name, Kit.red, pad) { desk.upgrade(u) }
                 line
             }
+            if look { word("查字", Kit.ink, pad) { desk.lookUp() }; line }
+            word("朗读", Kit.ink, pad) { desk.readChoice() }; line
             word("拷贝", Kit.ink, pad) { desk.copyChoice() }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -683,6 +687,9 @@ struct ArrivalPanel: View {
 struct ContentsPanel: View {
     let desk: Desk
     @State private var sure = false
+    /// 目录、写过的地方、搜全书
+    enum Tab: String, CaseIterable, Identifiable { case list = "目录", mine = "收拢", find = "搜全书"; var id: String { rawValue } }
+    @State private var tab = Tab.list
     /// 还没有译文：从哪里来
     @State private var asking = false
 
@@ -692,8 +699,15 @@ struct ContentsPanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(b.title).font(Kit.font(22)).lineLimit(1)
                     Text(([b.author].filter { !$0.isEmpty } + ["\(b.chapters) 章", ArrivalPanel.size(b.count), "读到 \(Self.percent(b, desk.page))"]).joined(separator: "，")).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68))
-                }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 10)
+                }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 6)
+                HStack(spacing: 22) {
+                    ForEach(Tab.allCases) { t in
+                        Button { tab = t } label: { Text(t.rawValue).font(Kit.font(18)).foregroundStyle(tab == t ? Kit.red : Kit.ink).frame(height: 40).overlay(alignment: .bottom) { Rectangle().fill(tab == t ? Kit.red : .clear).frame(height: 1.5) }.contentShape(.rect) }
+                            .buttonStyle(Press()).accessibilityIdentifier("分页-\(t.rawValue)").accessibilityAddTraits(tab == t ? .isSelected : [])
+                    }
+                }.padding(.horizontal, 20)
                 rule
+                if tab == .mine { GatherList(desk: desk, book: b) } else if tab == .find { FindList(desk: desk, book: b) } else {
                 ScrollViewReader { r in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
@@ -702,6 +716,7 @@ struct ContentsPanel: View {
                     }
                     .frame(height: min(380, CGFloat(b.chapters) * 44 + 40))
                     .onAppear { r.scrollTo(Self.start(b, desk.page), anchor: .center) }
+                }
                 }
                 rule
                 HStack(spacing: 0) {

@@ -612,6 +612,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         fly(k: nk, y: ty, id: c.id, off: want, dur: 0.36)
     }
 
+    /// 这几块字现在看得见吗
+    func sees(_ rects: [CGRect], in id: Int) -> Bool { board.scroll(id).map { s in rects.contains { bounds.insetBy(dx: 10, dy: 60).intersects(screen($0, in: s)) } } ?? false }
+
     /// 让这几块字出现在眼前；本来就看得见就不动
     func show(_ rects: [CGRect], in id: Int) {
         guard let s = board.scroll(id), let first = rects.first else { return }
