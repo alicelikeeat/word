@@ -145,6 +145,30 @@ final class BookTests: XCTestCase {
     override func setUp() { Shelf.folder = FileManager.default.temporaryDirectory.appendingPathComponent("书架-测试-\(UUID().uuidString)", isDirectory: true) }
     override func tearDown() { try? FileManager.default.removeItem(at: Shelf.folder) }
 
+    /// 正文开头又印了一遍的回目，纸上只摆一遍，存着的不动
+    func testHeadingIsShownOnce() throws {
+        let c = try shelve("x-连着读.txt", tidy: true)
+        for form in [Form.page, .scroll, .sutra, .bound] {
+            let p = Paper(); _ = try XCTUnwrap(p.addBook(c, page: 1, universe: form.dress))
+            let st = p.streams[0], again = try XCTUnwrap(st.segs.dropFirst().first)
+            XCTAssertEqual(st.segs[0].ink, .title); XCTAssertTrue(again.text.contains("金陵城起复贾雨村")); XCTAssertEqual(st.twice, [again.id])
+            XCTAssertEqual(st.laid.count, st.segs.count - 1); XCTAssertTrue(st.laid[1].text.contains("却说雨村"))
+            XCTAssertEqual(p.leaf(0, x: 0, y: 0).segs, Shelf.leaf(c.id, 1)?.segs)
+        }
+        // 批过的照样摆；不带「第几回」的题目、只是像的、是正文的，都不动
+        let p = Paper(); _ = try XCTUnwrap(p.addBook(c, page: 1, universe: Form.page.dress)); let a = p.streams[0].segs[1]
+        _ = p.gloss(a.id, 0..<3, "好"); XCTAssertEqual(p.streams[0].twice, [])
+        func hidden(_ t: String, _ ls: [String]) -> Int {
+            let p = Paper(), n = p.addStream(title: t, x: 0, y: 0, segs: [p.makeSeg(.title, t)] + ls.map { p.makeSeg(.print, $0) })
+            p.streams[n].book = "x"; return p.streams[n].twice.count
+        }
+        XCTAssertEqual(hidden("第三回　雪夜访戴", ["第三回", "雪夜访戴", "王子猷居山阴"]), 2)
+        XCTAssertEqual(hidden("第三回　雪夜访戴", ["第三回 雪夜访戴", "王子猷居山阴"]), 1)
+        XCTAssertEqual(hidden("第三回　雪夜访戴", ["雪夜访戴的人", "王子猷居山阴"]), 0)
+        XCTAssertEqual(hidden("第三回　雪夜访戴", ["第三回", "王子猷居山阴"]), 0)
+        XCTAssertEqual(hidden("昔我往矣", ["昔我往矣", "杨柳依依"]), 0)
+    }
+
     // MARK: 双行夹注、收拢、搜全书
 
     /// 夹注收着的样子存得住，也只有跟在书后面的短话能收

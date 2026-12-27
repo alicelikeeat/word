@@ -625,6 +625,7 @@ final class Desk: NSObject, UITextViewDelegate {
             begin = nil
             while segs.indices.contains(g), i >= segs[g].chars.count { g += 1; i = 0 }
             if segs.indices.contains(g) {
+                if paper.streams[s].twice.contains(segs[g].id) { heard = segs[g].ids.last; continue }        // 题目刚念过
                 let c = segs[g].chars, end = max(i + 1, Sentence.end(c, from: i)), r = i..<min(c.count, end)
                 heard = segs[g].ids[r.upperBound - 1]
                 let t = spoken(s, c[r], aloud: true).trimmingCharacters(in: .whitespacesAndNewlines)

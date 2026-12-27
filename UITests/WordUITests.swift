@@ -593,7 +593,7 @@ final class WordUITests: XCTestCase {
         // 到了书尾再使劲，还是这本
         for _ in 0..<3 { on(true, 0.8) }; sleep(1); XCTAssertEqual(probe[5], home)
         // 跳回第三回，往回滑到书头
-        app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(2); app.buttons["章-1"].tap(); sleep(4); XCTAssertEqual(probe[11], "1", "\(probe)"); XCTAssertTrue(title("第三回").exists); let t = title("第三回").frame; XCTAssertGreaterThan(t.minY, 0); XCTAssertLessThan(t.minY, 200); shot("a2-跳到第三回"); app.buttons["沉浸阅读"].tap(); sleep(6)
+        app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(2); app.buttons["章-1"].tap(); sleep(4); XCTAssertEqual(probe[11], "1", "\(probe)"); XCTAssertTrue(title("第三回").exists); let t = title("第三回").frame; XCTAssertGreaterThan(t.minY, 0); XCTAssertLessThan(t.minY, 200); shot("a2-跳到第三回"); XCTAssertFalse(book("金陵城起复贾雨村").exists, "回目摆了两遍"); app.buttons["沉浸阅读"].tap(); sleep(6)
         for _ in 0..<12 where probe[11] != "0" { on(false) }
         XCTAssertEqual(probe[11], "0"); sleep(4)
         // 滑得快的时候数字停下来才更新，等它停稳再比
@@ -643,7 +643,7 @@ final class WordUITests: XCTestCase {
         let still = { () -> Bool in let a = self.probe[0]; sleep(2); return self.probe[0] == a }
         func rest(_ n: Int = 40) -> Bool { for _ in 0..<n { if still(), probe[15] == "0" { return true }; sleep(1) }; return false }
         // 先看一眼没动的，再停在正动着的几个时刻，最后等它自己静下来
-        for (i, w) in [("molten", "paper-new", ["0.8", "1.7", "3.0"]), ("leaf", "lacquer-shell", ["1.6"]), ("patina", "bronze", ["4.0"]), ("wash", "paper-new", ["1.5"]), ("rubbing", "stele", ["1.8"])].enumerated() {
+        for (i, w) in [("molten", "paper-new", ["0.8", "1.7", "3.0"]), ("leaf", "lacquer-shell", ["1.6"]), ("patina", "bronze", ["4.0"]), ("wash", "paper-new", ["1.5"]), ("rubbing", "stele", ["1.8"]), ("brocade", "silk-gold", ["2.2"])].enumerated() {
             for m in w.2 {
                 open(["-moment", m], ["mashan", w.1, "page", "ink"])
                 if m == w.2[0] { XCTAssertTrue(rest(6)); XCTAssertEqual(probe[15], "0"); shot("c\(i)-\(w.0)-0-动之前") }
