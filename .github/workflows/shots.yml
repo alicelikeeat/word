@@ -37,6 +37,10 @@ jobs:
           film system -mode system -scene shan -glass clear
           xcrun simctl spawn "$U" log show --last 5m --predicate 'process == "Ether" AND messageType >= error' 2>/dev/null | tail -20 || true
           ls -la shots
-      - uses: actions/upload-artifact@v4
+      - name: Pictures into the log
         if: always()
-        with: { name: shots, path: shots, retention-days: 14 }
+        run: |
+          cd shots; rm -f warm.png
+          for f in *.mp4; do avconvert --preset Preset640x480 --source "$f" --output "s-$f" --replace > /dev/null 2>&1 || true; done; ls -la
+          for f in *.png; do sips -s format jpeg -s formatOptions 82 "$f" --out "${f%.png}.jpg" > /dev/null; done
+          for f in *.jpg s-*.mp4; do [ -f "$f" ] || continue; echo "@@SHOT $f"; base64 -b 6000 -i "$f"; echo "@@END"; done
