@@ -682,6 +682,32 @@ final class WordUITests: XCTestCase {
         }
     }
 
+    /// 收拢、搜全书、朗读、查字：都从书架上看整本，点了翻到那一处
+    func testFind() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "x-连着读.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4)
+        // 第一章写一句，第六回再写一句
+        for (i, t) in ["读到这里笑了", "刘姥姥来了"].enumerated() {
+            if i == 1 { app.buttons["目录"].tap(); sleep(2); app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '章-' AND label CONTAINS '第六回'")).firstMatch.tap(); sleep(4) }
+            tap(app.frame.midX, app.frame.height * 0.5); write(t); swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(3)
+        }
+        app.buttons["目录"].tap(); sleep(2); app.buttons["分页-收拢"].tap(); sleep(3); shot("e0-收拢")
+        let all = app.buttons.matching(identifier: "写过的"); print("找 写过的", all.count, probe); XCTAssertEqual(all.count, 2)
+        all.element(boundBy: 0).tap(); sleep(4); XCTAssertEqual(probe[11], "0", "\(probe)"); XCTAssertTrue(book("读到这里笑了").isHittable || book("读到这里笑了").exists); shot("e1-翻到那一处")
+        app.buttons["目录"].tap(); sleep(2); app.buttons["分页-搜全书"].tap(); sleep(2)
+        let f = app.textFields["搜什么"]; XCTAssertTrue(f.waitForExistence(timeout: 10)); if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { f.tap(); sleep(2) }; app.typeText("姥姥"); sleep(3); shot("e2-搜")
+        let hits = app.buttons.matching(identifier: "搜到的"); print("找 搜到", hits.count, app.staticTexts["搜到几处"].label); XCTAssertGreaterThan(hits.count, 1); XCTAssertTrue(hits.element(boundBy: 0).label.contains("姥姥"))
+        hits.element(boundBy: 1).tap(); sleep(5); shot("e3-搜到那一处"); print("找 翻到", probe); XCTAssertNotEqual(probe[11], "0"); XCTAssertTrue(book("姥姥").exists)
+        // 从这里念起，念着念着往下走；停、快慢、不念了
+        app.buttons["升级"].tap(); sleep(2); XCTAssertTrue(app.buttons["朗读"].waitForExistence(timeout: 5)); shot("e4-菜单"); app.buttons["朗读"].tap(); sleep(3)
+        XCTAssertTrue(app.buttons["不念了"].waitForExistence(timeout: 5)); shot("e5-正在念"); let y = probe[9]; app.buttons["语速-快"].tap(); sleep(40); print("找 念了一阵", y, probe); shot("e6-念了一阵")
+        app.buttons["停一停"].tap(); sleep(1); app.buttons["不念了"].tap(); sleep(2); XCTAssertFalse(app.buttons["不念了"].exists)
+        // 圈两个字，查
+        let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.first { $0.frame.minY > 120 && $0.frame.minY < 600 }!.frame, o = app.coordinate(withNormalizedOffset: .zero)
+        o.withOffset(CGVector(dx: b.minX + 60, dy: b.minY + 16)).press(forDuration: 0.8, thenDragTo: o.withOffset(CGVector(dx: b.minX + 100, dy: b.minY + 16))); sleep(1); shot("e7-圈两个字")
+        XCTAssertTrue(app.buttons["查字"].waitForExistence(timeout: 5)); app.buttons["查字"].tap(); sleep(4); shot("e8-查字")
+    }
+
     // MARK: 书里的图、注释、表格
 
     private func plate(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'plate' AND label CONTAINS %@", label)).firstMatch }
