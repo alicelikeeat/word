@@ -91,16 +91,16 @@ struct GatherList: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let all {
                     if all.chapters.isEmpty { Text("这本书里还没有写过字").font(Kit.font(16)).foregroundStyle(Kit.ink.opacity(0.6)).frame(maxWidth: .infinity).padding(.vertical, 60) }
-                    ForEach(all.chapters) { c in
-                        if c.folded > 0 { crease(c.folded) }
+                    ForEach(Array(all.chapters.enumerated()), id: \.element.id) { i, c in
+                        // 上一章剩下的和中间整章整章没写过的，合成一道折
+                        if let n = Optional(c.folded + (i > 0 ? all.chapters[i - 1].tail : 0)), n > 0 { crease(n) }
                         Text(book.shown(c.title)).font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 2)
                         ForEach(c.pieces) { p in
                             if p.folded > 0 { crease(p.folded) }
                             piece(p)
                         }
-                        if c.tail > 0 { crease(c.tail) }
                     }
-                    if all.tail > 0, !all.chapters.isEmpty { crease(all.tail) }
+                    if let l = all.chapters.last, l.tail + all.tail > 0 { crease(l.tail + all.tail) }
                 }
             }.padding(.vertical, 8)
         }

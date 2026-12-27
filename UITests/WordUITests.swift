@@ -706,8 +706,7 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(app.buttons["不念了"].waitForExistence(timeout: 5)); shot("e5-正在念"); let y = probe[9]; app.buttons["语速-快"].tap(); sleep(40); print("找 念了一阵", y, probe); shot("e6-念了一阵")
         app.buttons["停一停"].tap(); sleep(1); app.buttons["不念了"].tap(); sleep(2); XCTAssertFalse(app.buttons["不念了"].exists)
         // 圈两个字，查
-        let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.first { $0.frame.minY > 120 && $0.frame.minY < 600 }!.frame, o = app.coordinate(withNormalizedOffset: .zero)
-        o.withOffset(CGVector(dx: b.minX + 60, dy: b.minY + 16)).press(forDuration: 0.8, thenDragTo: o.withOffset(CGVector(dx: b.minX + 100, dy: b.minY + 16))); sleep(1); shot("e7-圈两个字")
+        let o = at(0.3, 0.4); o.press(forDuration: 0.8, thenDragTo: o.withOffset(CGVector(dx: 40, dy: 0))); sleep(1); shot("e7-圈两个字")
         XCTAssertTrue(app.buttons["查字"].waitForExistence(timeout: 5)); app.buttons["查字"].tap(); sleep(4); shot("e8-查字")
     }
 
