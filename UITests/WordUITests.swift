@@ -711,6 +711,21 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(app.buttons["查字"].waitForExistence(timeout: 5)); app.buttons["查字"].tap(); sleep(4); shot("e8-查字")
     }
 
+    /// 繁体的书看成简体：放进来的时候选，或者在目录里点；批注、搜索、横竖排都对得上；看得回去
+    func testHan() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "y-繁體.epub"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); XCTAssertTrue(app.buttons["看成简体"].exists); if !app.buttons["看成简体"].label.contains("随时") { app.buttons["看成简体"].tap(); sleep(1) }; shot("h0-放进来")
+        app.buttons["排好放进去"].tap(); sleep(4); XCTAssertTrue(title("甄士隐梦幻").exists); XCTAssertTrue(book("女娲氏炼石补天之时").exists); shot("h1-简体")
+        app.buttons["目录"].tap(); sleep(2); XCTAssertTrue(app.buttons["看回繁体"].exists); shot("h2-目录"); app.buttons["分页-搜全书"].tap(); sleep(2)
+        let f = app.textFields["搜什么"]; XCTAssertTrue(f.waitForExistence(timeout: 10)); if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { f.tap(); sleep(2) }; app.typeText("旧书"); sleep(3)
+        let hits = app.buttons.matching(identifier: "搜到的"); XCTAssertEqual(hits.count, 1); XCTAssertTrue(hits.firstMatch.label.contains("乾隆年间的旧书"), hits.firstMatch.label); shot("h3-搜"); hits.firstMatch.tap(); sleep(4)
+        XCTAssertTrue(book("也要把鞋子洗干净").exists); XCTAssertTrue(book("旋转乾坤").exists)
+        app.buttons["目录"].tap(); sleep(2); app.buttons["分页-目录"].tap(); sleep(1); app.buttons["看回繁体"].tap(); sleep(3); XCTAssertTrue(book("也要把鞋子洗乾淨").exists); shot("h4-繁体")
+        app.buttons["目录"].tap(); sleep(2); app.buttons["分页-目录"].tap(); sleep(1); app.buttons["繁体看成简体"].tap(); sleep(3); XCTAssertTrue(book("也要把鞋子洗干净").exists)
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4); XCTAssertTrue(book("也要把鞋子洗干净").exists, "没记住")
+        app.buttons["目录"].tap(); sleep(2); app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
+    }
+
     // MARK: 书里的图、注释、表格
 
     private func plate(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'plate' AND label CONTAINS %@", label)).firstMatch }
