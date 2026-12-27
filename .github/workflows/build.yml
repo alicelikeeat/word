@@ -130,7 +130,12 @@ jobs:
           O=(-project Word.xcodeproj -scheme Word -sdk iphonesimulator -destination "id=$UDID" -derivedDataPath build
              CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO)
           # 先编译完再测，两样挤在一起，模拟器会慢到连不上
-          xcodebuild build-for-testing "${O[@]}" > build.log 2>&1 || { grep -E "error" build.log; tail -20 build.log; exit 1; }
+          # 刚开好的模拟器，Xcode 偶尔一时看不见它：等一等再试，真的编不过才算错
+          for n in 1 2 3; do
+            xcodebuild build-for-testing "${O[@]}" > build.log 2>&1 && break
+            grep -q "Unable to find a device" build.log && [ $n -lt 3 ] || { grep -E "error" build.log; tail -20 build.log; exit 1; }
+            echo "第 $n 次没看见模拟器"; sleep 20; xcrun simctl list devices booted || true
+          done
           grep -E "warning: .*Sources" build.log | sort -u || true
           cat > /tmp/busy.py <<'S'
           import re, time
