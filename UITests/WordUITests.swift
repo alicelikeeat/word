@@ -773,6 +773,37 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(bad, [])
     }
 
+    /// 沉浸里点一下就出批注：屏幕上中下、横排竖排、点得快点得慢、切过繁简、连着滑过两章、重开以后，都一样
+    func testTap() {
+        var bad: [String] = []
+        // 点这里，纸条该出来；出来就收掉
+        func poke(_ w: String, _ y: CGFloat, _ hold: TimeInterval = 0) {
+            let c = at(0.5, y), was = probe; hold == 0 ? c.tap() : c.press(forDuration: hold); let ok = slip.waitForExistence(timeout: 6)
+            if !ok { bad.append(w + " 点 \(y) 按 \(hold)"); print("没出批注", w, y, hold, was, probe); shot("t-没出-\(bad.count)"); if probe[1] == "w" { swipe(at(0.5, 0.35), at(0.5, 0.3)); sleep(3) }; return }
+            if app.buttons["好了"].exists { app.buttons["好了"].tap() } else { at(0.5, 0.2).tap() }; sleep(2); if slip.exists { at(0.5, 0.2).tap(); sleep(2) }
+        }
+        func all(_ w: String) { for y in [0.22, 0.5, 0.78] { poke(w, y) }; for d in [0.2, 0.28, 0.4] { poke(w, 0.5, d) } }
+        func enter() { app.buttons["沉浸阅读"].tap(); sleep(3); XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 10)) }
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "x-连着读.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4)
+        if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+        app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-scroll"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+        enter(); if app.buttons["竖排"].exists { app.buttons["竖排"].tap(); sleep(3) }; swipe(at(0.3, 0.5), at(0.7, 0.5)); sleep(3); all("竖排")
+        app.buttons["横排"].tap(); sleep(3); swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(3); all("横排"); shot("t0-横排")
+        // 连着滑过两章
+        for _ in 0..<40 where (Int(probe[11]) ?? 0) < 2 { swipe(at(0.5, 0.85), at(0.5, 0.15)); sleep(1) }; sleep(3); print("滑到", probe); all("滑过两章"); shot("t1-滑过两章")
+        // 杀掉重开，什么都不动就点
+        app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 60)); sleep(5); all("重开")
+        // 繁体的书，切过繁简
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "y-繁體.epub"]; app.launch(); XCTAssertTrue(app.buttons["看成简体"].waitForExistence(timeout: 90)); sleep(1)
+        (app.buttons["放进去"].exists ? app.buttons["放进去"] : app.buttons["排好放进去"]).tap(); sleep(4)
+        for n in 0..<2 {
+            app.buttons["目录"].tap(); sleep(2); (app.buttons["看回繁体"].exists ? app.buttons["看回繁体"] : app.buttons["繁体看成简体"]).tap(); sleep(3)
+            enter(); for y in [0.22, 0.5, 0.78] { poke("切繁简 \(n)", y) }; app.buttons["离开沉浸阅读"].tap(); sleep(2)
+        }
+        XCTAssertEqual(bad, [])
+    }
+
     // MARK: 书里的图、注释、表格
 
     private func plate(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'plate' AND label CONTAINS %@", label)).firstMatch }
