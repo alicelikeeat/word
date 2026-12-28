@@ -73,7 +73,7 @@ static void smallMove(int hand, float t, float seed, float2 px, float2 at, float
         // 一行贴成一条，边上毛一点；扫的时候一口气扫过去，不碎成一片片
         float run = (at.x - .5) * .03, torn = (n - .5) * .10, sheet = step(in.x, .312) * (1. - smoothstep(.33, .36, in.y + torn)), wipe = smoothstep(-.07, .07, t - .80 - run - (n - .5) * .05 - (at.y - .5) * .16);
         float3 gold = gam(float3(1., .755, .32) * (.95 + .10 * hash1(seed) + .35 * n)); under = gold; float lay = smoothstep(0., .16, t - run); veil = lay * sheet * (1. - wipe) * .95;
-        a = mix(max(shade, a * .8 * smoothstep(0., .16, t)), a, wipe); col = mix(mix(col, gam(float3(1., .60, .20) * .05), lay), mix(gold * 1.15, col, smoothstep(1.3, BODY, t)), wipe);
+        a = mix(max(shade, a * .96 * smoothstep(0., .16, t)), a, wipe); col = mix(mix(col, gam(float3(1., .55, .16) * .018), lay), mix(gold * 1.15, col, smoothstep(1.3, BODY, t)), wipe);
     } else if (hand == 5 || hand == -2 || hand == -4) {                 // 泥金、泥银、螺钿：笔走过去，跟着一道亮
         float g = at.x + (n - .5) * .3 - t * 1.05 + .25, w = exp(-g * g * 30.); a = mix(shade, a, smoothstep(.10, -.10, g)); col = mix(col, saturate(col * 1.7 + .14), w);
     } else if (hand == 19) {                                            // 铜锈：刚铸出来是亮铜，绿锈一点点爬上来
