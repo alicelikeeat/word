@@ -12,13 +12,15 @@ struct Clip: Codable, Equatable {
     /// 是哪一条批注
     var note: String
     /// 出处抄一份
-    var name: String, chapter: String?
+    var name: String
+    var chapter: String?
     /// 名字对不上时的线索
     var page: Int
     /// 裁下来那一刻的纸和字体
     var material: String, face: String
     /// 那本书当时看成简体；只写繁体的字体当时有没有关掉繁体
-    var simple: Bool?, plain: Bool?
+    var simple: Bool?
+    var plain: Bool?
 
     /// 纸条上看到的字
     func shown(_ c: [Character]) -> [Character] {
