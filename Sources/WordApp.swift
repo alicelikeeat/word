@@ -263,7 +263,6 @@ struct Dock: View {
                 Stamp(image: "seal-face", name: "换字换纸", size: 32, caption: desk.hint, id: "宇宙") { desk.picking = true }
                 Stamp(image: "seal-all", name: "看全部", size: 32, caption: desk.hint) { desk.overview() }
             }
-        }
     }
 
     /// 看全部时纸条上的两方印，旁边写着字

@@ -793,6 +793,70 @@ final class WordUITests: XCTestCase {
         }
     }
 
+    // MARK: 批注长成文章
+
+    private var quotes: [XCUIElement] { app.descendants(matching: .any).matching(identifier: "原句").allElementsBoundByIndex }
+    /// 纸上几张纸条，照先后
+    private var order: [String] { quotes.map { String($0.label.filter { $0.isLetter }.prefix(8)) } }
+    /// 沉浸着，点第 y 处的一句，批一句
+    private func gloss(_ x: CGFloat, _ y: CGFloat, _ t: String) {
+        tap(x, y); XCTAssertTrue(slip.waitForExistence(timeout: 10), "没有批注的纸条 \(probe)"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2)
+        for _ in 0..<3 where !((slip.value as? String)?.contains(t) ?? false) { app.typeText(t); sleep(2) }
+    }
+
+    /// 从一句开始；圈几条去写；写着再取；点出处回原处再回来；按住挪、揭；关掉再开都在
+    func testEssay() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "x-连着读.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+        app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-page"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+        app.buttons["沉浸阅读"].tap(); sleep(6); let w = app.frame.width, h = app.frame.height, home = probe[5]
+        // 第一条：批完直接接着写
+        gloss(w / 2, h * 0.34, "这句好"); shot("s0-接着写"); XCTAssertTrue(app.buttons["接着写"].exists); app.buttons["接着写"].tap(); usleep(500_000); shot("s1-飞过去"); sleep(4)
+        until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w", "没有接着写 \(probe)"); XCTAssertEqual(quotes.count, 1); XCTAssertNotEqual(probe[5], home); let first = order.first ?? ""
+        app.typeText("，再想一想"); sleep(2); XCTAssertTrue(book("这句好，再想一想").exists, "没接在批注后面"); shot("s2-写着"); XCTAssertTrue(app.buttons["再取一条"].exists)
+        // 点原句是写在它下面，不是走
+        let q = quotes[0].frame; tap(q.midX, q.minY + 10); sleep(2); XCTAssertEqual(quotes.count, 1); XCTAssertEqual(probe[1], "w")
+        // 点出处回原处；回文章还在老地方
+        let was = probe[5]; app.descendants(matching: .any).matching(identifier: "出处").firstMatch.tap(); sleep(3); shot("s3-原处"); XCTAssertEqual(probe[5], home, "没回到书里 \(probe)"); XCTAssertTrue(app.buttons["回文章"].exists)
+        app.buttons["回文章"].tap(); sleep(3); XCTAssertEqual(probe[5], was); XCTAssertEqual(order.first, first); print("文章 一条", order, probe)
+        // 书里再批三条，收拢里圈：先圈的在前
+        app.descendants(matching: .any).matching(identifier: "出处").firstMatch.tap(); sleep(3); swipe(at(0.5, 0.35), at(0.5, 0.7)); sleep(2); if app.buttons["回文章"].exists { app.buttons["回文章"].tap(); sleep(3) }
+        go(Int(home) ?? 0); app.buttons["沉浸阅读"].tap(); sleep(5)
+        for (i, y) in [0.5, 0.66, 0.82].enumerated() { gloss(w / 2, h * y, "批\(["甲", "乙", "丙"][i])"); XCTAssertTrue(app.buttons["放进去"].exists); app.buttons["批注-好了"].exists ? app.buttons["批注-好了"].tap() : app.buttons["好了"].tap(); sleep(3) }
+        app.buttons["离开沉浸阅读"].tap(); sleep(3); app.buttons["目录"].tap(); sleep(2); app.buttons["分页-收拢"].tap(); sleep(3); shot("s4-收拢"); XCTAssertTrue(app.buttons["写进了"].exists, "没说写进了哪一篇")
+        let rings = app.buttons.matching(identifier: "圈"); print("圈", rings.count); XCTAssertGreaterThanOrEqual(rings.count, 3)
+        for i in [2, 0, 1] { rings.element(boundBy: i).tap(); usleep(700_000) }
+        XCTAssertEqual([0, 1, 2].map { rings.element(boundBy: $0).value as? String }, ["二", "三", "一"]); shot("s5-圈好了")
+        app.buttons["新起一篇"].tap(); sleep(6); shot("s6-三条"); print("文章 三条", order, probe); swipe(at(0.5, 0.3), at(0.5, 0.42)); sleep(4)
+        XCTAssertGreaterThanOrEqual(quotes.count, 2, "\(order)"); until(1) { $0 == "r" }
+        // 按住第一张往下拖一格，换了先后
+        for _ in 0..<3 where Int(probe[9]) ?? 0 > 0 { swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2) }
+        var before = order; let a = quotes[0].frame, o = app.coordinate(withNormalizedOffset: .zero)
+        o.withOffset(CGVector(dx: a.midX, dy: a.midY)).press(forDuration: 0.9, thenDragTo: o.withOffset(CGVector(dx: a.midX, dy: a.midY + 90)), withVelocity: 120, thenHoldForDuration: 0.6); sleep(3); print("挪", before, order); shot("s7-挪过")
+        XCTAssertEqual(order.prefix(2).map { $0 }, [before[1], before[0]], "没挪成"); XCTAssertEqual(quotes.count, before.count)
+        // 按住不动再松手，什么都不变
+        before = order; let b = quotes[1].frame; o.withOffset(CGVector(dx: b.midX, dy: b.midY)).press(forDuration: 1.2); sleep(3); XCTAssertEqual(order, before, "没动也变了")
+        // 拖到底下揭下来，字还在
+        let c = quotes[0].frame, n = quotes.count; o.withOffset(CGVector(dx: c.midX, dy: c.midY)).press(forDuration: 0.9, thenDragTo: at(0.5, 0.95), withVelocity: 300, thenHoldForDuration: 0.8); sleep(3); shot("s8-揭了"); print("揭", before, order)
+        XCTAssertEqual(quotes.count, n - 1, "没揭下来"); for t in ["批甲", "批乙", "批丙"] { XCTAssertTrue(book(t).exists, "字没了 " + t) }
+        // 再取一条：揭下来的能再取
+        app.buttons["再取一条"].tap(); sleep(4); shot("s9-再取一条"); XCTAssertTrue(app.buttons["可取的"].firstMatch.exists)
+        app.buttons.matching(identifier: "可取的").element(boundBy: 0).tap(); sleep(5); XCTAssertFalse(app.buttons["合上"].exists); XCTAssertEqual(quotes.count, n, "没取过来 \(order)"); XCTAssertEqual(probe[1], "w"); shot("s10-取来了")
+        swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
+        // 题目：点了就写，回车到正文
+        for _ in 0..<4 where Int(probe[9]) ?? 0 > 0 { swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2) }
+        let t = title().frame; tap(t.midX, t.midY); sleep(2); app.typeText("蚊子和鹤"); sleep(2); XCTAssertTrue(title("蚊子和鹤").exists); app.typeText("\n"); sleep(2); app.typeText("开头"); sleep(2); XCTAssertTrue(book("开头").exists); XCTAssertFalse(title("开头").exists)
+        swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
+        // 四种样子各拍一张；静着不画
+        for f in ["scroll", "sutra", "bound", "page"] {
+            app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(f)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(5); shot("s11-\(f)")
+            if f != "page" { swipe(at(0.25, 0.4), at(0.8, 0.4)); sleep(4); shot("s12-\(f)-往左"); XCTAssertGreaterThanOrEqual(quotes.count, 1); swipe(at(0.8, 0.4), at(0.2, 0.4)); sleep(3) }
+        }
+        sleep(6); let still = probe[0]; sleep(5); XCTAssertEqual(probe[0], still, "静着还在画")
+        // 关掉再开，都在
+        let kept = quotes.count; app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); sleep(8); XCTAssertTrue(title("蚊子和鹤").exists, "\(probe)"); XCTAssertEqual(quotes.count, kept); shot("s13-再打开"); print("文章 走完", order, probe)
+    }
+
     /// 琉璃连着化开：从头放到读完，不许退出去，也不许越占越多；停住以后不再换画面
     func testGlass() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()
