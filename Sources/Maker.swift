@@ -149,7 +149,8 @@ enum Maker {
         let room = contrast(up ? .one : base * (1 - depth), base), least = min(most, room * (Skin.vivid(want) < 0.3 ? 0.95 : up ? 0.825 : 0.68))
         var t: Float = 0
         while t < 1, contrast(base + (want + (goal - want) * t - base) * depth, base) < least { t += 0.02 }
-        return want + (goal - want) * min(1, t)
+        // 蓝、黑写在半深的底上，提到头还不够亮：接着往白走，至少读得清
+        return clear(want + (goal - want) * min(1, t), on: base, Skin.vivid(want) > 0.3 ? 3.2 : 4.6, depth: depth)
     }
 
     // MARK: 存成文件
