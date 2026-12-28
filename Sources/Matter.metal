@@ -57,7 +57,7 @@ static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 
 // 正文滑进来，照它自己那门手艺做一遍，两秒多就静了。大字是一笔一笔做，小字只取那个意思：不离开自己那一格，字影一直在，动着也读得下去
 constant float BODY = 2.4;
 static void smallMove(int hand, float t, float seed, float2 px, float2 at, float cov, float wide, bool dark, thread float3 &col, thread float &a, thread float3 &under, thread float &veil) {
-    float shade = a * .34, n = vnoise(px / 9.) * .5 + .5, halo = saturate(wide * 1.5) * (1. - cov); float2 in = abs(at - .5);
+    float shade = a * .42, n = vnoise(px / 9.) * .5 + .5, halo = saturate(wide * 1.5) * (1. - cov); float2 in = abs(at - .5);
     if (hand == 15) {                                                   // 钻石：一道光从字上扫过去
         float g = (at.x + at.y * .5) * 1.1 - t * 1.35 + .45, w = exp(-g * g * 22.); a = mix(shade, a, smoothstep(0., .5, t));
         col = mix(col, dark ? float3(1.) : float3(.78, .90, 1.), w * .95); under = float3(1.); veil = halo * w * .42;
@@ -70,9 +70,10 @@ static void smallMove(int hand, float t, float seed, float2 px, float2 at, float
             under = mix(float3(.12, .065, .035), float3(1., .48, .12), saturate(edge * 1.8)); veil = ring * (1. - smoothstep(1.2, BODY, t + n * .45)) * (dark ? .85 : .74);
         } else { under = hot; veil = halo * w * w * (dark ? .36 : .22); }
     } else if (hand == 21) {                                            // 金箔：一个字一整张贴上，再从左往右扫掉多的
-        float torn = (n - .5) * .16, sheet = (1. - smoothstep(.31, .35, in.x + torn)) * (1. - smoothstep(.33, .37, in.y + torn)), wipe = smoothstep(-.06, .10, (t - .62) * 1.15 - (at.x - .15) - (n - .5) * .30);
-        float3 gold = gam(float3(1., .755, .32) * (.62 + .16 * hash1(seed) + .30 * n)); under = gold; veil = smoothstep(0., .18, t) * sheet * (1. - wipe) * .94;
-        a = mix(shade, a, wipe); col = mix(gold * 1.12, col, smoothstep(1.4, BODY, t));
+        // 一行贴成一条，边上毛一点；扫的时候一口气扫过去，不碎成一片片
+        float run = (at.x - .5) * .03, torn = (n - .5) * .10, sheet = step(in.x, .312) * (1. - smoothstep(.33, .36, in.y + torn)), wipe = smoothstep(-.07, .07, t - .80 - run - (n - .5) * .05 - (at.y - .5) * .16);
+        float3 gold = gam(float3(1., .755, .32) * (.95 + .10 * hash1(seed) + .35 * n)); under = gold; veil = smoothstep(0., .16, t - run) * sheet * (1. - wipe) * .95;
+        a = mix(max(shade, a * .8 * smoothstep(0., .16, t)), a, wipe); col = mix(gam(float3(1., .755, .32) * .30), mix(gold * 1.15, col, smoothstep(1.3, BODY, t)), wipe);
     } else if (hand == 5 || hand == -2 || hand == -4) {                 // 泥金、泥银、螺钿：笔走过去，跟着一道亮
         float g = at.x + (n - .5) * .3 - t * 1.05 + .25, w = exp(-g * g * 30.); a = mix(shade, a, smoothstep(.10, -.10, g)); col = mix(col, saturate(col * 1.7 + .14), w);
     } else if (hand == 19) {                                            // 铜锈：刚铸出来是亮铜，绿锈一点点爬上来
@@ -81,7 +82,7 @@ static void smallMove(int hand, float t, float seed, float2 px, float2 at, float
     } else if (hand == 22) {                                            // 拓片：湿纸蒙上，墨一拍一拍拓
         float3 d = float3(length(at - float2(.38, .36)), length(at - float2(.64, .52)), length(at - float2(.42, .72))) + (n - .5) * .10;
         float3 on = step(float3(.35, .62, .89), float3(t)) * (1. - smoothstep(float3(.24), float3(.36), d)); float w = max(max(on.x, max(on.y, on.z)), smoothstep(1., 1.35, t));
-        a = mix(shade, a, w); under = float3(.93, .925, .91); veil = (1. - smoothstep(1.25, BODY, t)) * smoothstep(0., .16, t) * smoothstep(.328, .300, in.x) * (1. - smoothstep(.34, .42, in.y + (n - .5) * .05)) * (dark ? .42 : .66);
+        a = mix(shade, a, w); under = float3(.93, .925, .91); veil = (1. - smoothstep(1.25, BODY, t)) * smoothstep(0., .16, t) * smoothstep(.312, .306, in.x) * (1. - smoothstep(.34, .42, in.y + (n - .5) * .05)) * (dark ? .42 : .66);
     } else if (hand == 11 || hand == 12 || hand == 10) {                // 织、绣：一行一行线走过去
         float row = floor(px.y / 3.), k = t * 1.1 - (at.y * .75 + (fmod(row, 2.) < 1. ? at.x : 1. - at.x) * .22), w = smoothstep(0., .05, k), tip = exp(-k * k * 260.);
         a = mix(shade, a, w); col = mix(col, saturate(col * 1.6 + .12), tip) * (1. - .22 * step(.72, fract(px.y / 3.)) * (1. - smoothstep(1.5, BODY, t)));
@@ -89,7 +90,7 @@ static void smallMove(int hand, float t, float seed, float2 px, float2 at, float
         float g = (at.y * .8 + at.x * .4) + (n - .5) * .5 - t * .95 + .12, w = smoothstep(.12, -.12, g); a = mix(shade, a, w); col = mix(col, saturate(col * 1.25 + (n - .5) * .22), 1. - smoothstep(1., BODY, t));
     } else {                                                            // 墨：刚落笔是湿的，深；水往外洇，再收干
         float dry = smoothstep(1., BODY, t), run = smoothstep(.05, 1., t); a = saturate(mix(shade, max(a, cov), smoothstep(0., .25, t + (cov - .6) * .2)) + (1. - dry) * cov * .12);
-        float lim = mix(.95, hand == 20 ? .06 : .14, run), v = wide + (n - .5) * .20; under = col; veil = smoothstep(lim, lim + .22, v) * (1. - cov) * (1. - dry) * (hand == 20 ? .46 : dark ? .36 : .32); col *= dark ? 1. : 1. - .30 * (1. - dry);
+        float lim = mix(.95, hand == 20 ? .06 : .10, run), v = wide + (n - .5) * .20; under = col; veil = smoothstep(lim, lim + .22, v) * (1. - cov) * (1. - dry) * (hand == 20 ? .50 : .42); col *= dark ? 1. : 1. - .30 * (1. - dry);
     }
 }
 

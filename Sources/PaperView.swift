@@ -335,7 +335,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard moves, !isFar, opened(k) > 0.98, let s = here else { return }
         let o = origin(s), at = SIMD3(Float(o.x), Float(o.y - turned(s) * k), Float(live.count)); guard simd_distance(at, seenAt) > 6 else { return }
         seenAt = at
-        let flat = s.form.flat, box = bounds.insetBy(dx: flat ? -20 : 18, dy: flat ? 24 : -20), row = Float(s.index)
+        let flat = s.form.flat, box = bounds.insetBy(dx: -12, dy: -12), row = Float(s.index)
         var new = live.filter { $0.value.small && $0.value.row == row && !stirred.contains($0.key) && box.contains(screen(CGPoint(x: CGFloat($0.value.to.x), y: CGFloat($0.value.to.y)), in: s)) }.map { ($0.key, $0.value.to) }
         guard !new.isEmpty else { return }
         new.sort { a, b in flat ? (abs(a.1.y - b.1.y) > 6 ? a.1.y < b.1.y : a.1.x < b.1.x) : (abs(a.1.x - b.1.x) > 6 ? a.1.x > b.1.x : a.1.y < b.1.y) }
