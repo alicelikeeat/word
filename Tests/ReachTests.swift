@@ -3,7 +3,7 @@ import XCTest
 @testable import Word
 
 /// 字会变的一个按钮，和收走它的开关
-@MainActor private final class Knob: ObservableObject { @Published var word = "看回繁体", open = true; var hit: [String] = [] }
+@MainActor private final class Knob: ObservableObject { @Published var word = "看回繁体"; @Published var open = true; var hit: [String] = [] }
 private struct KnobView: View {
     @ObservedObject var m: Knob
     var body: some View { ZStack { if m.open { Text(m.word).frame(width: 220, height: 60).modifier(Reachable(id: m.word) { [word = m.word] in m.hit.append(word) }) } }.frame(maxWidth: .infinity, maxHeight: .infinity) }
