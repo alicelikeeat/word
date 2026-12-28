@@ -774,6 +774,15 @@ final class WordUITests: XCTestCase {
         app.buttons["写好了"].tap(); sleep(2); app.buttons["回到书里"].tap(); sleep(4); shot("g6-出来"); app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["看全部"].tap(); sleep(4); XCTAssertTrue(book("夜里又读了一遍").exists, "没存成新的一卷"); shot("g7-看全部")
     }
 
+    /// 琉璃断在哪种情形：一种一种单独试
+    func testGlassy() {
+        for (w, a) in [("一个空的", ["1", "32"]), ("十个凝住的", ["10", "0"]), ("二十个", ["20", "0"]), ("四十个", ["40", "0"]), ("八十个", ["80", "0"]), ("标点化到一半", ["4", "-16"]), ("快没了", ["4", "31"]), ("一个来回化", ["1", "0", "-moves"]), ("十个来回化", ["10", "0", "-moves"]), ("三十个来回化", ["30", "0", "-moves"])] {
+            app.terminate(); app.launchArguments = ["-glassy"] + a; app.launch(); var said = "", alive = 0
+            for k in 0..<5 { sleep(2); if app.state != .runningForeground { break }; alive = (k + 1) * 2; let t = app.staticTexts["琉璃探头"]; if t.exists { said = t.label } }
+            print("琉璃 试", w, app.state == .runningForeground ? "没断" : "断了，撑了 \(alive) 秒", said); if app.state == .runningForeground { shot("p-\(w)") }
+        }
+    }
+
     /// 琉璃连着化开：从头放到读完，不许退出去，也不许越占越多；停住以后不再换画面
     func testGlass() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()
@@ -784,7 +793,7 @@ final class WordUITests: XCTestCase {
         for k in 0..<150 {
             XCTAssertEqual(app.state, .runningForeground, "退出去了，放了 \(Int(Date().timeIntervalSince(t0))) 秒"); guard app.state == .runningForeground else { return }
             let x = v(); guard x.count > 5 else { continue }; let m = Int(x[5]) ?? 0; if k == 3 { first = m }; top = max(top, m); most = max(most, Int(x[4]) ?? 0)
-            if k % 4 == 0 { print("琉璃", Int(Date().timeIntervalSince(t0)), "秒", x) }; if k % 12 == 6 { shot("h-琉璃-\(k)") }
+            if k % 4 == 0 || k < 12 { print("琉璃", Int(Date().timeIntervalSince(t0)), "秒", x) }; if k % 12 == 6 { shot("h-琉璃-\(k)") }
             if x[2] == "end" { break }; sleep(2)
         }
         print("琉璃 放完", v(), "开头", first, "最多", top, "同时几个字", most); XCTAssertEqual(v()[safe: 2] ?? "", "end"); XCTAssertLessThan(top, first + 220, "越占越多")

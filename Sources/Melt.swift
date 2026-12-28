@@ -7,6 +7,8 @@ final class Melt: @unchecked Sendable {
     private static let side = 128, pad: CGFloat = 1.8, em = CGFloat(side) / pad
     /// 字身为 1，中心在原点。第 0 级是凝住的字，最后一级化没了
     let paths: [Path]
+    /// 从哪一级起就化没了。标点小，早早就没了：空的轮廓不能交给系统的玻璃
+    let over: Int
 
     /// 离笔画边多远：里面是正的。边上那一圈照灰度算，才不会有锯齿
     static func edge(_ v: Float, _ inside: Float, _ outside: Float) -> Float {
@@ -39,6 +41,7 @@ final class Melt: @unchecked Sendable {
             all.append(Self.contour(f1, n))
         }
         all.append(Path()); paths = all
+        over = all.firstIndex { $0.isEmpty || $0.boundingRect.width < 0.02 || $0.boundingRect.height < 0.02 } ?? all.count
     }
 
     /// 和墨、金的小图同一套位置：字居中，标点照原来的地方
@@ -94,6 +97,26 @@ struct Molten: Shape {
     let path: Path
     func path(in r: CGRect) -> Path { path.applying(CGAffineTransform(a: r.width, b: 0, c: 0, d: r.height, tx: r.midX, ty: r.midY)) }
 }
+
+#if DEBUG
+/// 查琉璃为什么断：-glassy 几个字 第几级 ［动］
+struct GlassProbe: View {
+    static let on: (n: Int, step: Int, moves: Bool)? = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-glassy").flatMap { $0 + 2 < a.count ? (Int(a[$0 + 1]) ?? 1, Int(a[$0 + 2]) ?? 0, a.contains("-moves")) : nil } }()
+    let n: Int, step: Int, moves: Bool
+    @State private var k = 0
+    private static let word = Melt("永", UIFont.systemFont(ofSize: 40)), dot = Melt("，", UIFont.systemFont(ofSize: 40))
+    var body: some View {
+        let m = step < 0 ? Self.dot : Self.word, s = moves ? k % (Melt.steps + 1) : abs(step)
+        ZStack {
+            LinearGradient(colors: [.blue, .orange], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            GlassEffectContainer(spacing: 0) {
+                ZStack { ForEach(0..<n, id: \.self) { i in Rectangle().fill(.clear).frame(width: 40, height: 40).glassEffect(.clear.tint(.white.opacity(0.2)), in: Molten(path: m.paths[s])).position(x: CGFloat(30 + i % 7 * 50), y: CGFloat(80 + i / 7 * 60)) } }
+            }
+            Text("级 \(s) 没了 \(m.over) 空 \(m.paths[s].isEmpty ? 1 : 0)").accessibilityIdentifier("琉璃探头").frame(maxHeight: .infinity, alignment: .bottom)
+        }.onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in if moves { k += 1 } }
+    }
+}
+#endif
 
 /// 眼前的几个琉璃字。只有哪个字真的变了才换，全停住就一点不动
 struct AirGlass: View {
