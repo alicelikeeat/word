@@ -777,7 +777,7 @@ final class WordUITests: XCTestCase {
     /// 兰亭集行：简体的书看成繁体，写简体也看成繁体，点一下看回来；存着的字不动
     func testLanting() {
         for (i, f) in ["page", "scroll", "bound"].enumerated() {
-            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "x-连着读.txt"]; app.launch()
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "x-连着读.txt"]; app.launch()
             XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
             func seen() -> String { app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.map(\.label).joined() }
             func trad() -> Bool { let t = seen(); return "來說這見個們話時過後".contains { t.contains($0) } }

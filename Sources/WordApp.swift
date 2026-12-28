@@ -439,7 +439,8 @@ struct UniversePanel: View {
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("字体出处")
             }
             SizeRule(desk: desk)
-            HStack {
+            let tight = Universe.antique.contains(desk.universe.face)          // 多一个「看成繁体」，一行挤得下才好看
+            HStack(spacing: tight ? 0 : nil) {
                 Button { desk.lively.toggle() } label: {
                     HStack(spacing: 7) {
                         RoundedRectangle(cornerRadius: 2).fill(desk.lively ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(desk.lively ? Kit.red : Kit.ink.opacity(0.5), lineWidth: 1))
@@ -452,11 +453,11 @@ struct UniversePanel: View {
                     Button { desk.wear(plain: on) } label: {
                         HStack(spacing: 7) {
                             RoundedRectangle(cornerRadius: 2).fill(on ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(on ? Kit.red : Kit.ink.opacity(0.5), lineWidth: 1))
-                            Text("看成繁体").font(Kit.font(18))
+                            Text("看成繁体").font(Kit.font(18)).lineLimit(1).fixedSize()
                         }.frame(height: 44).padding(.horizontal, 6).contentShape(.rect)
                     }.buttonStyle(Press()).accessibilityValue(on ? "开" : "关").accessibilityIdentifier("看成繁体")
                 }
-                Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
+                Button { desk.jump() } label: { Text(tight ? "换一套" : "随便换一套").font(Kit.font(18)).lineLimit(1).frame(height: 44).padding(.horizontal, tight ? 6 : 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityIdentifier("穿越")
                 Spacer()
                 Button { desk.picking = false } label: { Text("就这样").font(Kit.font(18)).foregroundStyle(Kit.red).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
