@@ -1441,12 +1441,12 @@ final class Desk: NSObject, UITextViewDelegate {
             return
         }
         var n = Tidy.Count()
-        let old = paper.streams[s].segs, new = Shelf.tidy(old.map { SavedSeg(ink: $0.ink, text: $0.text, cont: $0.cont, tuck: $0.tuck ? true : nil) }, nil, &n)
+        let old = paper.streams[s].segs, new = Shelf.tidy(old.map { $0.saved() }, nil, &n)
         guard n.total > 0 else { return say(n.words) }
         if new.count == old.count { for (g, w) in zip(old, new) where g.text != w.text { paper.setText(g.id, Array(w.text)) } }          // 没动的字留在原处，动了的游过去
         else {
             let kept = paper.saved(s) ?? []
-            paper.streams[s].segs = new.map { paper.makeSeg($0.ink, $0.text, cont: $0.cont) }
+            paper.streams[s].segs = new.map { paper.makeSeg($0) }
             paper.anchor(kept, in: s)
         }
         paper.streams[s].segs.removeAll { $0.chars.isEmpty }

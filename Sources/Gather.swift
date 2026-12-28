@@ -11,6 +11,8 @@ enum Gather {
     struct Piece: Identifiable, Equatable {
         enum Kind { case mine, ai, gloss }
         var spot: Spot, kind: Kind, quote: String, text: String, folded: Int
+        /// 整句的原话，一个字不省；和带进文章过才有的名字
+        var whole = "", key: String?
         var id: String { "\(spot.page)-\(spot.seg)-\(spot.at)-\(kind)" }
     }
     /// 一章。没写过字的章不在里面，folded 是它前面整章整章折起来的字数，tail 是这一章最后剩下的
@@ -46,14 +48,14 @@ enum Gather {
         for c in chars { starts.append(n); n += c.count }
         for (i, s) in l.segs.enumerated() where s.ink == .mine || s.ink == .ai {
             guard !s.text.allSatisfy(\.isWhitespace) else { continue }
-            var quote = ""
-            if let k = l.segs[..<i].lastIndex(where: { $0.ink == .print }), k >= i - 3 { quote = last(chars[k]) }
-            all.append((starts[i], Piece(spot: Spot(page: page, seg: i, at: 0, count: chars[i].count), kind: s.ink == .mine ? .mine : .ai, quote: quote, text: s.text, folded: 0)))
+            var quote = "", whole = ""
+            if let k = l.segs[..<i].lastIndex(where: { $0.ink == .print }), k >= i - 3 { quote = last(chars[k]); whole = sentence(chars[k]) }
+            all.append((starts[i], Piece(spot: Spot(page: page, seg: i, at: 0, count: chars[i].count), kind: s.ink == .mine ? .mine : .ai, quote: quote, text: s.text, folded: 0, whole: whole, key: s.key)))
         }
         for g in l.glosses ?? [] {
             // 批注记的是在这一页第几个字
             guard let i = starts.lastIndex(where: { $0 <= g.at }) else { continue }
-            all.append((g.at, Piece(spot: Spot(page: page, seg: i, at: min(g.at - starts[i], max(0, chars[i].count - 1)), count: max(1, g.quote.count)), kind: .gloss, quote: plain(g.quote), text: g.text, folded: 0)))
+            all.append((g.at, Piece(spot: Spot(page: page, seg: i, at: min(g.at - starts[i], max(0, chars[i].count - 1)), count: max(1, g.quote.count)), kind: .gloss, quote: plain(g.quote), text: g.text, folded: 0, whole: g.quote, key: g.key)))
         }
         all.sort { $0.order < $1.order }
         // 两处之间夹着多少书上的字
@@ -77,10 +79,14 @@ enum Gather {
 
     /// 一段书的最后一句；太长只留后半截
     static func last(_ c: [Character]) -> String {
+        let s = Array(plain(sentence(c)))
+        return s.count > 60 ? "……" + String(s.suffix(56)) : String(s)
+    }
+    /// 最后一整句，图和注释的记号也留着
+    static func sentence(_ c: [Character]) -> String {
         var end = c.count
         while end > 0, c[end - 1].isWhitespace { end -= 1 }
-        let s = Array(plain(String(c[Sentence.whole(Array(c[..<end]), at: end)])))
-        return s.count > 60 ? "……" + String(s.suffix(56)) : String(s)
+        return String(c[Sentence.whole(Array(c[..<end]), at: end)])
     }
     static func plain(_ s: String) -> String { String(s.filter { !Things.special($0) && !$0.isNewline }).trimmingCharacters(in: .whitespaces) }
 

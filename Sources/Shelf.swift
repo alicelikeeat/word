@@ -10,6 +10,8 @@ struct BookCard: Codable, Equatable, Identifiable {
         var count = 0
         /// 你在这一页写了多少字
         var mine = 0
+        /// 这一页批了几处；空的是还没数过
+        var glosses: Int?
     }
     var id: String
     var title: String, author: String, kind: String
@@ -40,6 +42,8 @@ struct Leaf: Codable, Equatable {
     /// 书上本来的字动过几回
     var touched: Int?
     var mine: String { segs.filter { $0.ink == .mine && !$0.text.allSatisfy(\.isWhitespace) }.map(\.text).joined(separator: "\n\n") }
+    /// 自己批过、写过的有几处
+    var noted: Int { segs.reduce(0) { $0 + ($1.ink == .mine && !$1.text.allSatisfy(\.isWhitespace) ? 1 : 0) } + (glosses?.count ?? 0) }
     /// 自己和 AI 添的字；和排版前比一比就知道后来有没有动过笔
     var added: [String] { segs.filter { $0.ink == .mine || $0.ink == .ai }.map(\.text) }
 }
@@ -67,7 +71,8 @@ enum Shelf {
         try write(l, file(id, n))
         guard var c = card(id), c.pages.indices.contains(n) else { return }
         let m = l.mine.filter { !$0.isWhitespace }.count
-        if c.pages[n].mine != m { c.pages[n].mine = m; try save(c) }
+        let k = l.noted
+        if c.pages[n].mine != m || c.pages[n].glosses != k { c.pages[n].mine = m; c.pages[n].glosses = k; try save(c) }
     }
 
     // MARK: 图、注释、表格
@@ -252,7 +257,7 @@ enum Shelf {
             for g in notes {
                 let p = spot[max(0, find(g.key, g.at) - 1)], before = leaves[p.page].segs[..<min(p.seg, leaves[p.page].segs.count)].reduce(0) { $0 + $1.text.count }
                 let of = leaves[p.page].segs.reduce(0) { $0 + $1.text.count }
-                leaves[p.page].glosses = (leaves[p.page].glosses ?? []) + [SavedGloss(quote: g.gloss.quote, at: max(0, before + p.char + 1 - g.gloss.quote.count), of: of, text: g.gloss.text)]
+                leaves[p.page].glosses = (leaves[p.page].glosses ?? []) + [SavedGloss(quote: g.gloss.quote, at: max(0, before + p.char + 1 - g.gloss.quote.count), of: of, text: g.gloss.text, key: g.gloss.key)]
             }
             for (n, l) in leaves.enumerated() where !l.added.isEmpty || l.glosses != nil { try save(l, n, of: c.id) }
             c = card(c.id) ?? c
@@ -287,11 +292,12 @@ enum Shelf {
         }
         for s in segs {
             switch s.ink {
+            case .print where s.clip != nil: close(); out.append(s)          // 裁下来的原句不排
             case .print:
                 if s.cont, !run.isEmpty { close() }
                 run.append(s)
             case .title: close(); out.append(SavedSeg(ink: .title, text: Tidy.clean(s.text, &n), cont: false))
-            case .mine: close(); out.append(SavedSeg(ink: .mine, text: Tidy.paragraphs(s.text.components(separatedBy: "\n"), nil, &n).joined(separator: "\n"), cont: s.cont, tuck: s.tuck))
+            case .mine: close(); out.append(SavedSeg(ink: .mine, text: Tidy.paragraphs(s.text.components(separatedBy: "\n"), nil, &n).joined(separator: "\n"), cont: s.cont, tuck: s.tuck, key: s.key))
             case .ai, .twin: close(); out.append(s)
             }
         }
@@ -323,7 +329,10 @@ enum Shelf {
         var kept = 0
         for n in c.pages.indices {
             guard let old: Leaf = read(file(id, n, before: true)), let now = leaf(id, n) else { continue }
-            if old.added == now.added, now.touched == old.touched { try write(Leaf(segs: old.segs, x: now.x, y: now.y, glosses: now.glosses, touched: old.touched), file(id, n)); try? fm.removeItem(at: file(id, n, before: true)) } else { kept += 1 }
+            if old.added == now.added, now.touched == old.touched {
+                // 带进文章的那几段，名字跟着退回去
+                var segs = old.segs; for (a, b) in zip(segs.indices.filter { [.mine, .ai].contains(segs[$0].ink) }, now.segs.filter { [.mine, .ai].contains($0.ink) }) { segs[a].key = b.key }
+                try write(Leaf(segs: segs, x: now.x, y: now.y, glosses: now.glosses, touched: old.touched), file(id, n)); try? fm.removeItem(at: file(id, n, before: true)) } else { kept += 1 }
         }
         c.tidied = kept > 0
         try save(c)
