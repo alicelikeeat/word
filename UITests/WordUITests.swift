@@ -786,7 +786,7 @@ final class WordUITests: XCTestCase {
             app.buttons["好了"].tap(); sleep(4); shot("l1-\(f)"); XCTAssertTrue(trad(), "没看成繁体 " + seen().prefix(40)); print("兰亭", f, seen().prefix(60), probe)
             guard i == 0 else { continue }
             // 写：打的是简体，看到的是繁体，删一个字不乱
-            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; tap(b.midX, b.minY + 12); write("头发干了，后来发现云")
+            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; tap(b.midX, b.minY + 12); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("头发干了，后来发现云"); sleep(4)
             let m = app.staticTexts.matching(identifier: "mine").firstMatch; print("兰亭 写", m.label); XCTAssertTrue(m.label.contains("頭髮乾了，後來發現雲"), m.label)
             app.typeText(XCUIKeyboardKey.delete.rawValue); sleep(2); XCTAssertTrue(m.label.contains("後來發現"), m.label); XCTAssertFalse(m.label.contains("雲")); shot("l2-写")
             swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
