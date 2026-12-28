@@ -112,34 +112,42 @@ struct Stamp: View {
 /// 键盘刚起落过，SwiftUI 有时认不出手指正按在印上，这一下就漏到底下的纸上去了：
 /// 纸先来这里问一声，是按在印上的就不当自己的，印没接住的替它按
 @MainActor enum Reach {
-    struct Spot { var frame: CGRect, act: () -> Void }
-    private static var spots: [String: Spot] = [:]
+    /// 一方印占着的一块地方。跟着那方印走，不按名字记：按钮上的字会变（看回繁体、真的取下、退回原样），
+    /// 按名字记的话，收走时丢掉的是新名字，旧名字那块连同它的动作就一直留在屏幕上，盖住后来的印
+    final class Spot {
+        var id = "", frame: CGRect?, act: () -> Void = {}
+        fileprivate(set) var on = false
+    }
+    private struct Held { weak var spot: Spot? }
+    /// 先来的在前，后来的在后
+    private static var spots: [Held] = []
     private static var last = Date.distantPast
-    static func put(_ id: String, _ f: CGRect, _ act: @escaping () -> Void) { spots[id] = Spot(frame: f, act: act) }
-    static func drop(_ id: String) { spots[id] = nil }
+    static func show(_ s: Spot) { hide(s); s.on = true; spots.append(Held(spot: s)) }
+    static func hide(_ s: Spot) { s.on = false; spots.removeAll { $0.spot == nil || $0.spot === s } }
     static func pressed() { last = Date() }
-    static func under(_ p: CGPoint) -> String? { spots.first { $0.value.frame.contains(p) }?.key }
+    /// 两块叠着时（一张正在收走、一张刚出来），算后来的那张
+    static func under(_ p: CGPoint) -> Spot? { spots.last { $0.spot?.frame?.contains(p) == true }?.spot }
     /// 漏到纸上的一下：等一眨眼，印自己没动静才替它按
-    static func leaked(_ id: String) {
+    static func leaked(_ s: Spot) {
         let at = Date()
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.12))
-            guard last < at.addingTimeInterval(-0.4), let s = spots[id] else { return }
-            print("印章没接住，替它按", id)
+            guard last < at.addingTimeInterval(-0.4), s.on else { return }
+            print("印章没接住，替它按", s.id)
             pressed(); s.act()
         }
     }
 }
 
 struct Reachable: ViewModifier {
-    private final class Live { var on = false, frame: CGRect? }
     let id: String, act: () -> Void
-    @State private var live = Live()
+    @State private var spot = Reach.Spot()
     func body(content: Content) -> some View {
-        // 收走时还在动的印，位置会晚到一步：收走以后来的一概不算，不然纸上会留下一块按不动的地方
-        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { live.frame = $0; if live.on { Reach.put(id, $0, act) } }
-            .onAppear { live.on = true; if let f = live.frame { Reach.put(id, f, act) } }
-            .onDisappear { live.on = false; Reach.drop(id) }
+        // 字和动作变了就跟着变，位置还是同一块。收走以后晚到的位置不要紧，收走的已经不在册上了
+        spot.id = id; spot.act = act
+        return content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { spot.frame = $0 }
+            .onAppear { Reach.show(spot) }
+            .onDisappear { Reach.hide(spot) }
     }
 }
 
