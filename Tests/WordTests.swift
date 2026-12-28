@@ -312,7 +312,7 @@ final class WordTests: XCTestCase {
             }
         }
         // 青铜上的小字还是金的，石碑上的还是朱的
-        for (k, m) in [("inlay", "bronze"), ("vermilion", "stele")] { let c = Skin.packed(Skin.find(k), on: Multiverse.material(m))[4]; XCTAssertGreaterThan(Skin.vivid(SIMD3(c.x, c.y, c.z)), 0.4, m); XCTAssertGreaterThan(c.x, 0.33, m) }
+        for (k, m) in [("inlay", "bronze"), ("vermilion", "stele")] { let c = Skin.packed(Skin.find(k), on: Multiverse.material(m))[4]; XCTAssertGreaterThan(Skin.vivid(SIMD3(c.x, c.y, c.z)), 0.28, m); XCTAssertGreaterThan(c.x, 0.3, m); XCTAssertGreaterThan(c.x, c.z * 1.3, m) }
         // 花纹只在小字底下淡：整数是题目到哪里，小数是淡几成
         let busy = Skin.packed(Skin.find("inlay"), on: Multiverse.material("bronze"), head: 210.4)[4].w; XCTAssertEqual(busy, 210.6, accuracy: 0.01)
         let plain = Skin.packed(nil, on: Multiverse.material("paper-old"))

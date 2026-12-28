@@ -54,7 +54,9 @@ final class Air: NSObject, Identifiable {
     /// 留下的里头，还占着一列的那几句；占不下的先收着，读完再摆出来
     @ObservationIgnored private(set) var held: [Int] = []
     /// 每一句坐在第几列，同一列上一句、下一句是谁
-    @ObservationIgnored private var seats: [Int] = [], under: [Int] = [], over: [Int] = []
+    @ObservationIgnored private var seats: [Int] = []
+    @ObservationIgnored private var under: [Int] = []
+    @ObservationIgnored private var over: [Int] = []
     @ObservationIgnored private var lines: [[Phrase.Bit]] = []
     @ObservationIgnored private var track = Track()
     @ObservationIgnored private var spots: [Track.Spot] = []

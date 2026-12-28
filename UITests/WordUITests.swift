@@ -689,7 +689,11 @@ final class WordUITests: XCTestCase {
         count("开着 往下四屏"); shot("n7-静了")
         // 滑回去：动过的不再动
         swipe(at(0.5, 0.35), at(0.5, 0.7)); sleep(2); print("滑回去", probe)
-        app.windows.firstMatch.twoFingerTap(); usleep(400_000); print("两指点", probe); XCTAssertNotEqual(probe[15], "0", "两指点了没动"); XCTAssertEqual(probe[1], "r"); shot("n8-两指点过"); XCTAssertTrue(rest())
+        // 系统有时算不出两根手指落在哪：先点整个屏幕，不行再点眼前那一段
+        let may = XCTExpectedFailure.Options(); may.isStrict = false
+        XCTExpectFailure("算不出落点", options: may) { app.twoFingerTap() }
+        if probe[15] == "0" { XCTExpectFailure("算不出落点", options: may) { app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.first { $0.frame.midY > 200 && $0.frame.midY < 700 }?.twoFingerTap() } }
+        usleep(300_000); print("两指点", probe); XCTAssertNotEqual(probe[15], "0", "两指点了没动"); XCTAssertEqual(probe[1], "r"); shot("n8-两指点过"); XCTAssertTrue(rest())
     }
 
     /// 双行夹注：四种样子里各写一句，收成两行小字，再点开改、摊回去
