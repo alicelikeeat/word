@@ -644,9 +644,10 @@ final class WordUITests: XCTestCase {
         func rest(_ n: Int = 40) -> Bool { for _ in 0..<n { if still(), probe[15] == "0" { return true }; sleep(1) }; return false }
         // 先看一眼没动的，再停在正动着的几个时刻，最后等它自己静下来
         for (i, w) in [("molten", "paper-new", ["0.8", "1.7", "3.0"]), ("leaf", "lacquer-shell", ["1.6"]), ("patina", "bronze", ["4.0"]), ("wash", "paper-new", ["1.5"]), ("rubbing", "stele", ["1.8"]), ("brocade", "silk-gold", ["2.2"])].enumerated() {
+            // 正文一打开也动一遍，等它静了再拍
+            open([], ["mashan", w.1, "page", "ink"]); XCTAssertTrue(rest(20), "打开以后没静下来 \(probe)"); shot("c\(i)-\(w.0)-0-动之前")
             for m in w.2 {
                 open(["-moment", m], ["mashan", w.1, "page", "ink"])
-                if m == w.2[0] { XCTAssertTrue(rest(20)); XCTAssertEqual(probe[15], "0"); shot("c\(i)-\(w.0)-0-动之前") }
                 wear(w.0); app.buttons["好了"].tap(); until(15) { $0 != "0" }; sleep(8); print("动 停在", w.0, m, probe)
                 XCTAssertNotEqual(probe[15], "0", "没动起来 \(w.0)"); shot("c\(i)-\(w.0)-1-第\(m.replacingOccurrences(of: ".", with: "点"))秒")
             }
