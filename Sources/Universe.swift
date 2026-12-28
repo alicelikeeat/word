@@ -182,6 +182,8 @@ enum Multiverse {
         Face(id: "xia", name: "夏行楷", ps: "Slidexiaxing-Regular", scale: 1.18, kind: .hand, body: "chun", brush: 0.36),
         Face(id: "youran", name: "悠然小楷", ps: "slideyouran-Regular", scale: 1.2, kind: .hand, body: "chun", brush: 0.28),
         Face(id: "dongpo", name: "东坡行书", ps: "DongpoXingshu-Regular", scale: 1.16, kind: .hand, body: "chun", brush: 0.32),
+        // 照神龙本《兰亭序》写的。只写繁体，简体的书看成繁体，见 Han.full
+        Face(id: "lanting", name: "兰亭集行", ps: "LantingXing-Regular", scale: 1.06, plain: true, kind: .hand),
         Face(id: "zhimang", name: "志莽行书", ps: "ZhiMangXing-Regular", scale: 1.16, kind: .hand, body: "chun", brush: 0.36),
         Face(id: "longcang", name: "龙藏体", ps: "LongCang-Regular", scale: 1.14, kind: .hand, body: "chun", brush: 0.24),
         Face(id: "liujian", name: "流江毛草", ps: "LiuJianMaoCao-Regular", scale: 1.16, kind: .cursive, body: "chun", brush: 0.38, cursive: true),
@@ -205,7 +207,7 @@ enum Multiverse {
     /// 量出来的：字面多大，笔画多粗，都按字号 100 算。补字时照着缩放、削细，不跳出来
     private static let build: [String: (face: CGFloat, stroke: CGFloat)] = [
         "ChillCalligraphyChunQiu_QiuHong": (76.9, 7.4), "LingfeiQingkai-Bold": (79.8, 4.3), "LXGWWenKaiGB-Medium": (88.2, 7.5), "XuanZongTi-Regular": (92, 9.4), "MaShanZheng-Regular": (82.1, 7.8),
-        "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "ZhiMangXing-Regular": (70.7, 7.2),
+        "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "LantingXing-Regular": (76, 6.6), "ZhiMangXing-Regular": (70.7, 7.2),
         "LongCang-Regular": (75.4, 5.4), "DuobaoKai-Regular": (87, 6.4), "DuobaoKaiExtra-Regular": (87, 6.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "NotoSerifSC-Medium": (91, 6.1)]
     private static func gauge(_ ps: String) -> (face: CGFloat, stroke: CGFloat)? { build[ps] ?? Foundry.cards.first { $0.ps == ps }.map { ($0.face, $0.stroke) } }
     /// 中文字面有多大，字号按 100 算。英文照着它配

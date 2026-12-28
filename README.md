@@ -121,7 +121,7 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 
 ## 许可
 
-随 App 附带的中文字体十九种、英文字体十一种，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
+随 App 附带的中文字体二十种、英文字体十一种，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
 
 | 字体 | 来源 | 许可 | 改动 |
 | --- | --- | --- | --- |
@@ -129,6 +129,7 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 | 灵飞清楷 | [gradetwo/lingfei](https://github.com/gradetwo/lingfei) | Arphic Public License | 无 |
 | 多宝颜楷 | 自己做的：笔画底稿来自 [Make Me a Hanzi](https://github.com/skishore/makemeahanzi)（文鼎楷体），字架和粗细照唐《多宝塔碑》宋拓本学 | Arphic Public License | 每一笔都重新摆过、调过粗细，标点重画，改了名字。改动日期和说明也写在字体文件里 |
 | 多宝颜楷补（生僻字） | [lxgw/LxgwWenKaiGB](https://github.com/lxgw/LxgwWenKaiGB) | OFL 1.1 | 照《多宝塔碑》改过笔形，改了名字，只留上面那款没有的字 |
+| 兰亭集行 | 自己做的：笔画底稿来自 [Make Me a Hanzi](https://github.com/skishore/makemeahanzi)（文鼎楷体），墨迹照唐人摹《兰亭序》神龙本（公有领域），和台北國立故宮博物院的唐陸柬之《文賦》、宋拓《聖教序》（CC BY 4.0 @ www.npm.gov.tw） | Arphic Public License | 笔画骨架改成行书，照真迹的墨迹重写轮廓；真迹切过字、变过形、重新拼过 |
 | 玄宗体 | [kaonashi-tyc/Zi-XuanZongTi](https://github.com/kaonashi-tyc/Zi-XuanZongTi) | OFL 1.1 | 只留毛笔写的 6763 个简体字，原文件里用宋体顶替的繁体字去掉了 |
 | 夏行楷、悠然小楷（演示字体） | [maoken-fonts/slidefont](https://github.com/maoken-fonts/slidefont) | OFL 1.1 | 无 |
 | 东坡行书 | [gradetwo/sushi](https://github.com/gradetwo/sushi) | Arphic Public License，西文 Bitstream Vera | 无 |

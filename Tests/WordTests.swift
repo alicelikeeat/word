@@ -800,7 +800,7 @@ final class WordTests: XCTestCase {
 
     /// 量自带的字体，和表里写死的数对得上
     func testGaugeAgreesWithTheTable() {
-        for (ps, face, stroke) in [("LXGWWenKaiGB-Medium", 88.2, 7.5), ("MaShanZheng-Regular", 82.1, 7.8), ("Slidexiaxing-Regular", 66.9, 6.5), ("LingfeiQingkai-Bold", 79.8, 4.3)] {
+        for (ps, face, stroke) in [("LantingXing-Regular", 76, 6.6), ("LXGWWenKaiGB-Medium", 88.2, 7.5), ("MaShanZheng-Regular", 82.1, 7.8), ("Slidexiaxing-Regular", 66.9, 6.5), ("LingfeiQingkai-Bold", 79.8, 4.3)] {
             let m = Foundry.measure(CTFontCreateWithName(ps as CFString, 100, nil)); print("量", ps, m)
             XCTAssertEqual(m.face, face, accuracy: 5, ps); XCTAssertEqual(m.stroke, stroke, accuracy: 1.6, ps); XCTAssertEqual(m.brushy, ps != "LXGWWenKaiGB-Medium", ps)
         }
