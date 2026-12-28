@@ -91,69 +91,33 @@ final class Melt: @unchecked Sendable {
 }
 
 /// 一个琉璃字这一刻的样子
-struct Drop: Identifiable, Equatable, Codable { let id: Int, text: String; var char: Character { text.first ?? " " }; var x: Double, y: Double, size: Double, step: Int, fade: Double }
+struct Drop: Identifiable, Equatable { let id: Int, char: Character; var x: Double, y: Double, size: Double, step: Int, fade: Double }
 
 struct Molten: Shape {
     let path: Path
     func path(in r: CGRect) -> Path { path.applying(CGAffineTransform(a: r.width, b: 0, c: 0, d: r.height, tx: r.midX, ty: r.midY)) }
 }
 
-#if DEBUG
-/// 查琉璃为什么断。画之前先把要画的记进文件；断了以后再开，一个一个、一级一级地重画
-enum GlassTrace {
-    static let on = ProcessInfo.processInfo.arguments.contains("-tracedrops")
-    static let file = URL.documentsDirectory.appending(path: "琉璃.json")
-    private nonisolated(unsafe) static var all: [[Drop]] = []
-    static func note(_ d: [Drop]) { guard on else { return }; all.append(d); if all.count > 4 { all.removeFirst() }; try? JSONEncoder().encode(all).write(to: file) }
-    static var last: [[Drop]] { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([[Drop]].self, from: $0) } ?? [] }
-    /// -glassy 第几回 第几个（-1 是全部）
-    static let ask: (Int, Int)? = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-glassy").flatMap { $0 + 2 < a.count ? (Int(a[$0 + 1]) ?? 0, Int(a[$0 + 2]) ?? 0) : nil } }()
-}
-struct GlassProbe: View {
-    private let all = GlassTrace.last
-    @State private var go = false
-    var body: some View {
-        let (r, n) = GlassTrace.ask ?? (0, 0), state = r < all.count ? all[all.count - 1 - r] : [], some = n < 0 ? state : n < state.count ? [state[n]] : []
-        let words = "回数 \(all.count) 个数 \(state.count) " + some.map { d in let p = Melt(d.char, Multiverse.face("mashan").font(60)), q = p.paths[d.step], b = q.boundingRect; var k = 0; q.forEach { _ in k += 1 }; return "\(d.text) 级\(d.step)/\(p.over) 节\(k) 框\(String(format: "%.3f %.3f %.3f %.3f", b.minX, b.minY, b.width, b.height)) 在\(Int(d.x)),\(Int(d.y)) 大\(d.size) 淡\(d.fade)" }.joined(separator: "；")
-        ZStack {
-            LinearGradient(colors: [.blue, .orange], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            if go { GlassEffectContainer(spacing: 0) { ZStack { Color.clear; ForEach(some) { d in Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear.tint(.white.opacity(0.24)), in: Molten(path: Melt(d.char, Multiverse.face("mashan").font(60)).paths[d.step])).opacity(d.fade).position(x: d.x, y: d.y) } } }.ignoresSafeArea() }
-            Text(words).font(.system(size: 8)).accessibilityIdentifier("琉璃探头").frame(maxHeight: .infinity, alignment: .bottom)
-        }.task { try? await Task.sleep(for: .seconds(4)); go = true }
-    }
-}
-#endif
-
 /// 眼前的几个琉璃字。只有哪个字真的变了才换，全停住就一点不动
+/// 不能一个字一块、合成一组：组里的块数一直在变，iOS 26 的玻璃过几秒就让整个 App 退出去（SDFLayer 越界）。
+/// 所以满屏只有一块玻璃，它的形状是眼前所有的字
 struct AirGlass: View {
     let air: Air
-    #if DEBUG
-    static let way: String = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-glassway").flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } ?? "A" }()
-    #else
-    static let way = "A"
-    #endif
-    private func one(_ d: Drop, _ m: Melt) -> some View {
-        Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear.tint(.white.opacity(air.scene.tint)), in: Molten(path: m.paths[d.step])).opacity(d.fade).position(x: d.x, y: d.y)
-    }
-    private static let speck = Path(ellipseIn: CGRect(x: -0.1, y: -0.1, width: 0.2, height: 0.2))
-    @ViewBuilder private var all: some View { ForEach(air.drops) { d in if let m = air.melts[d.char] { one(d, m) } } }
+    /// 已经按屏幕上的位置排好的形状
+    private struct Whole: Shape { let path: Path; func path(in _: CGRect) -> Path { path } }
+    private var tint: Color { .white.opacity(air.scene.tint) }
     var body: some View {
         Group {
-            switch Self.way {
-            case "B":            // 位子一直是那么多，没字的位子放在屏幕外
-                let who = Dictionary(air.drops.map { ($0.id % 64, $0) }, uniquingKeysWith: { a, _ in a })
-                GlassEffectContainer(spacing: 0) { ZStack { Color.clear; ForEach(0..<64, id: \.self) { i in let d = who[i], m = d.flatMap { air.melts[$0.char] }
-                    Rectangle().fill(.clear).frame(width: d?.size ?? 10, height: d?.size ?? 10).glassEffect(.clear.tint(.white.opacity(air.scene.tint)), in: Molten(path: m.map { $0.paths[d!.step] } ?? Self.speck)).position(x: m == nil ? -200 : d!.x, y: m == nil ? -200 : d!.y) } } }
-            case "C": ZStack { Color.clear; all }             // 一个字一块玻璃，不合在一起
-            case "D": GlassEffectContainer(spacing: 0) { ZStack { Color.clear; all } }.id(air.drops.count)
-            case "E": GlassEffectContainer(spacing: 0) { ZStack { Color.clear; ForEach(air.drops) { d in if let m = air.melts[d.char] { Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear, in: Molten(path: m.paths[d.step])).position(x: d.x, y: d.y) } } } }          // 不染色、不调淡
-            case "F":            // 满屏一块玻璃，形状是所有的字
-                Rectangle().fill(.clear).glassEffect(.clear.tint(.white.opacity(air.scene.tint)), in: Whole(path: air.drops.reduce(into: Path()) { p, d in if let m = air.melts[d.char] { p.addPath(m.paths[d.step], transform: CGAffineTransform(translationX: d.x, y: d.y).scaledBy(x: d.size, y: d.size)) } }))
-            default: GlassEffectContainer(spacing: 0) { ZStack { Color.clear; all } }
+            if Air.gentle {
+                // 减弱动态效果：不化开，一个字一个字淡进淡出，各是各的一块
+                ZStack { Color.clear; ForEach(air.drops) { d in if let m = air.melts[d.char] {
+                    Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear.tint(tint), in: Molten(path: m.paths[d.step])).opacity(d.fade).position(x: d.x, y: d.y)
+                } } }
+            } else {
+                Rectangle().fill(.clear).glassEffect(.clear.tint(tint), in: Whole(path: air.drops.reduce(into: Path()) { p, d in
+                    if let m = air.melts[d.char] { p.addPath(m.paths[d.step], transform: CGAffineTransform(translationX: d.x, y: d.y).scaledBy(x: d.size, y: d.size)) }
+                }))
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
-
-/// 已经按屏幕上的位置排好的形状
-struct Whole: Shape { let path: Path; func path(in _: CGRect) -> Path { path } }

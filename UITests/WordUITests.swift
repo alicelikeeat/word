@@ -774,17 +774,6 @@ final class WordUITests: XCTestCase {
         app.buttons["写好了"].tap(); sleep(2); app.buttons["回到书里"].tap(); sleep(4); shot("g6-出来"); app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["看全部"].tap(); sleep(4); XCTAssertTrue(book("夜里又读了一遍").exists, "没存成新的一卷"); shot("g7-看全部")
     }
 
-    /// 琉璃的几种摆法，各放一分钟，看哪种不断
-    func testGlassy() {
-        for w in (ProcessInfo.processInfo.environment["GLASS_WAYS"] ?? "B F C E D A").split(separator: " ").map(String.init) {
-            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-glassway", w]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()
-            XCTAssertTrue(app.otherElements["空灵"].waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); let t0 = Date(); var shots = 0
-            // 只看它还在不在，不去问它：它一断，问一句整个测试就停了
-            while Date().timeIntervalSince(t0) < 60, app.state == .runningForeground { usleep(300_000); let n = Int(Date().timeIntervalSince(t0)) / 18; if n > shots { shots = n; shot("q-\(w)\(n)") } }
-            print("琉璃 摆法", w, app.state == .runningForeground ? "没断" : "断了", Int(Date().timeIntervalSince(t0)), "秒")
-        }
-    }
-
     /// 琉璃连着化开：从头放到读完，不许退出去，也不许越占越多；停住以后不再换画面
     func testGlass() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()

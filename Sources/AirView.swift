@@ -147,7 +147,7 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
                 guard x > -100 else { return }
                 func e(_ t: Double) -> Double { let u = min(1, max(0, t)); return u * u * (3 - 2 * u) }
                 let m = gone >= 0 ? e(gone / 1.7) : 1 - e(born / 1.05), k = Air.gentle ? 0 : Int((m * Double(Melt.steps)).rounded())
-                if Air.gentle ? m < 0.99 : k < Melt.steps, k < (air.melts[c]?.over ?? 0) { drops.append(Drop(id: id * 2 + (Double(size) < air.glyph * 0.95 ? 1 : 0), text: String(c), x: x, y: y, size: Double(size), step: k, fade: Air.gentle ? ((1 - m) * 20).rounded() / 20 : 1)) }
+                if Air.gentle ? m < 0.99 : k < Melt.steps, k < (air.melts[c]?.over ?? 0) { drops.append(Drop(id: id * 2 + (Double(size) < air.glyph * 0.95 ? 1 : 0), char: c, x: x, y: y, size: Double(size), step: k, fade: Air.gentle ? ((1 - m) * 20).rounded() / 20 : 1)) }
                 return
             }
             guard let k = slot(c) else { waiting = true; return }

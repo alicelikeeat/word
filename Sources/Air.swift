@@ -92,11 +92,7 @@ final class Air: NSObject, Identifiable {
         face = f; drops = []; view?.renew(); relay()
         if f != look { say(UIAccessibility.isReduceTransparencyEnabled ? "系统开着「降低透明度」，琉璃先换成墨" : "手机热了或者在省电，琉璃先换成墨", 4) }
     }
-    func show(_ d: [Drop]) { if d != drops {
-        #if DEBUG
-        GlassTrace.note(d)
-        #endif
-        drops = d } }
+    func show(_ d: [Drop]) { if d != drops { drops = d } }
     func hold(_ c: Character, _ m: Melt) {
         // 一个字几十条轮廓，攒多了占地方：眼前用不着的先扔掉
         if melts.count >= 90 { let live = Set(bits[window].filter { !ended || kept.contains($0.line) }.flatMap { [$0.char, $0.mark ?? " "] } + mine.map(\.char)); melts = melts.filter { live.contains($0.key) } }
