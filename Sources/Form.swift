@@ -48,7 +48,12 @@ struct Universe: Codable, Hashable {
     var latin: String?
     /// 沉浸着读的时候，竖排的卷子可以临时横过来排，上下滑着读。只管眼前，不存盘
     var lying = false
-    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin }
+    /// 只有繁体的字体，纸上的简体看成繁体；这里记着「照简体的样子看」
+    var plain: Bool?
+    /// 从碑帖里来的、只写繁体的字体
+    static let antique: Set<String> = ["lanting"]
+    var trad: Bool { Self.antique.contains(face) && plain != true }
+    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin, plain }
     /// 本来是什么样子
     var base: Form { form.flatMap(Form.init) ?? .scroll }
     var shape: Form {

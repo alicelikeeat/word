@@ -79,7 +79,7 @@ struct Board {
             var st = whole; st.segs = whole.laid
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix { !$0.isNewline }.prefix(7)) } ?? ""
             let name = st.title.isEmpty ? first : st.title
-            var s = Scroll(id: st.id, title: st.simple ? Han.simple(name) : name, index: n, universe: st.universe)
+            var s = Scroll(id: st.id, title: st.shown(name), index: n, universe: st.universe)
             s.before = st.book != nil && (st.sheets.isEmpty ? st.page : st.sheets.lowerBound) > 0; s.after = st.book != nil && (st.sheets.isEmpty ? st.page + 1 : st.sheets.upperBound) < st.pages
             s.cover = st.bag?.cover
             switch s.form {
@@ -233,7 +233,7 @@ struct Board {
     }
 
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache, tuck: Bool = false) -> SegLayout {
-        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(tuck ? "注" : "")\(st.simple ? "简" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
+        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(tuck ? "注" : "")\(st.universe.trad ? "繁" : st.simple ? "简" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
         let small = Multiverse.face(for: .print, in: st), text = st.shown(g); var l: SegLayout
         switch (g.ink, form) {

@@ -435,6 +435,15 @@ struct UniversePanel: View {
                     }.frame(height: 44).padding(.leading, 16).padding(.trailing, 6).contentShape(.rect)
                 }
                 .buttonStyle(Press()).accessibilityLabel("会动的材质").accessibilityValue(desk.lively ? "开" : "关").accessibilityIdentifier("会动")
+                if Universe.antique.contains(desk.universe.face) {
+                    let on = desk.universe.plain != true
+                    Button { desk.wear(plain: on) } label: {
+                        HStack(spacing: 7) {
+                            RoundedRectangle(cornerRadius: 2).fill(on ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(on ? Kit.red : Kit.ink.opacity(0.5), lineWidth: 1))
+                            Text("看成繁体").font(Kit.font(18))
+                        }.frame(height: 44).padding(.horizontal, 6).contentShape(.rect)
+                    }.buttonStyle(Press()).accessibilityValue(on ? "开" : "关").accessibilityIdentifier("看成繁体")
+                }
                 Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityIdentifier("穿越")
                 Spacer()

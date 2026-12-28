@@ -296,7 +296,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private func spoken(_ s: Int, _ c: some Sequence<Character>, aloud: Bool = false) -> String { paper.streams[s].bag.map { Things.words(c, $0.list, spoken: aloud) } ?? String(c.map { $0 }) }
 
     /// 这一卷看成简体的时候，跟着换成简体
-    private func seen(_ s: Int, _ t: String) -> String { paper.streams[s].simple ? Han.simple(t) : t }
+    private func seen(_ s: Int, _ t: String) -> String { paper.streams[s].shown(t) }
 
     // MARK: 手势传进来的事
 
@@ -672,7 +672,7 @@ final class Desk: NSObject, UITextViewDelegate {
         }
         guard chars.contains(where: { $0.isLetter || $0.isNumber }) else { return say("这里没有字可读了") }
         let f = Multiverse.face(for: .title, in: st), font = f.ps.isEmpty ? Multiverse.face("kai") : f
-        air = Air(title: st.simple ? Han.simple(st.title) : st.title, chars: chars, font: font.font(60)); buzz()
+        air = Air(title: st.shown(st.title), chars: chars, font: font.font(60)); buzz()
     }
 
     /// 出来：停在刚才读到的地方。接着写了的，和留下的句子一起存成新的一卷；书上的字不动
@@ -922,6 +922,9 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 单换字的材质；空的是用底子原来的写法
     func wear(skin: String?) { universe.skin = skin; dress() }
+
+    /// 只写繁体的字体：纸上看成繁体，还是照简体的样子看。存着的字不动
+    func wear(plain: Bool) { universe.plain = plain ? true : nil; dress() }
 
     func wear(face: String? = nil, material: String? = nil) {
         if let face { universe.face = face; universe.hand = nil }

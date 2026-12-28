@@ -58,7 +58,12 @@ struct Stream: Identifiable {
     /// 繁体看成简体
     var simple = false
     /// 纸上看到的字。自己写的照自己写的样子
-    func shown(_ g: Seg) -> [Character] { simple && g.ink != .mine ? Han.simple(g.chars) : g.chars }
+    func shown(_ g: Seg) -> [Character] {
+        // 只写繁体的字体：连自己写的一起看成繁体；本来就是繁体的不动
+        if universe.trad { return Han.old(g.chars) ? g.chars : Han.full(g.chars) }
+        return simple && g.ink != .mine ? Han.simple(g.chars) : g.chars
+    }
+    func shown(_ t: String) -> String { universe.trad ? Han.old(t) ? t : Han.full(t) : simple ? Han.simple(t) : t }
     var mine: Bool { segs.allSatisfy { $0.ink == .mine } }
 
     /// 每段译文跟在哪一段后面。那一段的字删光了，译文也不摆

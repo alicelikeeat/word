@@ -386,6 +386,18 @@ final class BookTests: XCTestCase {
     }
 
     /// 繁体看成简体：只换看到的字，存的不动；一字多用的按词认，位置一个不差
+    func testSimpleReadsAsOldForms() {
+        for (a, b) in [("永和九年岁在癸丑暮春之初会于会稽山阴之兰亭", "永和九年歲在癸丑暮春之初會於會稽山陰之蘭亭"), ("皇后站在台阶后面，头发白了，发现干净的面条，干部干活", "皇后站在臺階後面，頭髮白了，發現乾淨的麪條，幹部幹活"), ("一只鸟只有一只脚，复习反复重复，钟表钟情，制造制度", "一隻鳥只有一隻腳，複習反覆重複，鐘錶鍾情，製造制度"),
+                       ("三十余人，余忆童稚时，业余", "三十餘人，余憶童稚時，業餘"), ("两位姑娘家里，三天后南面", "兩位姑娘家裏，三天後南面"), ("里面 A cup of tea。", "裏面 A cup of tea。"), ("", "")] {
+            XCTAssertEqual(Han.full(a), b); XCTAssertEqual(Han.full(Array(a)).count, a.count)
+        }
+        // 选了只写繁体的字体：题目、书上的字、自己写的都看成繁体，存着的一个字不动；关了就看回来
+        var u = Form.page.dress; u.face = "lanting"; let p = Paper()
+        let i = p.addStream(title: "", x: 0, y: 0, segs: [p.makeSeg(.mine, "后来头发白了"), p.makeSeg(.print, "說起根由，雖近荒唐，細按則深有趣味，方使閱者了然")], universe: u)
+        XCTAssertEqual(p.streams[i].segs.map { String(p.streams[i].shown($0)) }, ["後來頭髮白了", "說起根由，雖近荒唐，細按則深有趣味，方使閱者了然"]); XCTAssertEqual(p.streams[i].segs[0].text, "后来头发白了")
+        p.streams[i].universe.plain = true; XCTAssertEqual(String(p.streams[i].shown(p.streams[i].segs[0])), "后来头发白了")
+    }
+
     func testOldFormsReadAsSimple() throws {
         for (a, b) in [("旋轉乾坤的人，也要把鞋子洗乾淨", "旋转乾坤的人，也要把鞋子洗干净"), ("乾隆年間的舊書，紙已經乾了", "乾隆年间的旧书，纸已经干了"), ("他看著窗外，想著那本著名的著作，反覆讀了幾遍，彷彿聽見後面有人說話", "他看着窗外，想着那本著名的著作，反复读了几遍，仿佛听见后面有人说话"), ("頭髮白了，發憤的心還在。皇后站在臺階後面，隻身一人，只有月亮", "头发白了，发愤的心还在。皇后站在台阶后面，只身一人，只有月亮"), ("裡面 A cup of tea。", "里面 A cup of tea。"), ("", "")] {
             XCTAssertEqual(Han.simple(a), b); XCTAssertEqual(Han.simple(Array(a)).count, a.count)
