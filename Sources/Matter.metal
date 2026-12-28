@@ -12,7 +12,7 @@ struct Inst {
     float t0, dur, a0, a1;
     float row, born, seed, dry;          // 第几卷、什么时候落笔、这个字自己的编号、毛笔干到几分（-1 不是毛笔字）
     float relief, gem;                   // 大字的起伏量在第几页（-1 没量）；钻石的光路从第几格开始（-1 没有）
-    float act, layer, size, pad;         // 什么时候动起来的（-1 没在动）；1 是盖在最上面的那一遍，只画字；字号
+    float act, layer, size, pad;         // 什么时候动起来的（-1 没在动）；1 是盖在最上面的那一遍，只画字；字号；写在哪种纸的纸条上（0 不是，别的减一）
 };
 // ink：0 书，1 你写的，2 题目，3 AI 新写的，4 退回的改动，5 还没上屏的拼音
 
@@ -96,7 +96,7 @@ static void smallMove(int hand, float t, float seed, float2 px, float2 at, float
 
 // ---- 字 ----
 
-struct V { float4 pos [[position]]; float2 uv; float2 lp; float page; float alpha; float wet; float seed; float scale; float span; float cell; float dry; float row; float relief [[flat]]; int gem [[flat]]; float2 lo [[flat]]; float3 s0 [[flat]]; float3 s1 [[flat]]; float3 s2 [[flat]]; float3 s3 [[flat]]; int ink [[flat]]; int mat [[flat]]; float age [[flat]]; float layer [[flat]]; float size [[flat]]; float ext [[flat]]; };
+struct V { float4 pos [[position]]; float2 uv; float2 lp; float page; float alpha; float wet; float seed; float scale; float span; float cell; float dry; float row; float relief [[flat]]; int gem [[flat]]; float2 lo [[flat]]; float slip [[flat]]; float3 s0 [[flat]]; float3 s1 [[flat]]; float3 s2 [[flat]]; float3 s3 [[flat]]; int ink [[flat]]; int mat [[flat]]; float age [[flat]]; float layer [[flat]]; float size [[flat]]; float ext [[flat]]; };
 
 vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Inst *inst [[buffer(0)]], constant float4 *u [[buffer(1)]],
                  constant float4 *hs [[buffer(3)]], const device float4 *cuts [[buffer(4)]]) {
@@ -114,6 +114,7 @@ vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device I
     o.scale = k * s * u[0].w / (g.cell * 2048. / g.span);               // 屏幕像素比字模像素
     o.wet = g.born < 0 ? 0 : 1 - smoothstep(.15, 1., (now - g.born) / DRY);
     o.ink = ink; o.mat = int(u[r + 1].x + .5); o.age = age; o.layer = g.layer; o.size = g.size; o.ext = ext;
+    o.slip = g.pad > .5 ? 1. : 0.; if (g.pad > .5) o.mat = int(g.pad + .5) - 1;       // 写在纸条上的，用纸条那种纸的墨
     // 钻石：先看眼下哪几片最亮，在那里起星芒。一个字最多四颗，隔得开，大小有别
     o.gem = int(g.gem); o.s0 = o.s1 = o.s2 = o.s3 = float3(0.); int hand = int(floor(hs[int(g.row + .5) * HS].w + .5));
     if (g.gem > -.5 && hand >= 15 && hand <= 17 && u[1].z < .5) {
@@ -143,7 +144,7 @@ constant float3 SHELL[8] = { float3(.63, .58, .47), float3(.78, .75, .66), float
 fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> ra [[texture(5)]], texture2d_array<float> rb [[texture(6)]], texture2d_array<float> ids [[texture(7)]], texture2d_array<float> fires [[texture(8)]],
                        constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]], constant float4 *hs [[buffer(3)]], const device float4 *cuts [[buffer(4)]]) {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
-    constant float4 *q = m + i.mat * ST, *h = hs + int(i.row + .5) * HS; bool worn = h[0].w > -.5;      // 换过字的材质
+    constant float4 *q = m + i.mat * ST, *h = hs + int(i.row + .5) * HS; bool worn = h[0].w > -.5 && i.slip < .5;      // 换过字的材质
     int kind = worn ? 0 : int(q[0].w + .5); uint pg = uint(i.page + .5);
     float lb = max(0., -log2(i.scale)), near = smoothstep(.45, .85, u[0].z * u[0].w / 3.);
     float2 uv = i.uv; if (i.ext > 1.) uv = clamp(uv, i.lo + 1. / 2048., i.lo + i.cell - 1. / 2048.);
@@ -154,7 +155,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     float2 two = gly.sample(s, uv, pg, level(lb)).xy; float cov = two.x, a = gly.sample(s, uv, pg, level(max(.55, lb))).x;
     float inner = gly.sample(s, uv, pg, level(max(2.4, lb + 1.))).x;
     float4 pap = photo(tex, i.mat, i.lp, i.row, u); float fb = pap.w * near; float3 rel = pap.rgb / max(q[0].rgb, float3(.02));
-    if (h[1].w > -.5 && i.ink != 2) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
+    if (h[1].w > -.5 && i.ink != 2 && i.slip < .5) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
     bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
     float3 tone = ai ? q[3].rgb : worn || kind != 1 && kind != 3 ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
 
@@ -243,6 +244,33 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
 }
 
 // ---- 卷子 ----
+
+// ---- 纸条 ----
+// 从书上裁下来的一条：那本书的纸，边是撕的，底下压着一层薄影
+struct Strip { float4 rect, line, from; float row, mat, seed, look; };
+struct SV { float4 pos [[position]]; float2 lp; uint id [[flat]]; };
+static float box(float2 p, float4 r, float rad);
+static float line1(float d, float hw, float s);
+
+vertex SV stripV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Strip *all [[buffer(0)]], constant float4 *u [[buffer(1)]]) {
+    Strip g = all[iid]; int r = ROW + int(g.row + .5) * EACH; float2 c = float2(vid & 1, vid >> 1), lp = g.rect.xy - 14. + c * (g.rect.zw + 28.);
+    float t = g.from.w <= 0. ? 1. : clamp((u[1].x - g.from.z) / g.from.w, 0., 1.), e = 1. - pow(1. - t, 3.);
+    float2 p = u[r].xy + (lp + g.from.xy * (1. - e) - float2(0, u[r + 1].w)) * u[0].z;
+    SV o; o.pos = float4(p / u[0].xy * float2(2, -2) + float2(-1, 1), 0, 1); o.lp = lp; o.id = iid; return o;
+}
+fragment float4 stripF(SV i [[stage_in]], const device Strip *all [[buffer(0)]], texture2d_array<float> tex [[texture(2)]], constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]]) {
+    Strip g = all[i.id]; float2 lp = i.lp; float s = u[0].z * u[0].w; int mat = int(g.mat + .5); constant float4 *q = m + mat * ST; bool dark = q[3].w > .5;
+    // 撕出来的边：大处慢慢弯，小处起毛，咬进去两三点
+    float2 w = lp + g.seed * float2(3.1, 7.7); float n = vnoise(w * .085) * .9 + vnoise(w * .42) * .7 + vnoise(w * 1.7) * .45;
+    float d = box(lp, g.rect, 1.) + 1.5 + n, a = saturate(.5 - d * s);
+    float4 c = photo(tex, mat, lp + g.seed * float2(1.3, 2.1), 0., u); float3 v = g.look > 0. ? floorColor(c.rgb, g.look) : c.rgb;
+    float rim = smoothstep(-1.5, -.1, d); v = dark ? mix(v, float3(.81, .82, .84), rim * .42) : mix(v, saturate(v * 1.05 + .02), rim * .8);          // 撕口露出纸芯，浅一点
+    // 出处底下一道点线
+    bool flat = g.line.w < .5; float at = flat ? lp.x : lp.y, off = flat ? abs(lp.y - g.line.y) : abs(lp.x - g.line.x); float2 end = flat ? g.line.xz : g.line.yz;
+    if (at > end.x && at < end.y) v = mix(v, q[1].rgb, line1(off, .45, s) * step(fract(at / 3.4), .46) * .5);
+    float s1 = 1. - smoothstep(-1.5, 2.2, box(lp - float2(0., .7), g.rect, 1.) + n * .6 + .6), s2 = 1. - smoothstep(-5., 8., box(lp - float2(0., 3.2), g.rect, 3.)), sh = (1. - (1. - s1 * .30) * (1. - s2 * .17));
+    return float4(v * night(u, q) * a, a + (1. - a) * sh);
+}
 
 struct B { float4 pos [[position]]; float2 p; };
 vertex B paperV(uint vid [[vertex_id]], constant float4 *u [[buffer(1)]]) {

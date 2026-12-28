@@ -155,7 +155,7 @@ final class Paper {
     static let tucked = 80
     /// 这一段能不能收成夹注：自己写的短话，前面紧挨着书里的句子
     func tuckable(_ seg: Int) -> Bool {
-        guard let (s, g) = find(seg), g > 0, [.mine, .ai].contains(streams[s].segs[g].ink), streams[s].segs[g - 1].ink == .print, streams[s].segs[g - 1].page == streams[s].segs[g].page else { return false }
+        guard let (s, g) = find(seg), g > 0, [.mine, .ai].contains(streams[s].segs[g].ink), streams[s].segs[g - 1].ink == .print, streams[s].segs[g - 1].clip == nil, streams[s].segs[g - 1].page == streams[s].segs[g].page else { return false }
         let c = streams[s].segs[g].chars
         return !c.allSatisfy(\.isWhitespace) && c.count <= Self.tucked && !c.contains(where: Things.special)
     }

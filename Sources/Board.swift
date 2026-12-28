@@ -16,6 +16,9 @@ struct Board {
         var of: (seg: Int, count: Int)?
         /// 收成了双行夹注
         var tuck = false
+        /// 是一张纸条：纸有多大，出处写在哪里、点哪里算点了出处
+        struct Slip { let rect: CGRect, from: SegLayout, at: CGPoint, spot: CGRect, clip: Clip }
+        var slip: Slip?
         var rect: CGRect { CGRect(x: layout.flat ? x : x - layout.width, y: y, width: layout.width, height: max(layout.size, layout.height)) }
     }
     struct Scroll {
@@ -63,6 +66,8 @@ struct Board {
 
     /// 正在写的那一段先摊开，写完再收回去
     var open: Int?
+    /// 哪几卷是文章
+    private(set) var essays: Set<Int> = []
     /// 这一段现在照夹注排：收着、没在写、前面紧挨着书里的句子
     private func tucked(_ st: Stream, _ i: Int) -> Bool { st.segs[i].tuck && st.segs[i].id != open && i > 0 && st.segs[i - 1].ink == .print && st.segs[i - 1].page == st.segs[i].page }
     /// 接在夹注后面的那半截
@@ -72,13 +77,13 @@ struct Board {
     private mutating func note(_ st: Stream, _ i: Int, _ from: CGFloat, _ old: Cache) -> SegLayout { layout(of: st.segs[i], in: st, Self.style(st, i - 1, own: false, tail: false), from, old, tuck: true) }
 
     mutating func build(_ paper: Paper) {
-        boxes = []; scrolls = []; plates = []
+        boxes = []; scrolls = []; plates = []; essays = Set(paper.streams.filter(\.article).map(\.id))
         let old = cache
         cache = [:]
         for (n, whole) in paper.streams.enumerated() {
             var st = whole; st.segs = whole.laid
             let first = st.segs.first { $0.ink == .mine }.map { String($0.text.prefix { !$0.isNewline }.prefix(7)) } ?? ""
-            let name = st.title.isEmpty ? first : st.title
+            let name = st.article ? paper.name(n) : st.title.isEmpty ? first : st.title
             var s = Scroll(id: st.id, title: st.shown(name), index: n, universe: st.universe)
             s.before = st.book != nil && (st.sheets.isEmpty ? st.page : st.sheets.lowerBound) > 0; s.after = st.book != nil && (st.sheets.isEmpty ? st.page + 1 : st.sheets.upperBound) < st.pages
             s.cover = st.bag?.cover
@@ -124,7 +129,7 @@ struct Board {
 
     /// 手卷：正文，后面是画，字可以写在画的空水面上
     private mutating func hand(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
-        let own = st.mine
+        let own = st.mine && !st.article
         var d: CGFloat = own || st.segs.first?.ink != .title ? 26 : 0, tail: CGFloat?, body: CGFloat = 0, last: Ink?, stop: CGFloat = 0
         for (i, g) in st.segs.enumerated() {
             if tucked(st, i) || runs(st, i) {
@@ -136,8 +141,9 @@ struct Board {
                 continue
             }
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
+            if g.clip != nil { d += last == .title ? 4 : 16; strip(st, g, &d, old); d += 14; last = .print; stop = 0; continue }
             if end { body = d; d += 86; tail = d }
-            else if let last, last != .title, last != g.ink { d += 13 }
+            else if let last, last != .title, last != g.ink, !st.article { d += 13 }
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -d, y: g.ink == .title ? 64 : style.top, layout: l, count: g.chars.count))
             d += l.width; last = g.ink; stop = Self.end(l)
             if i == 0, g.ink == .title { s.head = d }
@@ -152,7 +158,7 @@ struct Board {
 
     /// 磁青经和线装书：字站在一格格的栏里。线装书里自己的话批在书眉上，正文不断开
     private mutating func grid(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ grid: Layout.Grid) {
-        let own = st.mine, form = s.form
+        let own = st.mine && !st.article, form = s.form
         var d = grid.start, free: CGFloat = 0, tailed = false
         var carry: (d: CGFloat, y: CGFloat)?                                    // 上一段正文停在哪一栏、多低
         for (i, g) in st.segs.enumerated() {
@@ -163,7 +169,8 @@ struct Board {
                 continue
             }
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end)
-            if form == .bound, g.ink == .mine, !own, !end {
+            if g.clip != nil { strip(st, g, &d, old); carry = nil; continue }
+            if form == .bound, g.ink == .mine, !st.mine, !end {
                 let l = layout(of: g, in: st, .brow, 0, old), x = max(free, carry?.d ?? max(grid.start, d - grid.pitch))
                 boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -x, y: Layout.Style.brow.top, layout: l, count: g.chars.count, brow: true))
                 free = x + l.width + 10
@@ -187,7 +194,7 @@ struct Board {
 
     /// 白页：横排，往下翻
     private mutating func page(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
-        let own = st.mine
+        let own = st.mine && !st.article
         var y: CGFloat = own || st.segs.first?.ink != .title ? 92 : 58, last: Ink?, stop: CGFloat = 0
         for (i, g) in st.segs.enumerated() {
             if tucked(st, i) || runs(st, i) {
@@ -197,6 +204,7 @@ struct Board {
                 y += l.height; last = .print; stop = Self.end(l)
                 continue
             }
+            if g.clip != nil { y += last == .title ? 26 : last == nil ? 0 : 14; strip(st, g, &y, old); last = .print; stop = 0; continue }
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old), turned = i > 0 && st.segs[i - 1].page != g.page
             // 一章完了空开一截，再写下一章的题目；一章太长分成的几页，中间不留痕迹
             if turned, g.ink == .title { y += 120 }
@@ -212,9 +220,32 @@ struct Board {
         s.text = y; s.length = Layout.pageWidth; s.height = max(Layout.height, y + (s.after ? 40 : 260))
     }
 
+    /// 一张纸条：原句，后面一行出处。at 是从哪里开始，回来的是到哪里为止
+    private mutating func strip(_ st: Stream, _ g: Seg, _ at: inout CGFloat, _ old: Cache) {
+        guard let c = g.clip else { return }
+        let form = st.universe.shape, style = Self.style(g, form, own: false, tail: false), l = layout(of: g, in: st, style, 0, old), small = Layout.Style.from(form, style), kai = Multiverse.face("kai")
+        var words = Array(c.from.dropFirst(2)); if words.count > 24 { words = words.prefix(23) + ["…"] }
+        if form.flat {
+            var f = Layout.lines(words, face: kai, style: small); let wide = f.carets.last?.x ?? 0, x = -(Layout.pageWidth - Layout.margin)
+            // 一行写得下就靠右
+            let to = f.height > small.pitch * 1.5 ? 26 : max(26, Layout.measure - 22 - wide)
+            f.width = wide
+            let y = at + 11, low = y + l.height + 3, rect = CGRect(x: x + 10, y: at, width: Layout.measure - 14, height: low + f.height + 9 - at), spot = CGRect(x: x + to - 14, y: low - 8, width: rect.maxX - (x + to - 14) + 6, height: max(44, f.height + 24))
+            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: y, layout: l, count: g.chars.count, slip: .init(rect: rect, from: f, at: CGPoint(x: x + to, y: low), spot: spot, clip: c)))
+            at = rect.maxY
+        } else {
+            let side: CGFloat = form == .scroll ? 7 : 0, x = -at - side, f = Layout.seg(words, face: kai, style: small), y = style.top
+            let low = max(l.height, f.height + 12), wide = l.width + f.width, rect = CGRect(x: x - wide - side, y: y - 13, width: wide + side * 2, height: low + 26).insetBy(dx: form == .scroll ? 0 : 3, dy: 0)
+            let from = CGPoint(x: x - l.width, y: y + 12), spot = CGRect(x: from.x - f.width - side, y: rect.minY, width: max(44, f.width + side), height: rect.height)
+            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: y, layout: l, count: g.chars.count, slip: .init(rect: rect, from: f, at: from, spot: spot, clip: c)))
+            at += wide + side * 2
+        }
+    }
+
     /// 自己写的：在书里是中字，写在画上、空页上是大字；写多了，字自己小一号
     static func style(_ g: Seg, _ form: Form, own: Bool, tail: Bool) -> Layout.Style {
         let grand = (own || tail) && g.chars.count <= 64
+        if g.clip != nil { switch form { case .scroll: return .slip; case .page: return .pageSlip; case .sutra: return .sutraSlip; case .bound: return .boundSlip } }
         switch (form, g.ink) {
         case (_, .twin): return .pageTwin
         case (.scroll, .title), (.scroll, .print): return .print
@@ -233,10 +264,11 @@ struct Board {
     }
 
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache, tuck: Bool = false) -> SegLayout {
-        let face = Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(tuck ? "注" : "")\(st.universe.trad ? "繁" : st.simple ? "简" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
+        let face = g.clip.map { Self.face($0, Latin.english(g.chars)) } ?? Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(tuck ? "注" : "")\(g.clip.map { "条\($0.simple == true)\($0.plain == true)" } ?? "")\(st.universe.trad ? "繁" : st.simple ? "简" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
         let small = Multiverse.face(for: .print, in: st), text = st.shown(g); var l: SegLayout
         switch (g.ink, form) {
+        case (.title, _) where g.chars.isEmpty: l = Layout.blank(form)
         case _ where tuck: l = Layout.tuck(text, face: face, style: style, from: from, flat: form.flat)
         case (.title, .scroll): l = Layout.title(text, face: face, small: small)
         case (.title, .page): l = Layout.poster(text, face: face, small: small)
@@ -248,6 +280,9 @@ struct Board {
         cache[g.id] = (g.ids, key, l)
         return l
     }
+
+    /// 纸条上的原句，用裁下来那一刻的字体
+    static func face(_ c: Clip, _ english: Bool = false) -> Face { var f = Multiverse.body(Multiverse.face(c.face)); f.latin = Latin.pick(nil, face: f.id, title: false, english: english); return f }
 
     /// 点在哪一块图或者表格上
     func plate(at p: CGPoint, in stream: Int) -> Plate? { plates.first { $0.stream == stream && $0.rect.contains(p) } }
@@ -267,6 +302,8 @@ struct Board {
         case char(seg: Int, index: Int)
         /// 字写完的地方往左：接着写
         case below(stream: Int)
+        /// 纸条上的出处
+        case source(seg: Int)
         case blank
     }
 
@@ -275,6 +312,8 @@ struct Board {
         guard let s = scroll(stream) else { return .blank }
         let mine = boxes.filter { $0.stream == stream }
         guard !mine.isEmpty else { return .below(stream: stream) }
+        if let b = mine.first(where: { $0.slip?.spot.contains(p) == true }) { return .source(seg: b.seg) }
+        if let b = mine.first(where: { $0.slip?.rect.contains(p) == true }) { return at(b, p) }
         if s.form.flat {
             if p.y > s.text + 18, !s.after { return .below(stream: stream) }
             guard let b = mine.min(by: { max($0.rect.minY - p.y, p.y - $0.rect.maxY) < max($1.rect.minY - p.y, p.y - $1.rect.maxY) }) else { return .blank }

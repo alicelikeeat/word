@@ -7,12 +7,12 @@ import Translation
 final class Desk: NSObject, UITextViewDelegate {
     @ObservationIgnored let paper = Paper()
     @ObservationIgnored let view = PaperView()
-    @ObservationIgnored private let pen = Pen()
+    @ObservationIgnored let pen = Pen()
 
     // 界面要看的状态
     private(set) var writing = false
     private(set) var choice: Choice?          // 圈起来的字
-    private(set) var pending: Pending?        // AI 改完等你定夺
+    var pending: Pending?        // AI 改完等你定夺
     private(set) var working: Upgrade? { didSet { view.working = working != nil } }
     private(set) var far = false
     private(set) var universe = Universe()
@@ -32,7 +32,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 正在放进来的书
     private(set) var arrival: Arrival?
     /// 排版完，等你看一眼
-    private(set) var tidied: Tidied?
+    var tidied: Tidied?
     /// 拉到头了，松手会怎样
     private(set) var tug: String?
     /// 沉浸着读：屏幕上只剩这一本，滑不出去。再点一下角上的印才出来
@@ -124,7 +124,7 @@ final class Desk: NSObject, UITextViewDelegate {
     var sheets: Int { paper.streams.first { $0.id == view.current }?.sheets.count ?? 0 }
 
     /// 正在排的下一页：排好了才接上去
-    @ObservationIgnored private var coming: (sheet: Paper.Sheet, st: Stream, next: Int)?
+    @ObservationIgnored var coming: (sheet: Paper.Sheet, st: Stream, next: Int)?
 
     /// 横排的书一章连着一章：离边上还有两三屏就把下一页备好接上，离得远的收起来。每画一张叫一次；还有活没干完就回答 true
     func unroll(rush: Bool) -> Bool {
@@ -188,16 +188,34 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 眼前的字没摆全，或者镜头挪过了：照原样再摆一遍
     func rebuild() { refresh(animated: false); if choice != nil { showChoice() } }
     /// 沉浸时点一句，在旁边批一句。原文不动
-    private(set) var noting: Noting?
+    var noting: Noting?
     /// 写批注的纸条有多高，好把那一句让出来
     @ObservationIgnored var noteHigh: CGFloat = 110 { didSet { if abs(noteHigh - oldValue) > 1 { exposeNoted() } } }
     struct Noting: Equatable { let id: Int, quote: String, old: Bool; var text: String }
     var contents = false { didSet { if contents { hint = false; stopWriting(); clearChoice() } } }
+
+    // 批注长成文章，做事的在 Weave.swift
+    /// 眼前这一卷是一篇文章
+    private(set) var essay = false
+    /// 圈着的几条，先圈的在前
+    var picks: [Gather.Piece] = []
+    /// 正挑一条放进文章
+    var taking = false
+    /// 从文章里去看原处，还没回来
+    var away: Away?
+    /// 按住原句折起来了
+    var folding: FoldView?
+    /// 清单上每一条在屏幕哪里，好从那里飞过去
+    @ObservationIgnored var spots: [String: CGRect] = [:]
+    /// 光标上次停在哪里
+    @ObservationIgnored var penAt: (seg: Int, index: Int)?
+    /// 刚带过来、还是朱色的几段
+    @ObservationIgnored var wet: Set<Int> = []
     /// 已经在 Word 文件夹里的书
     private(set) var nearby: [URL] = []
     var note: String?
     /// 点开的注释，和它的记号在屏幕哪里
-    private(set) var footnote: Footnote?
+    var footnote: Footnote?
     /// 点开来细看的图或表格
     var looking: Looking?
     struct Footnote: Equatable {
@@ -223,7 +241,7 @@ final class Desk: NSObject, UITextViewDelegate {
         var isInsert: Bool { if case .insert = self { return true }; return false }
     }
 
-    @ObservationIgnored private var penSeg: Int?
+    @ObservationIgnored var penSeg: Int?
     @ObservationIgnored private var holdStart: Int?
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var saver: Task<Void, Never>?
@@ -232,7 +250,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 每本书摊开的那几页，上次存的是什么样
     @ObservationIgnored private var stored: [String: Leaf] = [:]
     private static func key(_ b: String, _ n: Int) -> String { "\(b)#\(n)" }
-    private func forget(_ b: String) { stored = stored.filter { !$0.key.hasPrefix(b + "#") } }
+    func forget(_ b: String) { stored = stored.filter { !$0.key.hasPrefix(b + "#") } }
 
     override init() {
         super.init()
@@ -241,6 +259,7 @@ final class Desk: NSObject, UITextViewDelegate {
         pen.configure()
         view.addSubview(pen)
         let args = ProcessInfo.processInfo.arguments
+        if !args.contains("-fresh") { Self.keepOld() }
         if !args.contains("-fresh"), let d = try? Data(contentsOf: Paper.file), let p = try? JSONDecoder().decode(SavedPaper.self, from: d) {
             paper.load(p)
             if p.version > 1, let y = p.lastY { start = Int(y) }
@@ -267,6 +286,13 @@ final class Desk: NSObject, UITextViewDelegate {
         nc.addObserver(self, selector: #selector(comeBack), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
+    /// 换成这一版头一次打开：原来的纸先抄一份放在旁边，万一读不开也找得回来
+    private static func keepOld() {
+        let to = Paper.file.deletingLastPathComponent().appendingPathComponent("纸-升级前.json"), fm = FileManager.default
+        guard !fm.fileExists(atPath: to.path), let d = try? Data(contentsOf: Paper.file) else { return }
+        try? d.write(to: to, options: .atomic)
+    }
+
     @ObservationIgnored private var start = 0
     @ObservationIgnored private var opened = false
 
@@ -278,7 +304,7 @@ final class Desk: NSObject, UITextViewDelegate {
             let i = min(max(0, start), paper.streams.count - 1)          // 上次是横着读的，存下的位置也是横着量的
             paper.streams[i].universe.lying = !paper.streams[i].universe.base.flat
         }
-        view.stock(paper.streams.map(\.universe.material), wait: true)
+        view.stock(PaperView.stuff(paper), wait: true)
         view.refresh(paper, animated: false)
         view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }), Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.y)) }))
         if !paper.streams.isEmpty {
@@ -304,7 +330,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func startedReading() {
         seen()
         footnote = nil
-        picking = false; contents = false; tidied = nil
+        picking = false; contents = false; tidied = nil; taking = false
         endNoting()
         stopWriting()
         follow = false
@@ -313,6 +339,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private func seen() { if hint { hint = false; UserDefaults.standard.set(true, forKey: "hintSeen") } }
 
     func tapped(_ p: CGPoint, in id: Int) {
+        if taking { return closeTaking() }
         if picking || contents || tidied != nil { picking = false; contents = false; tidied = nil; return }
         guard arrival == nil else { return }
         if aloud.on { return aloud.pause() }                                    // 念着的时候点一下纸，停一停、接着念
@@ -340,7 +367,7 @@ final class Desk: NSObject, UITextViewDelegate {
             }
         }
         if pending != nil { keep(); hit = view.board.hit(p, in: id) }
-        if calm {
+        if calm, !essay {
             // 沉浸时点一下是批注，不碰原文。正在改字的时候，点这一段是挪光标，点别处是写完了
             if let pen = penSeg {
                 if case .char(pen, let i) = hit { write(in: pen, at: i) } else { stopWriting() }
@@ -362,6 +389,8 @@ final class Desk: NSObject, UITextViewDelegate {
         switch hit {
         case .char(let seg, let i):
             guard let (s, g) = paper.find(seg) else { return }
+            if paper.streams[s].segs[g].clip != nil { return writeBelow(seg) }
+            if paper.streams[s].article, paper.streams[s].segs[g].ink == .title { return write(in: seg, at: i) }
             switch paper.streams[s].segs[g].ink {
             case .mine, .ai: write(in: seg, at: i)
             case .twin: break
@@ -385,6 +414,7 @@ final class Desk: NSObject, UITextViewDelegate {
             guard let s = paper.streams.firstIndex(where: { $0.id == stream }), let last = paper.streams[s].segs.last else { return }
             if last.ink == .mine { write(in: last.id, at: last.chars.count) }
             else if let new = paper.insert(.mine, "", after: last.id) { refresh(); write(in: new, at: 0) }
+        case .source(let seg): visit(seg)
         case .blank: stopWriting()
         }
     }
@@ -467,6 +497,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 长按：先圈住整段，手指再走就圈一截
     func held(_ p: CGPoint, in id: Int) {
         aloud.stop()
+        if let c = strip(view.board.hit(p, in: id)), let s = view.board.scroll(id) { return foldUp(c, at: view.screen(p, in: s)) }
         if calm { return press(p, in: id) }
         guard working == nil, case .char(let hitSeg, let hitIndex) = view.board.hit(p, in: id), let at = paper.find(hitSeg) else { return }
         let ids = paper.streams[at.s].segs[at.g].ids
@@ -526,13 +557,13 @@ final class Desk: NSObject, UITextViewDelegate {
         seen()
         if pending != nil { keep() }
         let seg: Int, at: Int
-        if let s = penSeg, let g = paper.find(s), !paper.streams[g.s].segs[g.g].chars.isEmpty {
+        if let s = penSeg, let g = paper.find(s), !paper.streams[g.s].segs[g.g].chars.isEmpty, paper.streams[g.s].segs[g.g].ink != .title || !paper.streams[g.s].article {
             seg = s; at = charIndex(pen.selectedRange.location)
         } else {
             stopWriting()
             guard let (sc, c) = view.place(CGPoint(x: view.bounds.midX, y: view.bounds.height * 0.3)) else { return }
             func d(_ r: CGRect) -> CGFloat { sc.form.flat ? max(r.minY - c.y, 0, c.y - r.maxY) : max(r.minX - c.x, 0, c.x - r.maxX) }
-            guard let b = view.board.boxes.filter({ $0.stream == sc.id && $0.ink != .title && $0.count > 0 }).min(by: { d($0.rect) < d($1.rect) }) else { say("这一卷还没有字"); return }
+            guard let b = view.board.boxes.filter({ $0.stream == sc.id && $0.ink != .title && $0.count > 0 && $0.slip == nil }).min(by: { d($0.rect) < d($1.rect) }) else { say("这一卷还没有字"); return }
             seg = b.seg; at = view.board.index(in: b, at: c)
         }
         // 先收键盘：没落定的拼音这时才变成字，之后再量这一段有多长
@@ -583,7 +614,7 @@ final class Desk: NSObject, UITextViewDelegate {
         glow(b.stream, r)
     }
     /// 圈一下，过一会儿自己散
-    private func glow(_ id: Int, _ r: [CGRect]) {
+    func glow(_ id: Int, _ r: [CGRect]) {
         view.selection = (id, r)
         Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(1.8)); guard let self, self.choice == nil, self.noting == nil, !self.aloud.on else { return }; self.view.selection = (0, []) }
     }
@@ -685,7 +716,7 @@ final class Desk: NSObject, UITextViewDelegate {
         guard !k.mine.isEmpty else { return }
         var segs = k.kept.isEmpty ? [] : [paper.makeSeg(.print, k.kept)]; segs.append(paper.makeSeg(.mine, k.mine))
         let i = paper.addStream(title: "", x: 0, y: 0, segs: segs, universe: Form.page.dress)
-        refresh(animated: false); view.stock(paper.streams.map(\.universe.material)) { }
+        refresh(animated: false); view.stock(PaperView.stuff(paper)) { }
         _ = i; save(); say("写下的存成新的一卷了，在最下面")
     }
 
@@ -732,7 +763,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     // MARK: 写
 
-    private func write(in seg: Int, at index: Int) {
+    func write(in seg: Int, at index: Int) {
         guard let (s, g) = paper.find(seg) else { return }
         let sg = paper.streams[s].segs[g]
         penSeg = seg
@@ -771,9 +802,10 @@ final class Desk: NSObject, UITextViewDelegate {
         pen.frame = view.screen(b.rect, in: s)
     }
 
-    private func stopWriting(keepKeyboard: Bool = false) {
+    func stopWriting(keepKeyboard: Bool = false) {
         if keepKeyboard { pen.unmarkText() } else { letGo() }
-        guard penSeg != nil else { return }
+        guard let p = penSeg else { return }
+        penAt = (p, charIndex(pen.selectedRange.location))
         penSeg = nil; writing = false; view.clear = nil
         view.hideCaret()
         paper.tidy()
@@ -781,7 +813,7 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     /// 我们自己收键盘
-    private func letGo() {
+    func letGo() {
         guard pen.isFirstResponder else { return }
         took = .distantPast; pen.resignFirstResponder()
     }
@@ -800,11 +832,21 @@ final class Desk: NSObject, UITextViewDelegate {
             return
         }
         // 键盘被系统收走时也一样收尾；圈选时段落还在，不会被清掉
-        if penSeg != nil { penSeg = nil; writing = false; view.clear = nil; view.hideCaret(); paper.tidy(); refresh(); save() }
+        if let p = penSeg { penAt = (p, charIndex(pen.selectedRange.location)); penSeg = nil; writing = false; view.clear = nil; view.hideCaret(); paper.tidy(); refresh(); save() }
+    }
+
+    /// 写着题目按回车，是接着写正文
+    func textView(_ t: UITextView, shouldChangeTextIn r: NSRange, replacementText x: String) -> Bool {
+        guard x == "\n", let p = penSeg, let (s, g) = paper.find(p), paper.streams[s].article, paper.streams[s].segs[g].ink == .title else { return true }
+        let all = paper.streams[s].segs
+        if g + 1 < all.count, all[g + 1].ink == .mine { let n = all[g + 1]; DispatchQueue.main.async { self.write(in: n.id, at: 0) } }
+        else if let n = paper.insert(.mine, "", after: p) { DispatchQueue.main.async { self.refresh(); self.write(in: n, at: 0) } }
+        return false
     }
 
     func textViewDidChange(_ t: UITextView) {
         guard let seg = penSeg else { return }
+        if let (s, _) = paper.find(seg), paper.streams[s].article { touch(s) }
         paper.setText(seg, Array(t.text))
         clarify()
         refresh()
@@ -814,7 +856,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     func textViewDidChangeSelection(_ t: UITextView) { if penSeg != nil { moveCaret() } }
 
-    private func charIndex(_ utf16: Int) -> Int {
+    func charIndex(_ utf16: Int) -> Int {
         let s = pen.text ?? ""
         var n = 0, at = 0
         for c in s { if at >= utf16 { break }; at += c.utf16.count; n += 1 }
@@ -931,7 +973,7 @@ final class Desk: NSObject, UITextViewDelegate {
         guard let material else { return dress() }
         // 自己的材质可能还没进显存，备好了再换，不闪一下别的纸
         let id = view.current
-        view.stock(paper.streams.filter { $0.id != id }.map(\.universe.material) + [material]) { [weak self] in
+        view.stock([material] + PaperView.stuff(paper)) { [weak self] in
             guard let self, self.view.current == id else { return }
             // 字的材质还是上一种底配的那一门，就跟着换成新底配的；自己挑过的不动
             if self.universe.skin == Multiverse.material(self.universe.material).pair { self.universe.skin = Multiverse.material(material).pair }
@@ -1066,9 +1108,11 @@ final class Desk: NSObject, UITextViewDelegate {
         buzz(); save()
     }
 
-    private func syncUniverse() {
+    func syncUniverse() {
         if let st = paper.streams.first(where: { $0.id == view.current }) {
-            if st.book != book?.id { book = st.book.flatMap(Shelf.card) }
+            if st.book != book?.id { book = st.book.flatMap(Shelf.card); picks = [] }
+            if st.article != essay { essay = st.article }
+            if let a = away, st.id != a.at || st.book != nil && st.page != a.page { away = nil }          // 接着往下读了，就不用再惦记着回去
             if st.page != page { page = st.page }
         }
         guard !writing, let c = view.here, c.universe != universe else { return }
@@ -1313,7 +1357,7 @@ final class Desk: NSObject, UITextViewDelegate {
             self.arrival = nil
             guard let c, let id = self.paper.addBook(c, at: self.view.here?.index ?? 0, universe: Form.page.dress) else { return self.say("没放成，看看手机还有没有空间") }
             self.stored[Self.key(c.id, 0)] = Shelf.leaf(c.id, 0)
-            self.view.stock(self.paper.streams.map(\.universe.material)) { [weak self] in
+            self.view.stock(PaperView.stuff(self.paper)) { [weak self] in
                 guard let self else { return }
                 self.refresh(animated: false)
                 self.view.read(id, at: 0, animated: false)
@@ -1342,6 +1386,7 @@ final class Desk: NSObject, UITextViewDelegate {
             let look = self.paper.streams[s].universe
             self.paper.streams.remove(at: s)
             guard let id = self.paper.addBook(r.card, page: r.page, at: s, universe: look) else { return self.say("没补成") }
+            self.paper.rebook(o.id, r.card.id)          // 纸条记着的是旧的那本，先改过来再收旧书
             self.forget(o.id); self.stored[Self.key(r.card.id, r.page)] = Shelf.leaf(r.card.id, r.page)
             self.refresh(animated: false)
             self.view.read(id, at: 0, animated: false)
@@ -1386,7 +1431,7 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     /// 把眼前这一页存回书架。没变就不写
-    private func writeLeaf(_ i: Int) {
+    func writeLeaf(_ i: Int) {
         guard let b = paper.streams[i].book else { return }
         let id = paper.streams[i].id
         var p: (Int, String)?
@@ -1494,7 +1539,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func overview() {
         footnote = nil; endNoting()
         nearby = FilePicker.nearby()
-        seen(); stopWriting(); clearChoice()
+        seen(); stopWriting(); clearChoice(); taking = false; away = nil
         view.showAll()
     }
 
@@ -1527,7 +1572,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 正在这一段里写
     func writes(_ seg: Int) -> Bool { penSeg == seg }
 
-    private func refresh(animated: Bool = true, turning: Int? = nil) {
+    func refresh(animated: Bool = true, turning: Int? = nil) {
         var tint: [UInt32: Float] = [:]
         if case .rewrite(let seg, let rev) = pending {
             // AI 那段字本来就是青色，改动就换成朱色，免得看不出来
@@ -1538,6 +1583,7 @@ final class Desk: NSObject, UITextViewDelegate {
             let ids = paper.streams[s].segs[g].ids
             for i in charIndex(r.location)..<max(charIndex(r.location), min(ids.count, charIndex(r.location + r.length))) { tint[ids[i]] = 5 }
         }
+        for g in wet { if let (s, i) = paper.find(g) { for id in paper.streams[s].segs[i].ids { tint[id] = 3 } } }
         view.unfold(penSeg)
         view.refresh(paper, tint: tint, animated: animated, turning: turning)
         drawMarks()
@@ -1553,14 +1599,14 @@ final class Desk: NSObject, UITextViewDelegate {
         }
     }
 
-    private func buzz() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+    func buzz() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
 
     /// 刚去「文件」里放了书回来，菜单里就该有
     @objc private func comeBack() { nearby = FilePicker.nearby() }
 
     @objc private func leave() { saver?.cancel(); writeOut() }
 
-    private func save() {
+    func save() {
         saver?.cancel()
         saver = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1))

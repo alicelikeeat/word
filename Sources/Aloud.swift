@@ -87,22 +87,10 @@ struct GatherList: View {
     @State private var all: (chapters: [Gather.Chapter], tail: Int)?
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if let all {
-                    if all.chapters.isEmpty { Text("这本书里还没有写过字").font(Kit.font(16)).foregroundStyle(Kit.ink.opacity(0.6)).frame(maxWidth: .infinity).padding(.vertical, 60) }
-                    ForEach(Array(all.chapters.enumerated()), id: \.element.id) { i, c in
-                        // 上一章剩下的和中间整章整章没写过的，合成一道折
-                        if let n = Optional(c.folded + (i > 0 ? all.chapters[i - 1].tail : 0)), n > 0 { crease(n) }
-                        Text(book.shown(c.title)).font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 2)
-                        ForEach(c.pieces) { p in
-                            if p.folded > 0 { crease(p.folded) }
-                            piece(p)
-                        }
-                    }
-                    if let l = all.chapters.last, l.tail + all.tail > 0 { crease(l.tail + all.tail) }
-                }
-            }.padding(.vertical, 8)
+        Group {
+            if let all, all.chapters.isEmpty { Text("这本书里还没有写过字").font(Kit.font(16)).foregroundStyle(Kit.ink.opacity(0.6)).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else if let all, let s = desk.paper.streams.firstIndex(where: { $0.book == book.id }), let x = desk.source(s) { NoteList(desk: desk, source: x, chapters: all.chapters, mode: .circle) { crease($0) } }
+            else { Color.clear }
         }
         .frame(height: 420)
         .task(id: book.id) {
@@ -110,19 +98,6 @@ struct GatherList: View {
             let r = await Task.detached(priority: .userInitiated) { Gather.mine(b) { Shelf.leaf(b.id, $0) } }.value
             all = r
         }
-    }
-
-    private func piece(_ p: Gather.Piece) -> some View {
-        Button { desk.go(to: p.spot) } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                if !p.quote.isEmpty { Text(book.shown(p.quote)).font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.62)).lineLimit(3) }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if p.kind != .mine { Text(p.kind == .gloss ? "批" : "升").font(Kit.font(12)).foregroundStyle(Kit.red).padding(3).overlay(Rectangle().strokeBorder(Kit.red.opacity(0.7), lineWidth: 0.7)) }
-                    Text(p.kind == .ai ? book.shown(p.text) : p.text).font(Kit.font(19)).foregroundStyle(p.kind == .ai ? Kit.ink : Kit.red).multilineTextAlignment(.leading)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 9).contentShape(.rect)
-        }.buttonStyle(Press()).accessibilityIdentifier("写过的")
     }
 
     /// 一道折痕：折进去了多少字

@@ -21,6 +21,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var act: Float = -1, size: Float = 0, skin: Skin?
         /// 正文那样的小字，照小字的动法
         var small = false
+        /// 写在纸条上的：用纸条那种纸的墨。0 是跟着这一卷
+        var mat: Float = 0
         func pos(_ now: Float) -> SIMD2<Float> {
             guard dur > 0 else { return to }
             let t = min(1, max(0, (now - t0) / dur)), e = 1 - (1 - t) * (1 - t) * (1 - t)
@@ -35,6 +37,15 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var relief: Float, gem: Float
         var act: Float, layer: Float, size: Float, pad: Float = 0
     }
+
+    /// 一张纸条：多大，出处底下那道点线，在第几卷，哪种纸，毛边怎么咬
+    private struct Strip { var rect: SIMD4<Float>, line: SIMD4<Float>, from: SIMD4<Float>, row: Float, mat: Float, seed: Float, look: Float }
+    private var strips: MTLBuffer?, stripCount = 0
+    /// 刚放进文章的几段从屏幕哪里飞过来，晚多久。用一次就空了
+    var launch: [Int: (from: CGRect, delay: Float)] = [:]
+    /// 批注的字从朱色干成墨色的那几段
+    var drying: Set<Int> = []
+    private var flights: [Int: (off: SIMD2<Float>, t0: Float)] = [:]
 
     private(set) var board = Board()
     /// 每个字干到几分，给测试看
@@ -154,7 +165,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
             return try? device.makeRenderPipelineState(descriptor: d)
         }
-        for f in [colorPixelFormat, .rgba16Float] { if let a = pipe("paperV", "paperF", f, blend: false), let b = pipe("glyphV", "glyphF", f, blend: true) { pipes[f] = (a, b) } }
+        for f in [colorPixelFormat, .rgba16Float] { if let a = pipe("paperV", "paperF", f, blend: false), let b = pipe("glyphV", "glyphF", f, blend: true) { pipes[f] = (a, b) }; slips2[f] = pipe("stripV", "stripF", f, blend: true) }
         land = Photos.painting("landscape.jpg", device, queue)
         hills = Photos.painting("hills.jpg", device, queue)
         glyphScale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
@@ -183,11 +194,17 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let v = list.flatMap(\.packed)
             self.photos = t; self.stocked = list.map(\.id)
             self.materials = v.isEmpty ? nil : device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SIMD4<Float>>.stride)
+            if self.board.boxes.contains(where: { $0.slip != nil }) { self.desk?.rebuild() }          // 纸条记着自己是第几种纸，换了一批要重数
             then(); self.wake()
         }
         if wait { done(Photos.materials(device, queue, list)); return }
         DispatchQueue.global(qos: .userInitiated).async { let t = Photos.materials(device, queue, list); DispatchQueue.main.async { done(t) } }
     }
+    private var slips2: [MTLPixelFormat: MTLRenderPipelineState] = [:]
+    /// 纸条是哪种纸。自己加的那种纸删掉了，就换成这种样子配好的
+    static func stuff(_ p: Paper) -> [String] { p.streams.map(\.universe.material) + Set(p.streams.flatMap { s in s.segs.compactMap { $0.clip.map { Self.material(of: $0, s.universe.shape) } } }).sorted() }
+    static func material(of c: Clip, _ form: Form) -> String { let id = Multiverse.moved[c.material] ?? c.material; return Multiverse.materials.contains { $0.id == id } ? id : form.dress.material }
+    private func material(of c: Clip, _ st: Stream) -> String { Self.material(of: c, st.universe.shape) }
     private func slice(_ id: String) -> Int { stocked.firstIndex(of: Multiverse.moved[id] ?? id) ?? 0 }
 
     private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
@@ -206,6 +223,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         next.reserveCapacity(live.count + 64)
         var born = 0, latest = t
         spans = [:]
+        for b in board.boxes {
+            guard let l = launch[b.seg], let s = board.scroll(b.stream) else { continue }
+            let r = screen(b.slip?.rect ?? b.rect, in: s), p = s.form.flat ? CGPoint(x: l.from.minX - r.minX, y: l.from.minY - r.minY) : CGPoint(x: l.from.midX - r.midX, y: l.from.midY - r.midY)
+            flights[b.seg] = (SIMD2(Float(p.x / k), Float(p.y / k)), t + l.delay); latest = max(latest, t + l.delay + 0.62)
+        }
+        let flown = launch; launch = [:]
         for (row, st) in paper.streams.enumerated() {
             let span = st.universe.shape.flat ? reach(st.id) : nil
             spans[st.id] = span
@@ -216,11 +239,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 let red = st.universe.shape == .bound, skin = Skin.find(st.universe.skin)
                 var load = 0, before: Character?
                 let glyphs = clear?.seg == g.id ? Layout.clear(box.layout, st.shown(g), clear!.range, Multiverse.body(Multiverse.face(for: g.ink, in: st))) : box.layout.glyphs
+                let mat = g.clip.map { Float(slice(material(of: $0, st)) + 1) } ?? 0
                 for pg in glyphs {
                     sub = pg.char == lastChar ? sub + 1 : 0
                     lastChar = pg.char
                     let id = g.ids[pg.char], key = UInt64(id) << 4 | min(sub, 15)
-                    let slot = atlas.slot(pg, skin: pg.note || g.ink == .ai || g.ink == .twin ? nil : skin)
+                    let slot = atlas.slot(pg, skin: pg.note || mat > 0 || g.ink == .ai || g.ink == .twin ? nil : skin)
                     let to = SIMD2(Float(box.x + pg.x), Float(box.y + pg.y))
                     let ink = pg.note ? 3 : tint[id] ?? Float(g.ink.rawValue)
                     var n: Live, known = false
@@ -236,21 +260,26 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                         if st.id == turning { n.t0 = t + min(0.35, Float(born) * 0.0012) }
                         else if animated, g.ink == .mine || g.ink == .ai || ink == 3 && !pg.note { n.born = n.t0; wetEnd = max(wetEnd, n.t0 + Self.dry) }
                         born += 1
+                        if flown[g.id] != nil, let f = flights[g.id] { n.from = to + f.off; n.t0 = f.t0; n.dur = 0.62; n.a0 = 1; n.born = -1 }
                     }
                     // 蘸墨的节奏：写下时是第几个字就一直是第几个，前面添了字也不跟着变
                     let most = Multiverse.brush(pg.key.font)
                     if sub == 0 { load = known ? n.load : Dip.next(load, after: before); before = g.chars[pg.char] }
                     n.load = load
                     n.dry = most > 0 ? Dip.dry(load, most: most, size: pg.key.size, title: g.ink == .title, id: id) : -1
+                    if animated, known, drying.contains(g.id), n.ink == 3, ink == 1 {
+                        var o = n; o.from = n.pos(t); o.to = n.to; o.t0 = t; o.dur = 1.5; o.a0 = 1; o.a1 = 0; ghosts.append(o)
+                        n.t0 = t; n.from = n.to; n.dur = 1.5; n.a0 = 0; latest = max(latest, t + 1.5)
+                    }
                     if animated, known, n.slot.u != slot.u || n.slot.v != slot.v || n.slot.page != slot.page, n.a1 == 1 {
                         // 换了写法：旧的化开，新的渗出来
                         var o = n; o.from = n.pos(t); o.to = o.from; o.t0 = t; o.dur = 0.26; o.a0 = 1; o.a1 = 0; ghosts.append(o)
                         n.from = n.pos(t); n.t0 = t; n.dur = 0.3; n.a0 = 0
                     }
-                    n.slot = slot; n.ink = red && ink == 1 ? 3 : ink              // 线装书里自己的字用朱笔
+                    n.slot = slot; n.ink = red && ink == 1 && !st.article ? 3 : ink; n.mat = mat              // 线装书里自己的字用朱笔
                     n.seed = Float(id % 1021)
-                    n.size = Float(pg.key.size); n.skin = slot.relief >= 0 && !pg.note && g.ink != .ai && g.ink != .twin ? skin : nil
-                    let small = n.slot.relief < 0 && !pg.note && g.ink != .ai && g.ink != .twin && ink != 3
+                    n.size = Float(pg.key.size); n.skin = slot.relief >= 0 && !pg.note && mat == 0 && g.ink != .ai && g.ink != .twin ? skin : nil
+                    let small = n.slot.relief < 0 && !pg.note && mat == 0 && g.ink != .ai && g.ink != .twin && ink != 3
                     if small {
                         // 小字：滑进眼前才动，见 rouse。正在写的有自己的湿痕，不用再来一遍
                         if acting == st.id { stirred.remove(key) } else if !known, animated, n.born >= 0 { stirred.insert(key) }
@@ -261,6 +290,16 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     if n.act < -1.5 { due.insert(key) }
                     latest = max(latest, n.t0 + n.dur)
                     next[key] = n
+                }
+                // 出处：不是纸上的字，跟着纸条走
+                if let p = box.slip {
+                    for (i, pg) in p.from.glyphs.enumerated() {
+                        let key = 1 << 63 | UInt64(g.id) << 12 | UInt64(min(i, 4095)), slot = atlas.slot(pg, skin: nil), to = SIMD2(Float(p.at.x + pg.x), Float(p.at.y + pg.y))
+                        var n = live[key].flatMap { $0.row == Float(row) ? $0 : nil } ?? Live(from: to, to: to, t0: t, dur: animated ? 0.38 : 0, a0: 0, a1: 0.62, slot: slot, ink: 0, row: Float(row), born: -1, seed: Float(i))
+                        if simd_distance_squared(n.to, to) > 0.01 { n.from = n.pos(t); n.to = to; n.t0 = t; n.dur = animated ? 0.42 : 0 }
+                        if flown[g.id] != nil, let f = flights[g.id] { n.from = to + f.off; n.t0 = f.t0; n.dur = 0.62; n.a0 = 0.62 }
+                        n.slot = slot; n.mat = mat; n.a1 = 0.62; n.size = Float(pg.key.size); latest = max(latest, n.t0 + n.dur); next[key] = n
+                    }
                 }
             }
         }
@@ -467,22 +506,31 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         a.reserveCapacity(live.count + ghosts.count)
         func put(_ l: Live, top: Bool = false) {
             a.append(Inst(from: l.from, to: l.to, uv: SIMD2(l.slot.u, l.slot.v), page: l.slot.page, cell: l.slot.cell, span: l.slot.span, ink: l.ink,
-                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry, relief: l.slot.relief, gem: l.slot.gem, act: l.act, layer: top ? 1 : 0, size: l.size))
+                          t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry, relief: l.slot.relief, gem: l.slot.gem, act: l.act, layer: top ? 1 : 0, size: l.size, pad: l.mat))
         }
         let rows = Float(board.scrolls.count)
         ghosts.forEach { if $0.row < rows { put($0) } }
         live.values.forEach { put($0) }
         live.values.forEach { if $0.skin?.spills == true { put($0, top: true) } }
+        // 纸条照字现在在哪里来铺：有哪几张、多大
+        let rows2 = Dictionary(uniqueKeysWithValues: board.scrolls.map { ($0.id, $0) })
+        let list = board.boxes.compactMap { b -> Strip? in
+            guard let p = b.slip, let s = rows2[b.stream] else { return nil }
+            let m = Multiverse.material(Self.material(of: p.clip, s.universe.shape)), r = p.rect, f = { (v: CGFloat) in Float(v) }, end = p.from.carets.last ?? .zero
+            let line = p.from.flat ? SIMD4(f(p.at.x), f(p.at.y + 21), f(p.at.x + max(end.x, p.from.width)), 0) : SIMD4(f(p.at.x - p.from.pitch + 2), f(p.at.y), f(p.at.y + p.from.height), 1)
+            return Strip(rect: SIMD4(f(r.minX), f(r.minY), f(r.width), f(r.height)), line: line, from: flights[b.seg].map { SIMD4($0.off.x, $0.off.y, $0.t0, 0.62) } ?? .zero, row: Float(s.index), mat: Float(slice(m.id)), seed: Float(b.seg % 997), look: m.ground?.look.w ?? 0)
+        }
+        stripCount = list.count; strips = list.isEmpty ? nil : device?.makeBuffer(bytes: list, length: list.count * MemoryLayout<Strip>.stride)
         instanceCount = a.count
         instances = a.isEmpty ? nil : device?.makeBuffer(bytes: a, length: a.count * MemoryLayout<Inst>.stride)
     }
 
     /// 全静了：把动画收干净，时钟归零
     private func settle() {
-        ghosts = []
+        ghosts = []; flights = [:]
         for key in live.keys {
             live[key]!.from = live[key]!.to
-            live[key]!.t0 = 0; live[key]!.dur = 0; live[key]!.a0 = 1; live[key]!.a1 = 1; live[key]!.born = -1
+            live[key]!.t0 = 0; live[key]!.dur = 0; live[key]!.a0 = live[key]!.a1; live[key]!.born = -1
             if live[key]!.act > -1.5 { live[key]!.act = -1 }
         }
         atlas?.settled(); epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0; actEnd = 0; actNext = 0; bodyNext = 0; moving = 0
@@ -611,6 +659,30 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         scratch.lineWidth = 1.3
         scratch.strokeColor = (marks.first?.dark == true ? UIColor(red: 0.86, green: 0.36, blue: 0.27, alpha: 0.95) : UIColor(red: 0.70, green: 0.20, blue: 0.14, alpha: 0.9)).cgColor
         CATransaction.commit()
+    }
+
+    // 文章还空着的地方：题目，和末尾接着写的地方。淡淡两个字，不是纸上的字
+    private var blanks: [UILabel] = []
+    private func placeEmpty() {
+        var want: [(String, CGRect, CGFloat, Bool, UIColor, Int)] = []
+        for s in board.scrolls where !isFar && (s.index == here?.index) {
+            guard let t = board.boxes.first(where: { $0.stream == s.id }), t.ink == .title, board.essays.contains(s.id) else { continue }
+            let m = Multiverse.material(s.universe.material), c = UIColor(red: CGFloat(m.mine.x), green: CGFloat(m.mine.y), blue: CGFloat(m.mine.z), alpha: 0.32)
+            if t.count == 0 { want.append(("题目", t.rect, t.layout.size, s.form.flat, c, 0)) }
+            if let l = board.boxes.last(where: { $0.stream == s.id }), let p = l.slip {
+                let r = p.rect; want.append(("接着写", s.form.flat ? CGRect(x: t.rect.minX, y: r.maxY + 16, width: r.width, height: 40) : CGRect(x: r.minX - 52, y: l.y, width: 40, height: 240), 24, s.form.flat, c, 1))
+            }
+        }
+        while blanks.count < want.count { let l = UILabel(); l.isUserInteractionEnabled = false; addSubview(l); blanks.append(l) }
+        for (i, l) in blanks.enumerated() {
+            guard i < want.count else { l.isHidden = true; continue }
+            let (t, r, size, flat, c, _) = want[i], s = flat ? t : t.map(String.init).joined(separator: "\n")
+            l.isHidden = false; l.numberOfLines = 0; l.textAlignment = flat ? .left : .center; l.textColor = c
+            if l.text != s || abs(l.font.pointSize - size * k) > 0.5 { l.font = UIFont(name: Face.kai, size: size * k); l.text = s }
+            guard let h = here else { continue }
+            let q = screen(r, in: h), z = l.sizeThatFits(CGSize(width: 400, height: 900))
+            l.frame = flat ? CGRect(x: q.minX, y: q.midY - z.height / 2, width: z.width, height: z.height) : CGRect(x: q.midX - z.width / 2, y: q.minY, width: z.width, height: z.height)
+        }
     }
 
     /// 底下盖着写批注的纸条和键盘，把说的那一句让出来
@@ -837,7 +909,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if let d = down[current] { down[current] = (d * k * s).rounded() / s / k }
         }
         brighten(hot)
-        placeCaret(); placeSlips(); placePlates(); placeCovers(); placeMarks()
+        placeCaret(); placeSlips(); placePlates(); placeCovers(); placeMarks(); placeEmpty()
         // 最后这一张没画上去就不能停，不然屏幕会停在半路上
         let drawn = render(t: busy ? t : 0)
         if !busy, drawn { isPaused = true }
@@ -925,6 +997,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         if !Self.plain {
             enc.setRenderPipelineState(pipe.paper)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        if let strips, stripCount > 0, !Self.plain, let q = slips2[drawable.texture.pixelFormat] {
+            enc.setRenderPipelineState(q); enc.setVertexBuffer(strips, offset: 0, index: 0); enc.setFragmentBuffer(strips, offset: 0, index: 0)
+            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: stripCount)
         }
         if let instances, instanceCount > 0 {
             enc.setRenderPipelineState(pipe.glyph)
@@ -1130,6 +1206,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
+        if let f = desk?.folding {
+            switch g.state { case .changed: f.move(g.location(in: self)); case .ended: desk?.unfold(false); case .cancelled, .failed: desk?.unfold(true); default: break }
+            return
+        }
         guard !isFar, let at = place(g.location(in: self)), !calm || g.state != .began || at.scroll.id == current else { return }
         switch g.state {
         case .began: replay(at.point, in: at.scroll); desk?.held(at.point, in: at.scroll.id)
@@ -1169,6 +1249,14 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 out.append(e)
             }
         }
+        for b in board.boxes {
+            guard let p = b.slip, let s = board.scroll(b.stream) else { continue }
+            let e = one(1 << 48 | b.seg)
+            e.accessibilityFrameInContainerSpace = screen(p.spot, in: s)
+            e.accessibilityLabel = p.clip.from; e.accessibilityIdentifier = "出处"; e.accessibilityTraits = .button
+            e.open = { [weak self] in self?.desk?.visit(b.seg) }
+            out.append(e)
+        }
         for m in marks {
             guard let s = board.scroll(m.stream), let r = m.lines.first.map({ screen($0, in: s) }), r.intersects(bounds) else { continue }
             let e = one(-(1 << 48) - m.id)
@@ -1196,7 +1284,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 e.accessibilityLabel = desk?.text(of: b.seg)
                 e.accessibilityTraits = b.ink == .title ? .header : .staticText
                 e.accessibilityIdentifier = switch b.ink { case .print: "print"; case .mine: "mine"; case .title: "title"; case .ai: "ai"; case .twin: "twin" }
-                e.open = { [weak self] in self?.desk?.tapped(CGPoint(x: b.rect.minX + 4, y: b.rect.maxY - 6), in: b.stream) }
+                e.open = { [weak self] in self?.desk?.tapped(b.slip == nil ? CGPoint(x: b.rect.minX + 4, y: b.rect.maxY - 6) : CGPoint(x: b.rect.maxX - 12, y: b.rect.minY + 14), in: b.stream) }
+                if b.slip != nil {
+                    e.accessibilityIdentifier = "原句"
+                    func act(_ n: String, _ go: @escaping (Desk) -> Void) -> UIAccessibilityCustomAction { UIAccessibilityCustomAction(name: n) { [weak self] _ in if let d = self?.desk { go(d) }; return true } }
+                    e.accessibilityCustomActions = [act("往前挪") { $0.shift(b.seg, by: -1) }, act("往后挪") { $0.shift(b.seg, by: 1) }, act("揭下来") { $0.peelOff(b.seg) }]
+                }
                 return e
             } + extras + (desk?.penElement.map { [$0 as Any] } ?? [])
         }

@@ -94,6 +94,13 @@ enum Layout {
         static var pageMine: Style { Style(size: 24, pitch: 41, track: 1).big() }
         static var pageGrand: Style { Style(size: 33, pitch: 54, track: 1).big(1.3) }
         static var pageNote: Style { Style(size: 17, pitch: 30, track: 1).big() }
+        // 文章里从书上裁来的原句：比自己的字小一点。站在栏里的，栏宽不变
+        static var pageSlip: Style { var s = Style(size: 18.5, pitch: 31.5, track: 1).big(); s.inset = 26; return s }
+        static var slip: Style { Style(size: 24, pitch: 39, track: 1.08, top: 91, bottom: 462).big(1.4) }
+        static var sutraSlip: Style { Style(size: 27, pitch: Grid.sutra.pitch, track: 1.22, top: 107, bottom: 488).big(column: true) }
+        static var boundSlip: Style { Style(size: 26, pitch: Grid.bound.pitch, track: 1.12, top: 210, bottom: 506).big(column: true) }
+        /// 出处那一行小字
+        static func from(_ form: Form, _ s: Style) -> Style { form.flat ? Style(size: 14, pitch: 22, track: 1) : Style(size: 14, pitch: form == .scroll ? 27 : s.pitch, track: 1.06, top: s.top, bottom: s.bottom) }
         /// 译文：小一号，跟在原文下面
         static var pageTwin: Style { Style(size: 16, pitch: 25.5, track: 1).big() }
     }
@@ -310,6 +317,15 @@ enum Layout {
         }
         out.height = CGFloat(line) * s.pitch
         return out
+    }
+
+    /// 文章还没写题目：给题目留的一块空地
+    static func blank(_ form: Form) -> SegLayout {
+        var o = SegLayout(); o.flat = form.flat
+        let wide: CGFloat = switch form { case .page: measure; case .scroll: 62; case .sutra: Grid.sutra.pitch * 2; case .bound: Grid.bound.pitch }
+        o.size = form.flat ? 38 : min(wide * 0.76, 50); o.pitch = form.flat ? 56 : wide; o.width = wide; o.height = form.flat ? 56 : 240
+        o.carets = [form.flat ? .zero : CGPoint(x: -wide / 2, y: 0)]
+        return o
     }
 
     /// 白页的题目：几个字占去半页，一行靠左，一行靠右，错开

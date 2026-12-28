@@ -182,10 +182,12 @@ struct Banner: View {
 struct Dock: View {
     let desk: Desk
 
-    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking, arriving, contents, tidied, noting, aloud }
+    private enum Phase: Equatable { case idle, writing, far, choice, working, pending, picking, arriving, contents, tidied, noting, aloud, taking, folding }
     private var phase: Phase {
         if desk.arrival != nil { return .arriving }
+        if desk.folding != nil { return .folding }
         if desk.contents { return .contents }
+        if desk.taking { return .taking }
         if desk.tidied != nil { return .tidied }
         if desk.working != nil { return .working }
         if desk.picking { return .picking }
@@ -210,6 +212,8 @@ struct Dock: View {
             case .tidied: tidied.transition(slide)
             case .noting: NotePanel(desk: desk).transition(slide)
             case .aloud: AloudBar(desk: desk).transition(slide)
+            case .taking: TakePanel(desk: desk).transition(slide)
+            case .folding: Color.clear.frame(height: 1)
             }
         }
         .animation(.easeOut(duration: 0.24), value: phase)
@@ -220,6 +224,10 @@ struct Dock: View {
 
     private var seals: some View {
         HStack(alignment: .bottom, spacing: 0) {
+            if desk.away != nil, phase != .far { Spacer(minLength: 0); HStack(spacing: 0) { named("seal-back", "回文章") { desk.backToEssay() } }.fixedSize().sheet() } else { stamps }
+        }
+    }
+    @ViewBuilder private var stamps: some View {
             if phase != .far, !desk.calm || phase == .writing { Stamp(image: "seal-up", name: "升级", size: 40, caption: desk.hint) { desk.chooseHere() } }
             Spacer(minLength: 0)
             if phase == .far {
@@ -241,12 +249,14 @@ struct Dock: View {
                 .sheet()
                 Spacer(minLength: 0)
             }
+            if phase == .writing, desk.essay { Stamp(image: "seal-pi", name: "批注", size: 32, caption: false, id: "再取一条") { desk.openTaking() } }
             // 沉浸时别的印都收走，只在角上留淡淡一方，点它出来
             if phase == .idle, desk.calm, desk.turnable { Stamp(image: desk.across ? "seal-down" : "seal-across", name: desk.across ? "竖排" : "横排", size: 32, caption: false) { desk.flip() }.opacity(0.4) }
             if phase == .idle, desk.calm { Stamp(image: "seal-air", name: "空灵", size: 32, caption: false, id: "空灵模式") { desk.openAir() }.opacity(0.4) }
             if phase == .idle, desk.calm { Stamp(image: "seal-calm", name: "离开沉浸阅读", size: 32, caption: false) { desk.immerse(false) }.opacity(0.4) }
             if phase == .idle, !desk.calm {
                 Stamp(image: "seal-calm", name: "沉浸", size: 32, caption: desk.hint, id: "沉浸阅读") { desk.immerse(true) }
+                if desk.essay { Stamp(image: "seal-pi", name: "批注", size: 32, caption: desk.hint, id: "再取一条") { desk.openTaking() } }
                 if desk.book != nil { Stamp(image: "seal-toc", name: "目录", size: 32, caption: desk.hint) { desk.contents = true } }
                 Stamp(image: "seal-tidy", name: "排版", size: 32, caption: desk.hint, id: "一键排版") { desk.tidy() }
                 Stamp(image: "seal-draft", name: "成稿", size: 32, caption: desk.hint) { desk.share() }
@@ -359,7 +369,8 @@ struct NotePanel: View {
             HStack(spacing: 0) {
                 if desk.noting?.old == true { word("删掉", Kit.ink) { desk.endNoting(drop: true) } }
                 Spacer(minLength: 0)
-                word("好了", Kit.red) { desk.endNoting() }
+                if !Tidy.trim(text).isEmpty { WeaveButtons(desk: desk, count: 1, size: 18) { desk.weaveNote(fresh: $0) } }
+                word("好了", Kit.ink) { desk.endNoting() }
             }
         }
         .contentShape(.rect).onTapGesture { on = true }
@@ -759,13 +770,20 @@ struct ContentsPanel: View {
                 }
                 }
                 rule
+                if tab == .mine, !desk.picks.isEmpty {
+                    HStack(spacing: 0) {
+                        small("不圈了", Kit.ink) { desk.picks = [] }
+                        if let x = desk.paper.streams.firstIndex(where: { $0.book == b.id }).flatMap(desk.source) { WeaveButtons(desk: desk, count: desk.picks.count, size: 17) { desk.weave(desk.picks, from: x, fresh: $0) }.frame(maxWidth: .infinity) }
+                    }
+                } else {
                 HStack(spacing: 0) {
                     small(sure ? "真的取下" : "取下这本书", Kit.ink) { if sure { desk.takeDown() } else { sure = true } }
                     small(b.tidied ? "退回原样" : "一键排版", Kit.ink) { b.tidied ? desk.untidyBook() : desk.tidy() }
                     small(b.twins == true ? "收起译文" : "对照", Kit.ink) { if b.twins == nil { asking.toggle() } else { desk.flipTwins() } }
                     small("合上", Kit.red) { desk.contents = false }
                 }
-                if desk.bookIsOld {
+                }
+                if tab != .mine || desk.picks.isEmpty, desk.bookIsOld {
                     rule
                     small(b.simple == true ? "看回繁体" : "繁体看成简体", Kit.ink) { desk.flipSimple() }
                 }
