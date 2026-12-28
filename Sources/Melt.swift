@@ -8,6 +8,12 @@ final class Melt: @unchecked Sendable {
     /// 字身为 1，中心在原点。第 0 级是凝住的字，最后一级化没了
     let paths: [Path]
 
+    /// 离笔画边多远：里面是正的。边上那一圈照灰度算，才不会有锯齿
+    static func edge(_ v: Float, _ inside: Float, _ outside: Float) -> Float {
+        if v > 0.02, v < 0.98 { return v - 0.5 }
+        return v > 0.5 ? inside.squareRoot() - 0.5 : 0.5 - outside.squareRoot()
+    }
+
     init(_ c: Character, _ font: UIFont) {
         let n = Self.side, whole = Self.outline(c, font), f = CGAffineTransform(a: Self.em, b: 0, c: 0, d: -Self.em, tx: CGFloat(n) / 2, ty: CGFloat(n) / 2)
         var raw = [UInt8](repeating: 0, count: n * n)
@@ -15,15 +21,21 @@ final class Melt: @unchecked Sendable {
             guard let g = CGContext(data: p.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
             g.concatenate(f); g.setFillColor(gray: 1, alpha: 1); g.addPath(whole); g.fillPath()
         }
-        let a = raw.map { Float($0) / 255 }, em = Float(Self.em); var i1 = a.map { $0 > 0.5 ? Float(1e12) : 0 }, o1 = a.map { $0 > 0.5 ? Float(0) : 1e12 }, t = [Float](repeating: 0, count: n * n), small = a, wide = a
+        let a: [Float] = raw.map { Float($0) / 255 }, em = Float(Self.em)
+        var i1: [Float] = a.map { $0 > 0.5 ? 1e12 : 0 }, o1: [Float] = a.map { $0 > 0.5 ? 0 : 1e12 }, t = [Float](repeating: 0, count: n * n), small = a, wide = a
         relief_edt(&i1, Int32(n)); relief_edt(&o1, Int32(n)); relief_blur(&small, Int32(n), 2.3, &t); relief_blur(&wide, Int32(n), 6.3, &t)
-        let sd = (0..<n * n).map { q in (a[q] > 0.02 && a[q] < 0.98 ? a[q] - 0.5 : a[q] > 0.5 ? i1[q].squareRoot() - 0.5 : 0.5 - o1[q].squareRoot()) / em }
+        var sd = [Float](repeating: 0, count: n * n)
+        for q in 0..<n * n { sd[q] = Self.edge(a[q], i1[q], o1[q]) / em }
         func ss(_ a: Float, _ b: Float, _ x: Float) -> Float { let t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
         var all = [Path(whole)], f1 = [Float](repeating: -1, count: n * n)
         for k in 1..<Self.steps {
             // 先圆了边角，再连成一滩，最后缩成一滴
-            let m = Float(k) / Float(Self.steps) * 0.82, p = ss(0, 0.42, m), q = ss(0.28, 0.8, m), th = 0.23 + 0.43 * ss(0.45, 1, m)
-            for i in 0..<n * n { let x = sd[i] + ((small[i] - 0.40) * 0.115 - sd[i]) * p; f1[i] = x + ((wide[i] - th) * 0.26 - x) * q }
+            let m: Float = Float(k) / Float(Self.steps) * 0.82, p = ss(0, 0.42, m), q = ss(0.28, 0.8, m), th: Float = 0.23 + 0.43 * ss(0.45, 1, m)
+            for i in 0..<n * n {
+                let round: Float = (small[i] - 0.40) * 0.115, pool: Float = (wide[i] - th) * 0.26
+                let x: Float = sd[i] + (round - sd[i]) * p
+                f1[i] = x + (pool - x) * q
+            }
             all.append(Self.contour(f1, n))
         }
         all.append(Path()); paths = all
@@ -47,7 +59,9 @@ final class Melt: @unchecked Sendable {
         var next = [Int32](repeating: -1, count: n * n * 2), from: [Int] = []
         func link(_ a: Int, _ b: Int) { next[a] = Int32(b); from.append(a) }
         for y in 0..<n - 1 { for x in 0..<n - 1 {
-            let i = y * n + x, c = (f[i] > 0 ? 8 : 0) | (f[i + 1] > 0 ? 4 : 0) | (f[i + n + 1] > 0 ? 2 : 0) | (f[i + n] > 0 ? 1 : 0); if c == 0 || c == 15 { continue }
+            let i = y * n + x; var c = 0
+            if f[i] > 0 { c |= 8 }; if f[i + 1] > 0 { c |= 4 }; if f[i + n + 1] > 0 { c |= 2 }; if f[i + n] > 0 { c |= 1 }
+            if c == 0 || c == 15 { continue }
             let T = i * 2, R = (i + 1) * 2 + 1, B = (i + n) * 2, L = i * 2 + 1
             switch c {                                                  // 里面在行进方向的右手
             case 1: link(B, L); case 2: link(R, B); case 3: link(R, L); case 4: link(T, R)
@@ -56,8 +70,10 @@ final class Melt: @unchecked Sendable {
             case 13: link(B, R); default: link(L, B) }
         } }
         func at(_ e: Int) -> CGPoint {
-            let i = e / 2, v = e & 1, a = f[i], b = f[v == 1 ? i + n : i + 1], t = CGFloat(a / (a - b)), x = CGFloat(i % n) + 0.5, y = CGFloat(i / n) + 0.5, h = CGFloat(n) / 2
-            return CGPoint(x: (x + (v == 1 ? 0 : t) - h) / em, y: (y + (v == 1 ? t : 0) - h) / em)
+            let i = e / 2, v = e & 1, a = f[i], b = f[v == 1 ? i + n : i + 1], t = CGFloat(a / (a - b)), h = CGFloat(n) / 2 - 0.5
+            var x = CGFloat(i % n) - h, y = CGFloat(i / n) - h
+            if v == 1 { y += t } else { x += t }
+            return CGPoint(x: x / em, y: y / em)
         }
         func mid(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
         var path = Path()

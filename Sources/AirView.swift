@@ -100,18 +100,23 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
             g.textPosition = mark ? CGPoint(x: (CGFloat(n) - adv) / 2, y: CGFloat(n) / 2 - em * 0.38) : CGPoint(x: CGFloat(n) / 2 - b.midX, y: CGFloat(n) / 2 - b.midY)
             CTLineDraw(l, g)
         }
-        let a = raw.map { Float($0) / 255 }; var i1 = a.map { $0 > 0.5 ? Float(1e12) : 0 }, o1 = a.map { $0 > 0.5 ? Float(0) : 1e12 }
+        let a: [Float] = raw.map { Float($0) / 255 }; var i1: [Float] = a.map { $0 > 0.5 ? 1e12 : 0 }, o1: [Float] = a.map { $0 > 0.5 ? 0 : 1e12 }
         relief_edt(&i1, Int32(n)); relief_edt(&o1, Int32(n))
         var b1 = a, b2 = a, t = [Float](repeating: 0, count: n * n); relief_blur(&b1, Int32(n), 5.6, &t); relief_blur(&b2, Int32(n), 14, &t)
+        func byte(_ x: Float) -> UInt8 { UInt8(max(0, min(255, x))) }
         var out = [UInt8](repeating: 0, count: n * n * 4)
         for i in 0..<n * n {
-            let s = a[i] > 0.02 && a[i] < 0.98 ? a[i] - 0.5 : a[i] > 0.5 ? i1[i].squareRoot() - 0.5 : 0.5 - o1[i].squareRoot()
-            out[i * 4] = raw[i]; out[i * 4 + 1] = UInt8(max(0, min(255, 128 + s * 5))); out[i * 4 + 2] = UInt8(max(0, min(255, b1[i] * 255))); out[i * 4 + 3] = UInt8(max(0, min(255, b2[i] * 255)))
+            let v: Float = a[i], s: Float = Melt.edge(v, i1[i], o1[i]), k = i * 4
+            out[k] = raw[i]; out[k + 1] = byte(128 + s * 5); out[k + 2] = byte(b1[i] * 255); out[k + 3] = byte(b2[i] * 255)
         }
         var all = out, was = out, m = n
         for _ in 0..<3 {
             let h = m / 2; var next = [UInt8](repeating: 0, count: h * h * 4)
-            for y in 0..<h { for x in 0..<h { for k in 0..<4 { let i = (y * 2 * m + x * 2) * 4 + k; next[(y * h + x) * 4 + k] = UInt8((Int(was[i]) + Int(was[i + 4]) + Int(was[i + m * 4]) + Int(was[i + m * 4 + 4]) + 2) / 4) } } }
+            for y in 0..<h { for x in 0..<h { for k in 0..<4 {
+                let i = (y * 2 * m + x * 2) * 4 + k, j = i + m * 4
+                let two: Int = Int(was[i]) + Int(was[i + 4]), low: Int = Int(was[j]) + Int(was[j + 4])
+                next[(y * h + x) * 4 + k] = UInt8((two + low + 2) / 4)
+            } } }
             all += next; was = next; m = h
         }
         guard up > 0 else { return (all, []) }
