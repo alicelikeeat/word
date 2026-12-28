@@ -733,7 +733,7 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "y-繁體.epub"]; app.launch()
         XCTAssertTrue(app.buttons["看成简体"].waitForExistence(timeout: 90)); sleep(1)
         (app.buttons["放进去"].exists ? app.buttons["放进去"] : app.buttons["排好放进去"]).tap(); sleep(4)
-        func old() -> Bool { book("女媧氏").exists }
+        func old() -> Bool { book("此書").exists || book("來歷").exists }          // 竖排一屏摆不下几段，看开头那一段
         let seal = app.buttons["离开沉浸阅读"]
         func enter() { app.buttons["沉浸阅读"].tap(); sleep(3); XCTAssertTrue(seal.waitForExistence(timeout: 10)) }
         func leave(_ w: String) {
@@ -750,7 +750,7 @@ final class WordUITests: XCTestCase {
                 let w = "\(f) 第\(n + 1)遍", was = old()
                 app.buttons["目录"].tap(); sleep(2)
                 let b = app.buttons["看回繁体"].exists ? app.buttons["看回繁体"] : app.buttons["繁体看成简体"], r = b.frame; print("繁简按钮", w, r)
-                b.tap(); sleep(3); XCTAssertNotEqual(old(), was, "繁简没换 " + w)
+                b.tap(); sleep(3); if old() == was { bad.append(w + "：繁简没换"); shot("k-没换-\(bad.count)") }
                 enter(); if f != "page" { let turn = app.buttons[n == 1 ? "横排" : "竖排"]; if turn.exists { turn.tap(); sleep(3) } }          // 头一遍竖着，第二遍横过来
                 print("沉在", w, seal.frame); if n == 0 { shot("k0-\(f)-沉浸") }
                 leave(w)
@@ -769,7 +769,7 @@ final class WordUITests: XCTestCase {
         app.buttons["目录"].tap(); sleep(2); let t = app.buttons["取下这本书"].frame; app.buttons["取下这本书"].tap(); sleep(1)
         XCTAssertTrue(app.buttons["真的取下"].exists); app.buttons["合上"].tap(); sleep(2)
         enter(); tap(t.midX, t.midY); sleep(3); shot("k2-取下又合上")
-        if !(book("女媧氏").exists || book("女娲氏").exists) { bad.append("合上以后，点原来的地方把书取下了") }
+        if !(old() || book("此书").exists) { bad.append("合上以后，点原来的地方把书取下了") }
         XCTAssertEqual(bad, [])
     }
 
