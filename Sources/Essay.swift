@@ -48,18 +48,28 @@ extension Gather {
     static func origin(_ clip: Clip, _ quote: String, pages: Int, _ leaf: (Int) -> Leaf?) -> (spot: Spot, sure: Bool) {
         let first = min(max(0, clip.page), max(0, pages - 1)), order = [first] + (0..<pages).filter { $0 != first }
         for n in order { if let l = leaf(n), let s = named(clip.note, l, n) { return (s, true) } }
+        if let l = leaf(first), let s = same(quote, l, first) { return (s, true) }
+        return (Spot(page: first, seg: 0, at: 0, count: 0), false)
+    }
+    /// 书上同样的几个字；标点和空格不算。有好几处就挑最近的
+    private static func same(_ quote: String, _ l: Leaf, _ page: Int, near: Int = 0) -> Spot? {
         func letters(_ s: some Sequence<Character>) -> [(at: Int, c: Character)] { s.enumerated().compactMap { $1.isLetter || $1.isNumber ? ($0, $1) : nil } }
-        let want = letters(quote).map(\.c)
-        if !want.isEmpty, let l = leaf(first) {
-            for (g, s) in l.segs.enumerated() where s.ink == .print {
+        let want = letters(quote).map(\.c); guard !want.isEmpty else { return nil }
+        var best: (Spot, Int)?, n = 0
+        for (g, s) in l.segs.enumerated() {
+            if s.ink == .print || s.ink == .title {
                 let t = letters(s.text); var i = 0
                 while i + want.count <= t.count {
-                    if t[i].c == want[0], (0..<want.count).allSatisfy({ t[i + $0].c == want[$0] }) { return (Spot(page: first, seg: g, at: t[i].at, count: t[i + want.count - 1].at - t[i].at + 1), true) }
+                    if t[i].c == want[0], (0..<want.count).allSatisfy({ t[i + $0].c == want[$0] }) {
+                        let far = abs(n + t[i].at - near)
+                        if best == nil || far < best!.1 { best = (Spot(page: page, seg: g, at: t[i].at, count: t[i + want.count - 1].at - t[i].at + 1), far) }
+                    }
                     i += 1
                 }
             }
+            n += s.text.count
         }
-        return (Spot(page: first, seg: 0, at: 0, count: 0), false)
+        return best?.0
     }
     /// 有这个名字的那一条，说的是哪几个字
     private static func named(_ key: String, _ l: Leaf, _ page: Int) -> Spot? {
@@ -70,6 +80,8 @@ extension Gather {
             return Spot(page: page, seg: k, at: max(0, end - n), count: n)
         }
         guard let g = l.glosses?.first(where: { $0.key == key }) else { return nil }
+        // 排过版、退回过原样，记着的第几个字会差几个：照字再认一遍
+        if let s = same(g.quote, l, page, near: g.at) { return s }
         var n = 0
         for (i, s) in l.segs.enumerated() { let c = s.text.count; if g.at < n + c { return Spot(page: page, seg: i, at: g.at - n, count: max(1, g.quote.count)) }; n += c }
         return nil
