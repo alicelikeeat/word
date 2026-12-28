@@ -918,9 +918,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     #if DEBUG
     /// 测手势和键盘时只画字不画纸：测试机没有真显卡，画纸会把键盘拖住
-    private static let plain = ProcessInfo.processInfo.arguments.contains("-plain")
+    static let plain = ProcessInfo.processInfo.arguments.contains("-plain")
     #else
-    private static let plain = false
+    static let plain = false
     #endif
 
     #if DEBUG
