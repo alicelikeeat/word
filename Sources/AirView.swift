@@ -5,11 +5,12 @@ import UIKit
 /// 空灵模式的画面：只画眼前那几十个字，全静了就停
 final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
     private struct Glyph { var at: SIMD2<Float>, size: Float, born: Float, gone: Float, seed: Float, trace: Float, slice: Float }
+    nonisolated static let marks = "，。、；：？！,.;:?!…—"
     private static let side = 256, em: CGFloat = 140, room = 96
     let air: Air
-    private var queue: MTLCommandQueue?, pipe: MTLRenderPipelineState?, sheet: MTLTexture?
+    private var queue: MTLCommandQueue?, pipe: MTLRenderPipelineState?, sheet: MTLTexture?, swell: MTLTexture?
     /// 每个字住在第几张小图，上次什么时候用过
-    private var slots: [Character: (slice: Int, used: Int)] = [:], making: Set<Character> = [], ready: [(Character, [UInt8])] = []
+    private var slots: [Character: (slice: Int, used: Int)] = [:], making: Set<Character> = [], ready: [(Character, [UInt8], [UInt16])] = [], batch = 0
     private let bench = DispatchQueue(label: "air", qos: .userInitiated, attributes: .concurrent)
     private var turn = 0, last = 0.0
     let ring = CAShapeLayer(), aim = CAShapeLayer()
@@ -58,30 +59,44 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
     private func slot(_ c: Character) -> Int? {
         if let s = slots[c] { slots[c]!.used = turn; return s.slice }
         guard !making.contains(c), making.count < 12 else { return nil }
-        making.insert(c); let font = air.font
-        bench.async { [weak self] in let d = AirView.draw(c, font); DispatchQueue.main.async { self?.ready.append((c, d)); self?.wake() } }
+        making.insert(c); let font = air.font, b = batch, up = air.face == .gold ? Float(air.glyph) : 0
+        bench.async { [weak self] in let d = AirView.draw(c, font, up); DispatchQueue.main.async { guard let self, self.batch == b else { return }; self.ready.append((c, d.0, d.1)); self.wake() } }
         return nil
     }
+    /// 琉璃：备好这个字化开的样子
+    private func melt(_ c: Character) -> Bool {
+        if air.melts[c] != nil { return true }
+        guard !making.contains(c), making.count < 4 else { return false }
+        making.insert(c); let font = air.font, b = batch
+        bench.async { [weak self] in let m = Melt(c, font); DispatchQueue.main.async { guard let self, self.batch == b else { return }; self.making.remove(c); self.air.hold(c, m); self.wake() } }
+        return false
+    }
+    /// 换了质感：字都重新备
+    func renew() { batch += 1; slots = [:]; making = []; ready = []; air.forget(); wake() }
     private func settle() {
         guard let sheet, !ready.isEmpty else { return }
-        for (c, all) in ready {
+        if air.face == .gold, swell == nil, let device {
+            let t = MTLTextureDescriptor(); t.textureType = .type2DArray; t.pixelFormat = .rgba16Float; t.width = Self.side / 2; t.height = Self.side / 2; t.arrayLength = Self.room; t.usage = .shaderRead; t.storageMode = .shared; swell = device.makeTexture(descriptor: t)
+        }
+        for (c, all, up) in ready {
             making.remove(c); var at = slots.count
             if at >= Self.room { guard let old = slots.min(by: { $0.value.used < $1.value.used }), old.value.used < turn - 3 else { continue }; at = old.value.slice; slots[old.key] = nil }
             var from = 0, n = Self.side
             for m in 0..<4 { all.withUnsafeBytes { sheet.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: m, slice: at, withBytes: $0.baseAddress! + from, bytesPerRow: n * 4, bytesPerImage: n * n * 4) }; from += n * n * 4; n /= 2 }
+            if !up.isEmpty, let swell { let m = Self.side / 2; up.withUnsafeBytes { swell.replace(region: MTLRegionMake2D(0, 0, m, m), mipmapLevel: 0, slice: at, withBytes: $0.baseAddress!, bytesPerRow: m * 8, bytesPerImage: m * m * 8) } }
             slots[c] = (at, turn)
         }
         ready = []
     }
 
-    /// 四格：形状、离笔画边多远、糊开一点、糊开很多；再缩三级
-    private static func draw(_ c: Character, _ font: UIFont) -> [UInt8] {
+    /// 四格：形状、离笔画边多远、糊开一点、糊开很多；再缩三级。金另要一张鼓起来的面，up 是字号
+    private static func draw(_ c: Character, _ font: UIFont, _ up: Float) -> ([UInt8], [UInt16]) {
         let n = side, big = font.withSize(em * 0.92)
         var raw = [UInt8](repeating: 0, count: n * n)
         raw.withUnsafeMutableBytes { p in
             guard let g = CGContext(data: p.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
             let l = CTLineCreateWithAttributedString(NSAttributedString(string: String(c), attributes: [.font: big, .foregroundColor: UIColor.white])), b = CTLineGetImageBounds(l, g)
-            let mark = "，。、；：？！,.;:?!…—".contains(c), adv = CTLineGetTypographicBounds(l, nil, nil, nil)
+            let mark = marks.contains(c), adv = CTLineGetTypographicBounds(l, nil, nil, nil)
             g.textPosition = mark ? CGPoint(x: (CGFloat(n) - adv) / 2, y: CGFloat(n) / 2 - em * 0.38) : CGPoint(x: CGFloat(n) / 2 - b.midX, y: CGFloat(n) / 2 - b.midY)
             CTLineDraw(l, g)
         }
@@ -99,7 +114,10 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
             for y in 0..<h { for x in 0..<h { for k in 0..<4 { let i = (y * 2 * m + x * 2) * 4 + k; next[(y * h + x) * 4 + k] = UInt8((Int(was[i]) + Int(was[i + 4]) + Int(was[i + m * 4]) + Int(was[i + m * 4 + 4]) + 2) / 4) } } }
             all += next; was = next; m = h
         }
-        return all
+        guard up > 0 else { return (all, []) }
+        var a4 = [UInt16](repeating: 0, count: n * n), b4 = [UInt8](repeating: 0, count: n * n)
+        relief(raw, Int32(n), up * 2.975 / Float(em), UInt32(c.unicodeScalars.first!.value) &+ 7, 1, &a4, &b4)
+        return (all, a4)
     }
 
     // MARK: 画
@@ -113,12 +131,20 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
 
     func draw(in view: MTKView) {
         guard let queue, let pipe, let sheet, bounds.width > 60, let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let cb = queue.makeCommandBuffer() else { return }
-        turn += 1; frames += 1; settle(); air.cool()
+        turn += 1; frames += 1; settle(); air.cool(); air.refit()
         let t = CACurrentMediaTime(); var dt = min(0.05, max(0, t - last)); last = t
         if let m = Self.moment { dt = min(dt, max(0, m - air.now)) }
         let busy = air.tick(dt), now = air.now
-        var g: [Glyph] = [], waiting = false; let s = Float(air.glyph)
+        var g: [Glyph] = [], waiting = false, drops: [Drop] = [], id = 0; let s = Float(air.glyph), glass = air.face == .glass
         func put(_ c: Character, _ x: Double, _ y: Double, _ size: Float, _ born: Double, _ gone: Double, _ seed: Double, _ trace: Double) {
+            if glass {
+                guard melt(c) else { waiting = true; return }
+                guard x > -100 else { return }
+                func e(_ t: Double) -> Double { let u = min(1, max(0, t)); return u * u * (3 - 2 * u) }
+                let m = gone >= 0 ? e(gone / 1.7) : 1 - e(born / 1.05), k = Air.gentle ? 0 : Int((m * Double(Melt.steps)).rounded())
+                if Air.gentle ? m < 0.99 : k < Melt.steps { drops.append(Drop(id: id * 2 + (Double(size) < air.glyph * 0.95 ? 1 : 0), char: c, x: x, y: y, size: Double(size), step: k, fade: Air.gentle ? ((1 - m) * 20).rounded() / 20 : 1)) }
+                return
+            }
             guard let k = slot(c) else { waiting = true; return }
             // 减弱动态效果的时候只淡入淡出，不洇也不流
             g.append(Glyph(at: SIMD2(Float(x), Float(y)), size: size, born: Float(Air.gentle ? 9 : born), gone: Float(Air.gentle && gone >= 0 ? gone + 2 : gone), seed: Float(seed), trace: Float(trace), slice: Float(k)))
@@ -126,35 +152,46 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
         func one(_ b: Air.Bit) {
             guard let a = b.born, a <= now else { if b.born != nil { waiting = true }; return }
             let tr = air.trace(b), gone = b.out.map { now - $0 } ?? -1
-            if gone > air.look.life, tr <= 0 { return }
+            if gone > air.face.life, tr <= 0 || glass { return }
             let p = air.spot(b); put(b.char, p.x, p.y, s, now - a, gone, b.seed, tr)
             if let m = b.mark, m != " " { put(m, p.x + air.glyph * 0.5, p.y + air.glyph * 0.42, s * 0.8, now - a, gone, b.seed + 5, tr) }
         }
-        if let i = air.aiming { let p = air.mark(i), c = Array("静心看这里")[i]; put(c, p.x, p.y, s, air.aimed + 0.4, -1, 3, 1) }
+        if let i = air.aiming { let p = air.mark(i), c = Array("静心看这里")[i]; id = 9_000_000 + i; put(c, p.x, p.y, s, air.aimed + 0.4, -1, 3, 1) }
         else {
-            for i in air.window where !air.ended || air.kept.contains(air.bits[i].line) || air.bits[i].out != nil { one(air.bits[i]) }
-            air.mine.forEach(one); air.ghosts.forEach(one)
+            for i in air.window where !air.ended || air.kept.contains(air.bits[i].line) || air.bits[i].out != nil { id = i; one(air.bits[i]) }
+            for (i, b) in air.mine.enumerated() { id = 5_000_000 + i; one(b) }; for b in air.ghosts { id = 6_000_000 + Int(b.seed * 10000); one(b) }
             // 后面几个字先备着
-            for i in air.window.suffix(18) { _ = slot(air.bits[i].char); if let m = air.bits[i].mark, m != " " { _ = slot(m) } }
+            for i in air.window.suffix(18) { let b = air.bits[i]; if glass { _ = melt(b.char); if let m = b.mark, m != " " { _ = melt(m) } } else { _ = slot(b.char); if let m = b.mark, m != " " { _ = slot(m) } } }
         }
-        rings()
+        rings(); air.show(drops)
         if !g.isEmpty, let ib = device?.makeBuffer(bytes: g, length: g.count * MemoryLayout<Glyph>.stride), let enc = cb.makeRenderCommandEncoder(descriptor: pass) {
-            var u = SIMD4<Float>(Float(bounds.width), Float(bounds.height), Float(contentScaleFactor), air.look.number)
-            enc.setRenderPipelineState(pipe); enc.setVertexBuffer(ib, offset: 0, index: 0); enc.setVertexBytes(&u, length: 16, index: 1); enc.setFragmentBytes(&u, length: 16, index: 1); enc.setFragmentTexture(sheet, index: 0)
+            var u = SIMD4<Float>(Float(bounds.width), Float(bounds.height), Float(contentScaleFactor), air.face.number)
+            enc.setRenderPipelineState(pipe); enc.setVertexBuffer(ib, offset: 0, index: 0); enc.setVertexBytes(&u, length: 16, index: 1); enc.setFragmentBytes(&u, length: 16, index: 1); enc.setFragmentTexture(sheet, index: 0); enc.setFragmentTexture(swell ?? sheet, index: 1)
             enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: g.count); enc.endEncoding()
         } else { cb.makeRenderCommandEncoder(descriptor: pass)?.endEncoding() }
         cb.present(drawable); cb.commit()
-        let hot = ProcessInfo.processInfo.isLowPowerModeEnabled || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue, fps = hot || air.seeing ? 30 : 60
+        let hot = Air.tired, fps = hot || air.seeing || glass ? 30 : 60
         if preferredFramesPerSecond != fps { preferredFramesPerSecond = fps }
         accessibilityLabel = air.bits.isEmpty ? "" : String(air.bits[air.window].filter { $0.born != nil && $0.out == nil }.map(\.char)) + String(air.mine.map(\.char))
-        accessibilityValue = "\(air.reached)|\(air.kept.count)|\(air.ended ? "end" : air.paused ? "stop" : "read")|\(frames)"
+        accessibilityValue = "\(air.reached)|\(air.kept.count)|\(air.ended ? "end" : air.paused ? "stop" : "read")|\(frames)|\(air.drops.count)|\(Self.weight)"
         if !busy, !waiting, making.isEmpty, ready.isEmpty { isPaused = true }
     }
+
+    #if DEBUG
+    /// 占了多少内存，几兆。给测试看
+    private static var weight: Int {
+        var i = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
+        let ok = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+        return ok == KERN_SUCCESS ? Int(i.phys_footprint >> 20) : 0
+    }
+    #else
+    private static let weight = 0
+    #endif
 
     /// 留下的句子旁边点着朱圈
     private func rings() {
         let p = UIBezierPath(), r = CGFloat(air.glyph) * 0.055
-        if !air.ended { for i in air.window where air.kept.contains(air.bits[i].line) { let b = air.bits[i]; p.append(UIBezierPath(arcCenter: CGPoint(x: b.x + air.glyph * 0.72, y: b.y), radius: r + 1.5, startAngle: 0, endAngle: .pi * 2, clockwise: true)) } }
+        if !air.ended { for i in air.window where air.held.contains(air.bits[i].line) { let b = air.bits[i]; p.append(UIBezierPath(arcCenter: CGPoint(x: b.x + air.glyph * 0.72, y: b.y), radius: r + 1.5, startAngle: 0, endAngle: .pi * 2, clockwise: true)) } }
         let path = p.isEmpty ? nil : p.cgPath; guard path != ring.path else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         ring.path = path; ring.strokeColor = UIColor(red: 0.78, green: 0.26, blue: 0.18, alpha: 0.9).cgColor
@@ -174,9 +211,10 @@ struct AirScreen: View {
     @State private var tools = false
 
     var body: some View {
-        let light = air.look.dark
+        let light = dark
         ZStack(alignment: .bottom) {
             ground
+            if air.face == .glass { AirGlass(air: air) }
             AirPaper(air: air).ignoresSafeArea()
             VStack(spacing: 10) {
                 if !air.said.isEmpty { Text(air.said).font(Kit.font(15)).foregroundStyle(light ? Color.white.opacity(0.72) : Kit.ink.opacity(0.72)).multilineTextAlignment(.center).padding(.horizontal, 30).transition(.opacity).accessibilityIdentifier("空灵说明") }
@@ -196,20 +234,22 @@ struct AirScreen: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
+    private var dark: Bool { switch air.face { case .ink: false; case .gold: true; case .glass: air.scene.dark } }
+    private var line: Color { dark ? Color(red: 0.93, green: 0.84, blue: 0.64) : Kit.red }
     private var ground: some View {
         GeometryReader { g in
-            Image(uiImage: Self.photo(air.look)).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped()
-                .overlay { if air.look == .water { Color.black.opacity(0.06) } }
+            Image(uiImage: Self.photo(air.face == .ink ? "paper-new" : air.face == .gold ? "lacquer-shell" : air.scene.file)).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped()
         }.ignoresSafeArea().allowsHitTesting(false)
     }
-    private static var photos: [Air.Look: UIImage] = [:]
-    private static func photo(_ l: Air.Look) -> UIImage {
-        if let i = photos[l] { return i }
-        let i = Photos.image(Library.folder.appending(path: "\(l.ground)/base.jpg")).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage(); photos[l] = i; return i
+    private static var photos: [String: UIImage] = [:]
+    private static func photo(_ n: String) -> UIImage {
+        if let i = photos[n] { return i }
+        let u = Bundle.main.url(forResource: n, withExtension: "jpg") ?? Library.folder.appending(path: "\(n)/base.jpg")
+        let i = Photos.image(u).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage(); photos[n] = i; return i
     }
 
     private func mark(_ name: String, _ t: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Text(t).font(Kit.font(18)).foregroundStyle(air.look.dark ? Color(red: 0.86, green: 0.72, blue: 0.46) : Kit.red).frame(width: 34, height: 34).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(air.look.dark ? Color(red: 0.86, green: 0.72, blue: 0.46) : Kit.red, lineWidth: 1.2)).frame(width: 48, height: 48).contentShape(.rect) }
+        Button(action: act) { Text(t).font(Kit.font(18)).foregroundStyle(line).frame(width: 34, height: 34).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(line, lineWidth: 1.2)).frame(width: 48, height: 48).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityLabel(name).accessibilityIdentifier(name)
     }
 
@@ -217,6 +257,7 @@ struct AirScreen: View {
         @Bindable var air = air
         return VStack(spacing: 4) {
             HStack(spacing: 0) { ForEach(Air.Look.allCases) { l in pick(l.rawValue, air.look == l, "质感-") { air.look = l } } }
+            if air.look == .glass { HStack(spacing: 0) { ForEach(Air.Scene.allCases) { s in pick(s.rawValue, air.scene == s, "景-") { air.scene = s } } } }
             Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
             HStack(spacing: 0) { ForEach(Air.Way.allCases) { w in pick(w.rawValue, air.way == w, "读法-") { air.choose(w) }.opacity(w == .eyes && !Air.canSee ? 0.4 : 1) } }
             if air.way == .auto {

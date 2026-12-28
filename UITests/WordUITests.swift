@@ -755,9 +755,11 @@ final class WordUITests: XCTestCase {
         var air: XCUIElement { app.otherElements["空灵"] }
         func v(_ i: Int) -> String { (air.value as? String ?? "").components(separatedBy: "|")[safe: i] ?? "" }
         func pick(_ n: String...) { app.buttons["质感和读法"].tap(); sleep(1); for x in n { app.buttons[x].tap(); sleep(1) }; app.buttons["空灵-收起"].tap() }
-        for (i, l) in ["墨"].enumerated() {
+        for (i, l) in ["墨", "金", "琉璃"].enumerated() {
             for (k, m) in ["2.2", "9.5"].enumerated() { open(["-moment", m]); pick("质感-\(l)"); sleep(14); shot("g\(i)-\(l)-\(k == 0 ? "浮出来" : "散到一半")"); print("空灵", l, m, air.label, air.value ?? "") }
         }
+        for w in ["青山", "晚霞"] { open(["-moment", "7"]); pick("质感-琉璃", "景-\(w)"); sleep(14); shot("g2-琉璃-\(w)"); print("空灵 景", w, air.value ?? "") }
+        pick("质感-墨")
         open([]); sleep(4); app.buttons["质感和读法"].tap(); sleep(1); shot("g3-开关"); app.sliders["空灵快慢"].adjust(toNormalizedSliderPosition: 1); app.buttons["空灵-收起"].tap(); sleep(6)
         at(0.5, 0.75).tap(); sleep(3); print("空灵 点了停", air.value ?? ""); shot("g3-停住"); XCTAssertEqual(v(2), "stop"); sleep(8); let a = v(3); sleep(3); print("空灵 停住", a, v(3), air.value ?? ""); XCTAssertEqual(v(3), a, "停住了还在画"); let w = v(0); at(0.5, 0.75).tap(); sleep(3); XCTAssertNotEqual(v(0), w)
         // 留一句，读到完，接着写
@@ -765,6 +767,25 @@ final class WordUITests: XCTestCase {
         for _ in 0..<60 where v(2) != "end" { sleep(2) }; XCTAssertEqual(v(2), "end", "没读完 \(air.value ?? "")"); sleep(4); shot("g4-读完")
         at(0.5, 0.5).tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(1); app.typeText("夜里又读了一遍"); sleep(6); shot("g5-接着写"); XCTAssertTrue(air.label.contains("夜里又读了一遍"), air.label)
         app.buttons["写好了"].tap(); sleep(2); app.buttons["回到书里"].tap(); sleep(4); shot("g6-出来"); app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["看全部"].tap(); sleep(4); XCTAssertTrue(book("夜里又读了一遍").exists, "没存成新的一卷"); shot("g7-看全部")
+    }
+
+    /// 琉璃连着化开：从头放到读完，不许退出去，也不许越占越多；停住以后不再换画面
+    func testGlass() {
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()
+        let air = app.otherElements["空灵"]; XCTAssertTrue(air.waitForExistence(timeout: 20))
+        func v() -> [String] { (air.value as? String ?? "").components(separatedBy: "|") }
+        app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); sleep(1); app.buttons["空灵-收起"].tap(); sleep(4)
+        let t0 = Date(); var top = 0, most = 0, first = 0
+        for k in 0..<150 {
+            XCTAssertEqual(app.state, .runningForeground, "退出去了，放了 \(Int(Date().timeIntervalSince(t0))) 秒"); guard app.state == .runningForeground else { return }
+            let x = v(); guard x.count > 5 else { continue }; let m = Int(x[5]) ?? 0; if k == 3 { first = m }; top = max(top, m); most = max(most, Int(x[4]) ?? 0)
+            if k % 4 == 0 { print("琉璃", Int(Date().timeIntervalSince(t0)), "秒", x) }; if k % 12 == 6 { shot("h-琉璃-\(k)") }
+            if x[2] == "end" { break }; sleep(2)
+        }
+        print("琉璃 放完", v(), "开头", first, "最多", top, "同时几个字", most); XCTAssertEqual(v()[safe: 2] ?? "", "end"); XCTAssertLessThan(top, first + 220, "越占越多")
+        sleep(6); let a = v(); sleep(5); XCTAssertEqual(v()[safe: 3], a[safe: 3], "读完了还在画"); shot("h-琉璃-读完")
+        app.buttons["回到书里"].tap(); sleep(3); XCTAssertTrue(app.buttons["离开沉浸阅读"].exists); app.buttons["离开沉浸阅读"].tap(); sleep(2); XCTAssertTrue(app.buttons["沉浸阅读"].exists, "出不来")
+    }
 
     /// 目录里的按钮点一下字就变，纸条跟着收走：原来那块地方什么都不能留下，不挡「沉」，也不替人按
     func testStuck() {

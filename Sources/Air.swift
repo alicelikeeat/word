@@ -3,23 +3,33 @@ import MetalKit
 import SwiftUI
 import UIKit
 
-/// 空灵模式：一片静纸，字一个个浮出来，读过一个个散掉。三种质感：墨、金、水。
+/// 空灵模式：一片静纸，字一个个浮出来，读过一个个散掉。三种质感：墨、金、琉璃。
 /// 跟着读有三种办法：自己走、手指当眼睛、前置摄像头看眼睛。原文一个字不动
 @Observable
 final class Air: NSObject, Identifiable {
-    enum Look: String, CaseIterable, Identifiable { case ink = "墨", gold = "金", water = "水"; var id: String { rawValue }
-        var number: Float { switch self { case .ink: 0; case .gold: 1; case .water: 2 } }
-        var ground: String { switch self { case .ink: "paper-new"; case .gold: "indigo-gold"; case .water: "stele" } }
-        var dark: Bool { self == .gold }
+    enum Look: String, CaseIterable, Identifiable { case ink = "墨", gold = "金", glass = "琉璃"; var id: String { rawValue }
+        var number: Float { switch self { case .ink: 0; case .gold: 1; case .glass: 2 } }
         /// 散完要几秒
-        var life: Double { switch self { case .ink: 3.9; case .gold: 4.0; case .water: 4.4 } } }
+        var life: Double { switch self { case .ink: 3.9; case .gold: 3.4; case .glass: 1.9 } } }
+    /// 琉璃后面的景。disc：月亮或太阳在画上的哪里、多大，字要躲开它
+    enum Scene: String, CaseIterable, Identifiable { case night = "夜月", hills = "青山", dusk = "晚霞"; var id: String { rawValue }
+        var file: String { switch self { case .night: "scene-yue"; case .hills: "scene-shan"; case .dusk: "scene-xia" } }
+        var tint: Double { switch self { case .night: 0.24; case .hills: 0.34; case .dusk: 0.28 } }
+        var dark: Bool { self != .hills }
+        var disc: (x: Double, y: Double, r: Double) { switch self { case .night: (0.68, 0.167, 0.093); case .hills: (0.69, 0.153, 0.075); case .dusk: (0.32, 0.314, 0.097) } } }
     enum Way: String, CaseIterable, Identifiable { case auto = "自己走", hand = "手指", eyes = "眼睛"; var id: String { rawValue } }
 
     struct Bit { var char: Character, mark: Character?, at: Int, line: Int, k: Int, n: Int; var x = 0.0, y = 0.0; var born: Double?, out: Double?; var seed = 0.0, fade = 0.0; var mine = false; var move: (x: Double, y: Double, t: Double)? }
 
     // MARK: 界面看得见的
 
-    var look = Look(rawValue: UserDefaults.standard.string(forKey: "air-look") ?? "") ?? .ink { didSet { UserDefaults.standard.set(look.rawValue, forKey: "air-look"); view?.wake() } }
+    var look = Look(rawValue: UserDefaults.standard.string(forKey: "air-look") ?? "") ?? .ink { didSet { UserDefaults.standard.set(look.rawValue, forKey: "air-look"); refit(); view?.wake() } }
+    var scene = Scene(rawValue: UserDefaults.standard.string(forKey: "air-scene") ?? "") ?? .night { didSet { UserDefaults.standard.set(scene.rawValue, forKey: "air-scene"); relay(); view?.wake() } }
+    /// 眼前真的用着的质感：开了「降低透明度」、省着电、手机热了，琉璃先换成墨
+    private(set) var face = Look.ink
+    /// 琉璃字这一刻的样子，和每个字化开的那几十级
+    fileprivate(set) var drops: [Drop] = []
+    fileprivate(set) var melts: [Character: Melt] = [:]
     private(set) var way = Way.auto
     /// 一秒走几个字
     var speed = UserDefaults.standard.object(forKey: "air-speed") as? Double ?? 3.2 { didSet { UserDefaults.standard.set(speed, forKey: "air-speed") } }
@@ -34,11 +44,17 @@ final class Air: NSObject, Identifiable {
     static var canSee: Bool { ARFaceTrackingConfiguration.isSupported }
 
     @ObservationIgnored weak var view: AirView?
-    let title: String, chars: [Character], font: UIFont
+    let title: String, chars: [Character], own: UIFont
+    /// 墨用书自己的字；金和琉璃要笔画厚的才立得住
+    var font: UIFont { switch face { case .ink: own; case .gold: Multiverse.face("duobao").font(60); case .glass: Multiverse.face("mashan").font(60) } }
     @ObservationIgnored private(set) var bits: [Bit] = []
     @ObservationIgnored private(set) var mine: [Bit] = []
     @ObservationIgnored private(set) var ghosts: [Bit] = []
     @ObservationIgnored private(set) var kept: Set<Int> = []
+    /// 留下的里头，还占着一列的那几句；占不下的先收着，读完再摆出来
+    @ObservationIgnored private(set) var held: [Int] = []
+    /// 每一句坐在第几列，同一列上一句、下一句是谁
+    @ObservationIgnored private var seats: [Int] = [], under: [Int] = [], over: [Int] = []
     @ObservationIgnored private var lines: [[Phrase.Bit]] = []
     @ObservationIgnored private var track = Track()
     @ObservationIgnored private var spots: [Track.Spot] = []
@@ -50,6 +66,8 @@ final class Air: NSObject, Identifiable {
     @ObservationIgnored private var size = CGSize.zero
     @ObservationIgnored private(set) var step = 56.0
     @ObservationIgnored private(set) var cols = 4
+    /// 几列字的正中
+    @ObservationIgnored private var mid = 0.0
     @ObservationIgnored private(set) var pitch = 96.0
     @ObservationIgnored private(set) var glyph = 48.0
     @ObservationIgnored private var hush: Task<Void, Never>?
@@ -60,30 +78,68 @@ final class Air: NSObject, Identifiable {
     @ObservationIgnored private var away = 0.0
 
     /// chars：这一章从眼前读到的地方起。from：头一个字在原文的哪里
-    init(title: String, chars: [Character], font: UIFont) { self.title = title; self.chars = chars; self.font = font; super.init() }
+    init(title: String, chars: [Character], font: UIFont) { self.title = title; self.chars = chars; own = font; super.init(); face = fit }
 
     static var gentle: Bool { UIAccessibility.isReduceMotionEnabled }
+
+    private var fit: Look { look == .glass && (UIAccessibility.isReduceTransparencyEnabled || Self.tired) ? .ink : look }
+    static var tired: Bool { ProcessInfo.processInfo.isLowPowerModeEnabled || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue }
+    /// 换了质感，或者手机热了：字重新站位
+    func refit() {
+        let f = fit; guard f != face else { return }
+        face = f; drops = []; view?.renew(); relay()
+        if f != look { say(UIAccessibility.isReduceTransparencyEnabled ? "系统开着「降低透明度」，琉璃先换成墨" : "手机热了或者在省电，琉璃先换成墨", 4) }
+    }
+    func show(_ d: [Drop]) { if d != drops { drops = d } }
+    func hold(_ c: Character, _ m: Melt) {
+        // 一个字几十条轮廓，攒多了占地方：眼前用不着的先扔掉
+        if melts.count >= 90 { let live = Set(bits[window].filter { !ended || kept.contains($0.line) }.flatMap { [$0.char, $0.mark ?? " "] } + mine.map(\.char)); melts = melts.filter { live.contains($0.key) } }
+        melts[c] = m
+    }
+    func forget() { melts = [:] }
 
     // MARK: 排
 
     /// 一句一列，列和列隔得开，高低错落。屏幕上只放几列，前面的散了，后面的再浮出来
     func lay(_ s: CGSize) {
         guard s.width > 60, s.height > 200, s != size else { return }
-        let first = size == .zero; size = s
-        let top = 84.0, low = 120.0, h = Double(s.height) - top - low, w = Double(s.width)
-        step = min(58, h / 9.4); glyph = step * 0.86; cols = max(3, min(7, Int((w - 40) / 92))); pitch = min((w - 40) / Double(cols), 128)
+        size = s; relay()
+    }
+    private func relay() {
+        guard size != .zero else { return }
+        let first = lines.isEmpty, s = size, top = 84.0, low = 120.0, h = Double(s.height) - top - low, w = Double(s.width)
+        step = min(face == .ink ? 58 : 72, h / 9.4); glyph = step * 0.86; mid = w / 2
+        if face == .glass {
+            // 字躲开月亮和太阳：站在它让出来的那一侧
+            let k = max(w / 1000, Double(s.height) / 1500), d = scene.disc, x = w / 2 + (d.x - 0.5) * 1000 * k, r = d.r * 1000 * k, left = x - r > w - x - r, a = left ? 14 : x + r, b = left ? x - r : w - 14
+            cols = max(1, min(4, Int((b - a) / (glyph * 1.7)))); pitch = min((b - a) / Double(cols), glyph * 2.3); mid = (a + b) / 2
+        } else { cols = max(3, min(face == .ink ? 7 : 5, Int((w - 40) / (face == .ink ? 92 : 112)))); pitch = min((w - 40) / Double(cols), face == .ink ? 128 : 150) }
         if first {
             lines = Phrase.split(chars, most: 9)
             bits = lines.enumerated().flatMap { f, l in l.enumerated().map { k, b in Bit(char: b.char, mark: b.mark, at: b.at, line: f, k: k, n: l.count, seed: (Double(f) * 7.31 + Double(k) * 3.17).truncatingRemainder(dividingBy: 40)) } }
         }
-        for i in bits.indices { let p = place(bits[i].line, bits[i].k, bits[i].n); bits[i].x = p.x; bits[i].y = p.y }
-        spots = bits.map { .init(x: $0.x, y: $0.y, line: $0.line) }; track.step = step
+        if !ended { held = []; seat(0) }; track.step = step
         if first { track = Track(sigma: 8, step: step); say("字会自己浮出来，读过就散。点一下纸停住，点一句把它留下", 6) }
         if ended { gather() }
     }
+    /// 从第几句起，一句句轮着往空着的列里坐；留下的那几句占着的列让开
+    private func seat(_ from: Int) {
+        if seats.count != lines.count { seats = [Int](repeating: 0, count: lines.count); under = [Int](repeating: -1, count: lines.count); over = [Int](repeating: .max, count: lines.count) }
+        let full = Set(held.map { seats[$0] }), free = (0..<cols).filter { !full.contains($0) }; guard !free.isEmpty else { return }
+        var last = [Int: Int](), c = from > 0 ? seats[from - 1] : cols - 1
+        for f in max(0, from - cols * 3)..<from { last[seats[f]] = f; if over[f] >= from { over[f] = .max } }
+        for f in from..<lines.count {
+            repeat { c = (c + 1) % cols } while full.contains(c)
+            seats[f] = c; under[f] = last[c] ?? -1; if let b = last[c] { over[b] = f }; over[f] = .max; last[c] = f
+        }
+        for i in bits.indices where bits[i].line >= from { let p = place(bits[i].line, bits[i].k, bits[i].n); bits[i].x = p.x; bits[i].y = p.y }
+        spots = bits.map { .init(x: $0.x, y: $0.y, line: $0.line) }
+    }
+    /// 还没浮出来的那些重新坐
+    private func reseat() { if let i = window.first(where: { bits[$0].born == nil }) { let l = bits[i].line + (bits[i].k > 0 ? 1 : 0); if l < lines.count { seat(l) } } }
     private func place(_ f: Int, _ k: Int, _ n: Int) -> (x: Double, y: Double) {
-        let c = f % cols, gap = [0, 0.55, 0.2, 0.8, 0.35][f % 5], room = max(0, Double(size.height) - 204 - Double(n) * step), wide = Double(cols) * pitch
-        return ((Double(size.width) + wide) / 2 - (Double(c) + 0.5) * pitch, 84 + min(room, step * 4) * gap * 0.8 + (Double(k) + 0.5) * step)
+        let c = seats[f], gap = [0, 0.55, 0.2, 0.8, 0.35][f % 5], room = max(0, Double(size.height) - 204 - Double(n) * step), wide = Double(cols) * pitch
+        return (mid + wide / 2 - (Double(c) + 0.5) * pitch, 84 + min(room, step * 4) * gap * 0.8 + (Double(k) + 0.5) * step)
     }
 
     // MARK: 每一刻
@@ -93,11 +149,11 @@ final class Air: NSObject, Identifiable {
         now += dt
         if aiming != nil { aim(dt); return true }
         if !ended { read(dt) }
-        for i in ghosts.indices.reversed() where now - (ghosts[i].out ?? now) > look.life { ghosts.remove(at: i) }
+        for i in ghosts.indices.reversed() where now - (ghosts[i].out ?? now) > face.life { ghosts.remove(at: i) }
         return (!ended && (way == .auto ? !paused : way == .eyes || finger != nil)) || busy
     }
     private var busy: Bool {
-        func on(_ b: Bit) -> Bool { b.born.map { now - $0 < 4.5 } == true && b.out == nil || b.out.map { now - $0 < look.life + 1.4 } == true || b.move.map { now - $0.t < 1.7 } == true }
+        func on(_ b: Bit) -> Bool { b.born.map { now - $0 < 4.5 } == true && b.out == nil || b.out.map { now - $0 < face.life + 1.4 } == true || b.move.map { now - $0.t < 1.7 } == true }
         return bits[window].contains(where: on) || mine.contains(where: on) || !ghosts.isEmpty
     }
     /// 眼前可能还看得见的那些字；一章几千个字，别每一刻都从头看
@@ -112,8 +168,10 @@ final class Air: NSObject, Identifiable {
         guard n > 0 else { finish(); return }
         if way == .auto {
             guard !paused else { return }
-            if rest > 0 { rest -= dt } else {
-                let i = min(n - 1, Int(track.p)); track.p = min(Double(n) + 0.99, track.p + dt * speed)
+            let i = min(n - 1, Int(track.p))
+            // 这个字还没浮出来，就等它
+            if rest > 0 { rest -= dt } else if track.p >= Double(n) || bits[i].born.map({ now - $0 > 0.35 }) == true {
+                track.p = min(Double(n) + 0.99, track.p + dt * (face == .glass ? min(speed, 4) : speed))
                 if Int(track.p) > i, bits[i].k == bits[i].n - 1 { rest = bits[i].mark.map(Phrase.full.contains) == true ? 2.1 / speed + 0.25 : 1.2 / speed + 0.1 }
             }
         } else {
@@ -128,14 +186,16 @@ final class Air: NSObject, Identifiable {
             if stare > max(1.3, 2.5 * Double(b.n) / track.pace), track.p < Double(n - 1) { stare = -2; keep(b.line, true) }
         }
         track.settle(min(n, Int(track.p) + 30), now)
+        // 留下的那句离得太远了，先收着，把那一列让出来
+        if let h = held.first, window.lowerBound > 0, bits[window.lowerBound].line > h - 2 { held.removeFirst(); for i in window where bits[i].line == h { bits[i].out = now }; reseat() }
         for i in window {
             guard !kept.contains(bits[i].line) else { continue }
             if track.gone.contains(i) { if bits[i].born != nil, bits[i].out == nil { bits[i].out = now } }
             else if bits[i].out != nil { bits[i].out = nil; bits[i].fade = 0; bits[i].born = now - 0.15 }          // 回头看，又浮出来
             else if bits[i].born == nil, Double(i) <= track.shown {
                 // 前面那几个字散开以后，同一处才浮出新的
-                let under = bits[i].line - cols, taken = window.contains { bits[$0].line == under && !kept.contains(under) && bits[$0].born != nil && (bits[$0].out == nil || now - bits[$0].out! < 1.3) }
-                if !taken || track.p > Double(i) - 1.5 { bits[i].born = now }
+                let u = under[bits[i].line], taken = u >= 0 && !held.contains(u) && window.contains { bits[$0].line == u && bits[$0].born != nil && (bits[$0].out == nil || now - bits[$0].out! < 1.3) }
+                if !taken || track.p > Double(i) - 1.5 && way != .auto { bits[i].born = now }
             }
         }
         if track.p >= Double(n) + 0.5, bits[window].allSatisfy({ kept.contains($0.line) || $0.out.map { now - $0 > 1.6 } == true }) { finish() }
@@ -149,12 +209,14 @@ final class Air: NSObject, Identifiable {
     /// 读完：留下的句子聚到一起
     private func gather() {
         let fs = kept.sorted(), rows = fs.count + (mine.last.map { $0.line + 1 } ?? 0), show = max(1, min(cols, rows)), skip = max(0, rows - cols)
+        // 先收着的那几句，这时候再浮出来
+        for i in bits.indices where kept.contains(bits[i].line) && (bits[i].born == nil || bits[i].out != nil) { bits[i].born = nil; bits[i].out = nil }
         func to(_ b: inout Bit, _ row: Int) {
-            let r = row - skip, x = r < 0 ? Double(size.width) + 200 : Double(size.width) / 2 + (Double(show) / 2 - Double(r) - 0.5) * pitch, y = 110 + (Double(b.k) + 0.5) * step
+            let r = row - skip, x = r < 0 ? Double(size.width) + 200 : mid + (Double(show) / 2 - Double(r) - 0.5) * pitch, y = 110 + (Double(b.k) + 0.5) * step
             if b.born != nil, b.x != x || b.y != y { b.move = (b.x, b.y, now + Double(b.k) * 0.05) }
             b.x = x; b.y = y
         }
-        for i in bits.indices { if let r = fs.firstIndex(of: bits[i].line) { to(&bits[i], r) } }
+        for i in bits.indices { if let r = fs.firstIndex(of: bits[i].line) { to(&bits[i], r); if bits[i].born == nil { bits[i].born = now + 0.6 + Double(bits[i].k) * 0.08 } } }
         for i in mine.indices { to(&mine[i], fs.count + mine[i].line) }
     }
     /// 这一刻画在哪里
@@ -166,7 +228,7 @@ final class Air: NSObject, Identifiable {
     func trace(_ b: Bit) -> Double {
         let cur = bits.isEmpty ? 0 : bits[max(0, min(bits.count - 1, Int(track.p)))].line
         guard let o = b.out else { return 1 }
-        guard ended || cur - b.line >= cols - 1 else { return 1 }
+        guard ended || b.mine || over[b.line] <= cur + 1 else { return 1 }
         return max(0, 1 - max(0, now - o - 2.2) / 1.2)
     }
 
@@ -174,8 +236,17 @@ final class Air: NSObject, Identifiable {
 
     func keep(_ f: Int, _ on: Bool) {
         guard on != kept.contains(f) else { return }
-        if on { kept.insert(f); for i in window where bits[i].line == f { if bits[i].out != nil || bits[i].born == nil { bits[i].born = now }; bits[i].out = nil } } else { kept.remove(f) }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred(); say(on ? "这一句留下，不散" : "放它走", 2.4); view?.wake()
+        var room = true
+        if on {
+            kept.insert(f)
+            // 它那一列已经有后面的字坐下了，就先收着
+            if over[f] < lines.count, bits[window].contains(where: { $0.line == over[f] && $0.born != nil }) { room = false } else {
+                held.append(f); for i in window where bits[i].line == f { if bits[i].out != nil || bits[i].born == nil { bits[i].born = now }; bits[i].out = nil }
+                if held.count > (cols > 2 ? cols - 2 : cols > 1 ? 1 : 0) { let old = held.removeFirst(); for i in window where bits[i].line == old && bits[i].out == nil { bits[i].out = now }; room = old != f }
+            }
+        } else { kept.remove(f); held.removeAll { $0 == f } }
+        reseat()
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(); say(on ? room ? "这一句留下，不散" : "这一句收下了，读完摆出来" : "放它走", 2.4); view?.wake()
     }
     func tapped(_ p: CGPoint) {
         if aiming != nil { return }

@@ -5,11 +5,11 @@ using namespace metal;
 constant float AN = 256., AE = 140., AP = AN / AE;                      // 图边长、字身、整张比字身大几倍
 
 struct AirGlyph { float2 at; float size, born, gone, seed, trace, slice; };
-struct AirV { float4 pos [[position]]; float2 v; float born [[flat]]; float gone [[flat]]; float seed [[flat]]; float trace [[flat]]; float slice [[flat]]; float px [[flat]]; };
+struct AirV { float4 pos [[position]]; float2 v; float born [[flat]]; float gone [[flat]]; float seed [[flat]]; float trace [[flat]]; float slice [[flat]]; float px [[flat]]; float2 at [[flat]]; };
 
 vertex AirV airV(uint vid [[vertex_id]], uint iid [[instance_id]], const device AirGlyph *g [[buffer(0)]], constant float4 &view [[buffer(1)]]) {
     AirGlyph a = g[iid]; float2 c = float2(vid & 1, vid >> 1), p = a.at + (c - .5) * a.size * AP; AirV o;
-    o.pos = float4(p.x / view.x * 2. - 1., 1. - p.y / view.y * 2., 0, 1); o.v = c; o.born = a.born; o.gone = a.gone; o.seed = a.seed; o.trace = a.trace; o.slice = a.slice; o.px = 1. / (a.size * view.z); return o;
+    o.pos = float4(p.x / view.x * 2. - 1., 1. - p.y / view.y * 2., 0, 1); o.v = c; o.born = a.born; o.gone = a.gone; o.seed = a.seed; o.trace = a.trace; o.slice = a.slice; o.px = 1. / (a.size * view.z); o.at = a.at; return o;
 }
 
 static float ah(float2 p) { p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -17,9 +17,21 @@ static float an(float2 p) { float2 i = floor(p), f = fract(p); f = f * f * f * (
 static float af(float2 p) { return an(p) * .62 + an(p * 2.13 + 7.7) * .28 + an(p * 4.3 + 3.1) * .1; }
 static float2 curl(float2 p) { float e = .06, a = af(p + float2(0, e)), b = af(p - float2(0, e)), c = af(p + float2(e, 0)), d = af(p - float2(e, 0)); return float2(a - b, d - c) / (2. * e); }
 
-fragment float4 airF(AirV i [[stage_in]], texture2d_array<float> T [[texture(0)]], constant float4 &view [[buffer(1)]]) {
+// 足金的光，和 Craft.h 里那一套同一个算法
+constant float3 AAU = float3(1., .755, .32);
+static float3 agam(float3 c) { c = max(c, 0.); c = c * (1. + c * .12) / (1. + c * .32); return pow(c * 1.12, float3(1. / 2.2)); }
+static float apane(float2 q, float2 h, float s) { float2 d = smoothstep(h + s, h - s, abs(q)); return d.x * d.y; }
+static float aroom(float3 r, float ro, float away) {
+    float3 k = normalize(float3(-.42, -.55, 1.05)); k.xy += float2(.35, 1.25) * away; float y = r.y - .18 * k.y, a = .16 + .55 * smoothstep(-.05, -.75, y) + .20 * smoothstep(.10, .75, y); a *= 1. - .72 * exp(-pow((y - .03) / .13, 2.)); a *= 1. - .97 * away;
+    float2 q = r.xy - k.xy * .95; float lamp = 1. - smoothstep(.55, 1., away); return a + (apane(q, float2(.24, .15), .05 + ro) * 2.3 + apane(q - float2(.72, .22), float2(.05, .55), .05 + ro) * 1.2) * lamp;
+}
+static float3 ashine(float e) { float k = 1. + 1.70 * smoothstep(1.45, .15, e), E = e * 1.10 + .13 * smoothstep(.70, 0., e) * smoothstep(0., .12, e); return pow(AAU, float3(k)) * E; }
+static float3 aglow(float K) { float3 l = float3(610., 550., 465.); float3 e = exp(-1.4388e7 / (l * max(K, 300.)) + 1.4388e7 / (610. * 1420.)) * float3(1., 1.68, 3.88) * 1.15; return e / (1. + .24 * e.x); }
+static float acool(float age, float u) { float tf = .55 + 1.5 * u; return age < tf ? mix(1640., 1337., smoothstep(0., 1., age / tf)) : 300. + 1037. * exp(-(age - tf) / 1.35); }
+
+fragment float4 airF(AirV i [[stage_in]], texture2d_array<float> T [[texture(0)]], texture2d_array<float> R [[texture(1)]], constant float4 &view [[buffer(1)]]) {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge); uint k = uint(i.slice + .5); int mat = int(view.w + .5); float2 v = i.v;
-    float dv = max(length(dfdx(v)), length(dfdy(v))) * AN; float lod = max(0., log2(max(dv, 1e-3)));
+    float dv = i.px / AP * AN; float lod = max(0., log2(max(dv, 1e-3)));
 #define tx(u) T.sample(s, (u), k, level(lod))
 #define SD(u) ((T.sample(s, (u), k, level(lod)).g - .50196) * 51. / AE)       // 离笔画边多远，字身为 1，里面为正
     float uIn = i.born, uOut = i.gone; float2 e = (v - .5) * AP + .5, w = e * 2.4 + i.seed; float ord = clamp(.5 + dot(e - .5, float2(.38, .82)), 0., 1.);
@@ -39,25 +51,20 @@ fragment float4 airF(AirV i [[stage_in]], texture2d_array<float> T [[texture(0)]
             A = clamp(d, 0., 1.) * .9 * pow(1. - b, 1.25); c = mix(float3(.1, .095, .09), float3(.24, .28, .32), smoothstep(.1, .9, b)); A = max(A, t.r * .05 * i.trace * smoothstep(.3, .9, b));
         }
     } else {
-        float px = 1.6 / AN; float2 gd = float2(SD(v + float2(px, 0)) - SD(v - float2(px, 0)), SD(v + float2(0, px)) - SD(v - float2(0, px))) / (2. * px * AP);
-        if (mat == 1) {                                                 // 金：烫着落下，凉成足金，读过后沉进纸里，只剩一道压痕
-            float bev = 1. - smoothstep(0., .034, sd); float3 nm = normalize(float3(-gd * bev * 1.15 + (float2(af(e * 13. + i.seed), af(e * 13. + 9. + i.seed)) - .5) * .5, 1.));
-            float hd = dot(nm, normalize(float3(-.42, -.62, .66))), sp = pow(max(0., hd), 14.); float3 F = float3(1., .859, .596), gold = pow(F, float3(1.35)) * float3(1., .93, .86) * (.40 + .62 * max(0., hd)) + F * sp * .6;
-            float l = clamp((uIn * 1.35 - ord * .95 - n * .08) / .3, 0., 1.), cov = mix(smoothstep(-aa, aa, sd - .05 * (1. - l)), t.r, smoothstep(.8, 1., l)) * smoothstep(0., .2, l), ht = l * exp(-max(0., uIn - ord * .72 - .12) * 1.75);
-            float3 hot = mix(float3(.95, .27, .03), float3(1., .86, .55), smoothstep(.15, .85, ht));
-            if (here) { A = cov; c = mix(gold, hot * 1.12, smoothstep(.02, .6, ht)); add = float3(1., .36, .08) * (t.b * .55 + t.a * .6) * ht * .62 * (1. - cov * .6); }
-            else {
-                float b = clamp((uOut - ord * .7) / 2.3, 0., 1.), dim = 1. - smoothstep(0., .42, b), sink = smoothstep(.28, .82, b); c = mix(float3(.34, .185, .075) * (.55 + .6 * max(0., hd)), gold, dim * dim);
-                float rim = 1. - smoothstep(.0, .017, abs(sd - .004)), lit = clamp(dot(gd, normalize(float2(.42, .62))) * .5 + .5, 0., 1.), tr = i.trace * smoothstep(.5, 1., b); A = t.r * (1. - sink);
-                add = float3(.85, .66, .38) * rim * lit * .34 * smoothstep(.2, .5, b) * (1. - smoothstep(.5, 1., b)) * step(.001, b) + float3(.8, .66, .44) * rim * lit * .085 * tr; A = max(A, t.r * .13 * tr); if (sink > .99) c = float3(.03, .035, .06);
-            }
-        } else {                                                        // 水：清水写在石板上，读过后从薄处干起
-            float l = clamp((uIn * 1.2 - ord * .85 - n * .1) / .4, 0., 1.), pore = af(e * 7. + i.seed) - .5, cov = smoothstep(-.006, .007, sd - .045 * (1. - l) + pore * .012) * smoothstep(0., .25, l);
-            float b = here ? 0. : clamp((uOut - ord * .35) / 3.2, 0., 1.), f = clamp(sd / .055, 0., 1.) * .62 + af(e * 3.2 + i.seed * 1.7) * .62, dry = b * 1.32, keep = here ? 1. : smoothstep(dry - .16, dry + .05, f), film = here ? 1. : clamp((f - dry) * 2.2, 0., 1.);
-            float damp = cov * (1. - smoothstep(.25, 1., b)), dk = max(cov * keep * .8, damp * .3), men = (1. - smoothstep(.0, .02, sd)) * smoothstep(-.004, .004, sd);
-            float3 nm = normalize(float3(-gd * (men * 1.5 + .1) + (float2(pore, af(e * 7. + 4. + i.seed) - .5)) * .35, 1.)); float hd = dot(nm, normalize(float3(-.46, -.66, .6))), sp = pow(max(0., hd), 26.);
-            A = dk; c = float3(.1, .088, .07); add = float3(.93, .95, 1.) * cov * keep * film * (sp * .5 + .035 + men * max(0., hd - .45) * .3); if (!here) A = max(A, t.r * .055 * i.trace);
-        }
+        // 足金：和平时那一套同一个颜色、同一间屋子的光。浇下来，从边上往里凝，慢慢凉；读过以后灯挪开，高光滑下笔画，金暗进漆里
+        float size = 1. / (i.px * view.z), ph = size * 2.975; float4 r4 = R.sample(s, v, k); float sdf = r4.x / ph, hw = max(r4.y / ph, .004), hwp = r4.y; float2 dn = r4.zw;
+        float2 p = e * ph + i.seed * 91.; float uu = clamp(sdf / max(hw, .008), 0., 1.), now = (uIn - ord * .75) * 1.25, K = acool(max(now, 0.), uu), liq = smoothstep(1320., 1345., K), b = here ? 0. : clamp((uOut - ord * .55) / 2.6, 0., 1.);
+        float cov = smoothstep(-aa, aa, sdf - mix(hw * .92, 0., smoothstep(0., .42, now))) * step(0., now);
+        float2 fl = (float2(af(p * .03 + float2(uIn * .35, 0.)), af(p * .03 + float2(4., uIn * .31))) - .5) * liq, soft = float2(af(p * .011), af(p * .011 + 9.)) - .5, pn = (i.at / view.xy - .5) * .8;
+        float3 nm = normalize(float3(-dn * mix(1.05, .55, liq) + fl * 1.1 + soft * .30 + pn * float2(.35, .5) + (float2(an(p * .05), an(p * .05 + 8.)) - .5) * .05, 1.));
+        float away = smoothstep(0., .62, b), rm = aroom(float3(2. * nm.z * nm.xy, 2. * nm.z * nm.z - 1.), .03 + .06 * smoothstep(12., 4., hwp), away); rm += .13 * smoothstep(16., 6., hwp) * (1. - away);
+        float3 col = ashine(rm * 1.18); col *= 1. - .35 * smoothstep(1336., 1300., K) * smoothstep(700., 1200., K) * an(p * .5); col = col * (1. - .45 * liq) + aglow(K + 60. * fl.x) * 1.5;
+        float seen = 1. - smoothstep(.58, 1., b); A = cov * seen; c = agam(col);
+        float far = max(-sdf, 0.), hotl = exp(-max(now - .7, 0.) / 1.15) * smoothstep(0., .3, now), hal = (t.b * .45 + t.a * .75) * (1. - cov);
+        add = agam(AAU * .035 * exp(-far * ph / 11.) * 2.2 * (1. - away)) * .16 * (1. - cov) * smoothstep(0., .5, now) * smoothstep(.12, .02, far) + float3(1., .42, .10) * hal * hotl * .62;
+        float sh = smoothstep(-.09, .012, SD(v + float2(-.022, -.030))) * (1. - cov); A = max(A, sh * .6 * smoothstep(.2, 1.2, now) * seen); c = cov < .01 ? float3(0.) : c * cov * seen / max(A, 1e-3);
+        float lit = max(dot(normalize(dn + 1e-4), normalize(float2(-.42, -.62))) * -1., 0.), rim = smoothstep(.026, 0., abs(sdf - .006));
+        if (!here) add += float3(.95, .70, .34) * rim * lit * (.42 * smoothstep(.25, .6, b) * (1. - smoothstep(.6, 1., b)) + .075 * i.trace * smoothstep(.6, 1., b));
     }
     float2 m = min(v, 1. - v); float ed = smoothstep(0., .05, min(m.x, m.y)); return float4(c * A * ed + add * ed, A * ed);
 }
