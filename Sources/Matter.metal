@@ -157,7 +157,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     float4 pap = photo(tex, i.mat, i.lp, i.row, u); float fb = pap.w * near; float3 rel = pap.rgb / max(q[0].rgb, float3(.02));
     if (h[1].w > -.5 && i.ink != 2 && i.slip < .5) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
     bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
-    float3 tone = ai ? q[3].rgb : worn || kind != 1 && kind != 3 ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
+    float3 tone = ai ? q[3].rgb : i.slip < .5 && (worn || kind != 1 && kind != 3) ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
 
     if (kind == 1 && !ai) {                                             // 泥金：厚处亮，薄处透出纸色；自己写的用泥银
         float e = saturate((a - .5 + .14 * fb * a * (1 - a) * 4.) / .44 + .5);

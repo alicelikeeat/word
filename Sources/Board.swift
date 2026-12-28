@@ -238,7 +238,9 @@ struct Board {
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: y, layout: l, count: g.chars.count, slip: .init(rect: rect, from: f, at: CGPoint(x: x + to, y: low), spot: spot, clip: c)))
             at = rect.maxY
         } else {
-            let side: CGFloat = form == .scroll ? 7 : 0, x = -at - side, f = Layout.seg(words, face: kai, style: small), y = style.top
+            let side: CGFloat = form == .scroll ? 7 : 0, x = -at - side, y = style.top
+            var f = Layout.seg(words, face: kai, style: small)
+            while f.width > small.pitch * 1.5, words.count > 6 { words = words.dropLast(words.last == "…" ? 2 : 1) + ["…"]; f = Layout.seg(words, face: kai, style: small) }      // 出处只占一栏
             let low = max(l.height, f.height + 12), wide = l.width + f.width, rect = CGRect(x: x - wide - side, y: y - 13, width: wide + side * 2, height: low + 26).insetBy(dx: form == .scroll ? 0 : 3, dy: 0)
             let from = CGPoint(x: x - l.width, y: y + 12), spot = CGRect(x: from.x - f.width - side, y: rect.minY, width: max(44, f.width + side), height: rect.height)
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: y, layout: l, count: g.chars.count, slip: .init(rect: rect, from: f, at: from, spot: spot, clip: c)))

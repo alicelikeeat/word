@@ -89,7 +89,9 @@ struct Material: Identifiable {
 
     /// 交给着色器的 5 个 float4
     var packed: [SIMD4<Float>] {
-        [SIMD4(base, Float(craft.rawValue)), SIMD4(text, depth), SIMD4(mine, 0), SIMD4(note, dark ? 1 : 0), SIMD4(painting, strength)]
+        // 泥金有自己的深浅；别的和铺满一卷时一样，也要够深：贴在深色纸上的浅纸条用的就是这里的墨
+        let gilt = craft.rawValue == 1 || craft.rawValue == 3, ink = { (c: SIMD3<Float>) in gilt ? c : Maker.deep(c, on: base, 7, depth: depth) }
+        return [SIMD4(base, Float(craft.rawValue)), SIMD4(ink(text), depth), SIMD4(ink(mine), 0), SIMD4(note, dark ? 1 : 0), SIMD4(painting, strength)]
     }
     static func color(_ c: SIMD3<Float>) -> Color { Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z)) }
 
