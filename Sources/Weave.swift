@@ -534,7 +534,7 @@ struct WeaveButtons: View {
         } else { one(count > 1 ? "拿这 \(count) 条去写" : "接着写", "接着写") { go(true) } }
     }
     private func one(_ t: String, _ id: String, _ act: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(size)).foregroundStyle(Kit.red).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 10).frame(height: 46).contentShape(.rect) }
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(size)).foregroundStyle(Kit.red).lineLimit(1).padding(.horizontal, 10).frame(height: 46).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(id).modifier(Reachable(id: id, act: act))
     }
 }

@@ -780,7 +780,7 @@ struct ContentsPanel: View {
                 if tab == .mine, !desk.picks.isEmpty {
                     HStack(spacing: 0) {
                         small("不圈了", Kit.ink) { desk.picks = [] }
-                        if let x = desk.paper.streams.firstIndex(where: { $0.book == b.id }).flatMap(desk.source) { WeaveButtons(desk: desk, count: desk.picks.count, size: 17) { desk.weave(desk.picks, from: x, fresh: $0) }.frame(maxWidth: .infinity) }
+                        if let x = desk.paper.streams.firstIndex(where: { $0.book == b.id }).flatMap(desk.source) { WeaveButtons(desk: desk, count: desk.picks.count, size: 17) { desk.weave(desk.picks, from: x, fresh: $0) }.fixedSize().padding(.trailing, 4) }
                     }
                 } else {
                 HStack(spacing: 0) {
