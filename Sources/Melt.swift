@@ -98,38 +98,25 @@ struct Molten: Shape {
     func path(in r: CGRect) -> Path { path.applying(CGAffineTransform(a: r.width, b: 0, c: 0, d: r.height, tx: r.midX, ty: r.midY)) }
 }
 
-#if DEBUG
-/// 查琉璃为什么断：-glassy 几个字 第几级 ［动］
-struct GlassProbe: View {
-    static let on: (n: Int, step: Int, moves: Bool)? = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-glassy").flatMap { $0 + 2 < a.count ? (Int(a[$0 + 1]) ?? 1, Int(a[$0 + 2]) ?? 0, a.contains("-moves")) : nil } }()
-    let n: Int, step: Int, moves: Bool
-    @State private var k = 0
-    private static let word = Melt("永", UIFont.systemFont(ofSize: 40)), dot = Melt("，", UIFont.systemFont(ofSize: 40))
-    var body: some View {
-        let m = step < 0 ? Self.dot : Self.word, s = moves ? k % (Melt.steps + 1) : abs(step)
-        ZStack {
-            LinearGradient(colors: [.blue, .orange], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            GlassEffectContainer(spacing: 0) {
-                ZStack { ForEach(0..<n, id: \.self) { i in Rectangle().fill(.clear).frame(width: 40, height: 40).glassEffect(.clear.tint(.white.opacity(0.2)), in: Molten(path: m.paths[s])).position(x: CGFloat(30 + i % 7 * 50), y: CGFloat(80 + i / 7 * 60)) } }
-            }
-            Text("级 \(s) 没了 \(m.over) 空 \(m.paths[s].isEmpty ? 1 : 0)").accessibilityIdentifier("琉璃探头").frame(maxHeight: .infinity, alignment: .bottom)
-        }.onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in if moves { k += 1 } }
-    }
-}
-#endif
-
 /// 眼前的几个琉璃字。只有哪个字真的变了才换，全停住就一点不动
+/// 不能一个字一块、合成一组：组里的块数一直在变，iOS 26 的玻璃过几秒就让整个 App 退出去（SDFLayer 越界）。
+/// 所以满屏只有一块玻璃，它的形状是眼前所有的字
 struct AirGlass: View {
     let air: Air
+    /// 已经按屏幕上的位置排好的形状
+    private struct Whole: Shape { let path: Path; func path(in _: CGRect) -> Path { path } }
+    private var tint: Color { .white.opacity(air.scene.tint) }
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
-            ZStack {
-                Color.clear
-                ForEach(air.drops) { d in
-                    if let m = air.melts[d.char] {
-                        Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear.tint(.white.opacity(air.scene.tint)), in: Molten(path: m.paths[d.step])).opacity(d.fade).position(x: d.x, y: d.y)
-                    }
-                }
+        Group {
+            if Air.gentle {
+                // 减弱动态效果：不化开，一个字一个字淡进淡出，各是各的一块
+                ZStack { Color.clear; ForEach(air.drops) { d in if let m = air.melts[d.char] {
+                    Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear.tint(tint), in: Molten(path: m.paths[d.step])).opacity(d.fade).position(x: d.x, y: d.y)
+                } } }
+            } else {
+                Rectangle().fill(.clear).glassEffect(.clear.tint(tint), in: Whole(path: air.drops.reduce(into: Path()) { p, d in
+                    if let m = air.melts[d.char] { p.addPath(m.paths[d.step], transform: CGAffineTransform(translationX: d.x, y: d.y).scaledBy(x: d.size, y: d.size)) }
+                }))
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }

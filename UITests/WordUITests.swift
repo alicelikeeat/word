@@ -794,15 +794,6 @@ final class WordUITests: XCTestCase {
         }
     }
 
-    /// 琉璃断在哪种情形：一种一种单独试
-    func testGlassy() {
-        for (w, a) in [("一个空的", ["1", "32"]), ("十个凝住的", ["10", "0"]), ("二十个", ["20", "0"]), ("四十个", ["40", "0"]), ("八十个", ["80", "0"]), ("标点化到一半", ["4", "-16"]), ("快没了", ["4", "31"]), ("一个来回化", ["1", "0", "-moves"]), ("十个来回化", ["10", "0", "-moves"]), ("三十个来回化", ["30", "0", "-moves"])] {
-            app.terminate(); app.launchArguments = ["-glassy"] + a; app.launch(); var said = "", alive = 0
-            for k in 0..<5 { sleep(2); if app.state != .runningForeground { break }; alive = (k + 1) * 2; let t = app.staticTexts["琉璃探头"]; if t.exists { said = t.label } }
-            print("琉璃 试", w, app.state == .runningForeground ? "没断" : "断了，撑了 \(alive) 秒", said); if app.state == .runningForeground { shot("p-\(w)") }
-        }
-    }
-
     /// 琉璃连着化开：从头放到读完，不许退出去，也不许越占越多；停住以后不再换画面
     func testGlass() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()

@@ -7,11 +7,7 @@ struct WordApp: App {
     init() { Multiverse.registerFonts() }
     var body: some Scene {
         WindowGroup {
-            #if DEBUG
-            if let p = GlassProbe.on { GlassProbe(n: p.n, step: p.step, moves: p.moves) } else { RootView() }
-            #else
             RootView()
-            #endif
         }
     }
 }
