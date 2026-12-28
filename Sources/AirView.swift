@@ -6,7 +6,7 @@ import UIKit
 final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
     private struct Glyph { var at: SIMD2<Float>, size: Float, born: Float, gone: Float, seed: Float, trace: Float, slice: Float }
     nonisolated static let marks = "，。、；：？！,.;:?!…—"
-    private static let side = 256, em: CGFloat = 140, room = 96
+    private nonisolated static let side = 256, em: CGFloat = 140, room = 96
     let air: Air
     private var queue: MTLCommandQueue?, pipe: MTLRenderPipelineState?, sheet: MTLTexture?, swell: MTLTexture?
     /// 每个字住在第几张小图，上次什么时候用过
@@ -90,7 +90,7 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
     }
 
     /// 四格：形状、离笔画边多远、糊开一点、糊开很多；再缩三级。金另要一张鼓起来的面，up 是字号
-    private static func draw(_ c: Character, _ font: UIFont, _ up: Float) -> ([UInt8], [UInt16]) {
+    private nonisolated static func draw(_ c: Character, _ font: UIFont, _ up: Float) -> ([UInt8], [UInt16]) {
         let n = side, big = font.withSize(em * 0.92)
         var raw = [UInt8](repeating: 0, count: n * n)
         raw.withUnsafeMutableBytes { p in
