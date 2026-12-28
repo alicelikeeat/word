@@ -777,7 +777,7 @@ final class WordUITests: XCTestCase {
     /// 兰亭集行：简体的书看成繁体，写简体也看成繁体，点一下看回来；存着的字不动
     func testLanting() {
         for (i, f) in ["page", "scroll", "bound"].enumerated() {
-            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "x-连着读.txt"]; app.launch()
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "x-连着读.txt"]; app.launch()
             XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
             func seen() -> String { app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.map(\.label).joined() }
             func trad() -> Bool { let t = seen(); return "來說這見個們話時過後".contains { t.contains($0) } }
@@ -786,7 +786,7 @@ final class WordUITests: XCTestCase {
             app.buttons["好了"].tap(); sleep(4); shot("l1-\(f)"); XCTAssertTrue(trad(), "没看成繁体 " + seen().prefix(40)); print("兰亭", f, seen().prefix(60), probe)
             guard i == 0 else { continue }
             // 写：打的是简体，看到的是繁体，删一个字不乱
-            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; tap(b.midX, b.minY + 12); write("头发干了，后来发现云")
+            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; tap(b.midX, b.minY + 12); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("头发干了，后来发现云"); sleep(4)
             let m = app.staticTexts.matching(identifier: "mine").firstMatch; print("兰亭 写", m.label); XCTAssertTrue(m.label.contains("頭髮乾了，後來發現雲"), m.label)
             app.typeText(XCUIKeyboardKey.delete.rawValue); sleep(2); XCTAssertTrue(m.label.contains("後來發現"), m.label); XCTAssertFalse(m.label.contains("雲")); shot("l2-写")
             swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
