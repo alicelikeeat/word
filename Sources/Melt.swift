@@ -22,7 +22,7 @@ final class Melt: @unchecked Sendable {
         var all = [Path(whole)], f1 = [Float](repeating: -1, count: n * n)
         for k in 1..<Self.steps {
             // 先圆了边角，再连成一滩，最后缩成一滴
-            let m = Float(k) / Float(Self.steps), p = ss(0, 0.42, m), q = ss(0.28, 0.8, m), th = 0.23 + 0.43 * ss(0.45, 1, m)
+            let m = Float(k) / Float(Self.steps) * 0.82, p = ss(0, 0.42, m), q = ss(0.28, 0.8, m), th = 0.23 + 0.43 * ss(0.45, 1, m)
             for i in 0..<n * n { let x = sd[i] + ((small[i] - 0.40) * 0.115 - sd[i]) * p; f1[i] = x + ((wide[i] - th) * 0.26 - x) * q }
             all.append(Self.contour(f1, n))
         }
