@@ -441,7 +441,7 @@ struct UniversePanel: View {
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
             FaceShelf(desk: desk)
             if Universe.antique.contains(desk.universe.face) {
-                Text("兰亭集行：照唐人摹《兰亭序》写成。墨迹另取自台北國立故宮博物院藏唐陸柬之《文賦》、宋拓《聖教序》，CC BY 4.0 @ www.npm.gov.tw，切过字、变过形、重新拼过。字的骨架改自文鼎楷体，Arphic Public License").font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
+                Text(verbatim: "兰亭集行：照唐人摹《兰亭序》写成。墨迹另取自台北國立故宮博物院藏唐陸柬之《文賦》、宋拓《聖教序》，CC BY 4.0 @ www.npm.gov.tw，切过字、变过形、重新拼过。字的骨架改自文鼎楷体，Arphic Public License").font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("字体出处")
             }
             SizeRule(desk: desk)
