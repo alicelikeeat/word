@@ -91,7 +91,7 @@ final class Melt: @unchecked Sendable {
 }
 
 /// 一个琉璃字这一刻的样子
-struct Drop: Identifiable, Equatable { let id: Int, char: Character; var x: Double, y: Double, size: Double, step: Int, fade: Double }
+struct Drop: Identifiable, Equatable, Codable { let id: Int, text: String; var char: Character { text.first ?? " " }; var x: Double, y: Double, size: Double, step: Int, fade: Double }
 
 struct Molten: Shape {
     let path: Path
@@ -99,21 +99,27 @@ struct Molten: Shape {
 }
 
 #if DEBUG
-/// 查琉璃为什么断：-glassy 几个字 第几级 ［动］
+/// 查琉璃为什么断。画之前先把要画的记进文件；断了以后再开，一个一个、一级一级地重画
+@MainActor enum GlassTrace {
+    static let on = ProcessInfo.processInfo.arguments.contains("-tracedrops")
+    static let file = URL.documentsDirectory.appending(path: "琉璃.json")
+    private static var all: [[Drop]] = []
+    static func note(_ d: [Drop]) { guard on else { return }; all.append(d); if all.count > 4 { all.removeFirst() }; try? JSONEncoder().encode(all).write(to: file) }
+    static var last: [[Drop]] { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([[Drop]].self, from: $0) } ?? [] }
+    /// -glassy 第几回 第几个（-1 是全部）
+    static let ask: (Int, Int)? = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-glassy").flatMap { $0 + 2 < a.count ? (Int(a[$0 + 1]) ?? 0, Int(a[$0 + 2]) ?? 0) : nil } }()
+}
 struct GlassProbe: View {
-    static let on: (n: Int, step: Int, moves: Bool)? = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-glassy").flatMap { $0 + 2 < a.count ? (Int(a[$0 + 1]) ?? 1, Int(a[$0 + 2]) ?? 0, a.contains("-moves")) : nil } }()
-    let n: Int, step: Int, moves: Bool
-    @State private var k = 0
-    private static let word = Melt("永", UIFont.systemFont(ofSize: 40)), dot = Melt("，", UIFont.systemFont(ofSize: 40))
+    private let all = GlassTrace.last
+    @State private var go = false
     var body: some View {
-        let m = step < 0 ? Self.dot : Self.word, s = moves ? k % (Melt.steps + 1) : abs(step)
+        let (r, n) = GlassTrace.ask ?? (0, 0), state = r < all.count ? all[all.count - 1 - r] : [], some = n < 0 ? state : n < state.count ? [state[n]] : []
+        let words = "回数 \(all.count) 个数 \(state.count) " + some.map { d in let p = Melt(d.char, Multiverse.face("mashan").font(60)), q = p.paths[d.step], b = q.boundingRect; var k = 0; q.forEach { _ in k += 1 }; return "\(d.text) 级\(d.step)/\(p.over) 节\(k) 框\(String(format: "%.3f %.3f %.3f %.3f", b.minX, b.minY, b.width, b.height)) 在\(Int(d.x)),\(Int(d.y)) 大\(d.size) 淡\(d.fade)" }.joined(separator: "；")
         ZStack {
             LinearGradient(colors: [.blue, .orange], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            GlassEffectContainer(spacing: 0) {
-                ZStack { ForEach(0..<n, id: \.self) { i in Rectangle().fill(.clear).frame(width: 40, height: 40).glassEffect(.clear.tint(.white.opacity(0.2)), in: Molten(path: m.paths[s])).position(x: CGFloat(30 + i % 7 * 50), y: CGFloat(80 + i / 7 * 60)) } }
-            }
-            Text("级 \(s) 没了 \(m.over) 空 \(m.paths[s].isEmpty ? 1 : 0)").accessibilityIdentifier("琉璃探头").frame(maxHeight: .infinity, alignment: .bottom)
-        }.onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in if moves { k += 1 } }
+            if go { GlassEffectContainer(spacing: 0) { ZStack { Color.clear; ForEach(some) { d in Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear.tint(.white.opacity(0.24)), in: Molten(path: Melt(d.char, Multiverse.face("mashan").font(60)).paths[d.step])).opacity(d.fade).position(x: d.x, y: d.y) } } }.ignoresSafeArea() }
+            Text(words).font(.system(size: 8)).accessibilityIdentifier("琉璃探头").frame(maxHeight: .infinity, alignment: .bottom)
+        }.task { try? await Task.sleep(for: .seconds(4)); go = true }
     }
 }
 #endif
