@@ -743,6 +743,51 @@ final class WordUITests: XCTestCase {
         for _ in 0..<60 where v(2) != "end" { sleep(2) }; XCTAssertEqual(v(2), "end", "没读完 \(air.value ?? "")"); sleep(4); shot("g4-读完")
         at(0.5, 0.5).tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(1); app.typeText("夜里又读了一遍"); sleep(6); shot("g5-接着写"); XCTAssertTrue(air.label.contains("夜里又读了一遍"), air.label)
         app.buttons["写好了"].tap(); sleep(2); app.buttons["回到书里"].tap(); sleep(4); shot("g6-出来"); app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["看全部"].tap(); sleep(4); XCTAssertTrue(book("夜里又读了一遍").exists, "没存成新的一卷"); shot("g7-看全部")
+
+    /// 目录里的按钮点一下字就变，纸条跟着收走：原来那块地方什么都不能留下，不挡「沉」，也不替人按
+    func testStuck() {
+        var bad: [String] = []
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "y-繁體.epub"]; app.launch()
+        XCTAssertTrue(app.buttons["看成简体"].waitForExistence(timeout: 90)); sleep(1)
+        (app.buttons["放进去"].exists ? app.buttons["放进去"] : app.buttons["排好放进去"]).tap(); sleep(4)
+        func old() -> Bool { book("女媧氏").exists }
+        let seal = app.buttons["离开沉浸阅读"]
+        func enter() { app.buttons["沉浸阅读"].tap(); sleep(3); XCTAssertTrue(seal.waitForExistence(timeout: 10)) }
+        func leave(_ w: String) {
+            let f = seal.frame, was = old(); tap(f.midX, f.midY); sleep(2)
+            if old() != was { bad.append(w + "：点「沉」切了繁简"); shot("k-切了-\(bad.count)") }
+            guard seal.exists else { return }
+            bad.append(w + "：点「沉」出不来"); shot("k-出不来-\(bad.count)")
+            app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); XCTAssertTrue(seal.waitForExistence(timeout: 60)); sleep(4); seal.tap(); sleep(2)
+            XCTAssertFalse(seal.exists, "重开也出不来")
+        }
+        for f in ["page", "scroll", "bound"] {
+            app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(f)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+            for n in 0..<2 {
+                let w = "\(f) 第\(n + 1)遍", was = old()
+                app.buttons["目录"].tap(); sleep(2)
+                let b = app.buttons["看回繁体"].exists ? app.buttons["看回繁体"] : app.buttons["繁体看成简体"], r = b.frame; print("繁简按钮", w, r)
+                b.tap(); sleep(3); XCTAssertNotEqual(old(), was, "繁简没换 " + w)
+                enter(); if f != "page" { let turn = app.buttons[n == 1 ? "横排" : "竖排"]; if turn.exists { turn.tap(); sleep(3) } }          // 头一遍竖着，第二遍横过来
+                print("沉在", w, seal.frame); if n == 0 { shot("k0-\(f)-沉浸") }
+                leave(w)
+                // 再进去，在按钮原来的地方点几下：只许当成点纸
+                enter()
+                for x in [0.12, 0.4, 0.66] {
+                    let was = old(); tap(r.minX + r.width * x, r.midY); sleep(2)
+                    if old() != was { bad.append(w + "：原来的地方 \(x) 还在切繁简") }
+                    if slip.exists { tap(app.frame.midX, app.frame.height * 0.3); sleep(2) }
+                }
+                leave(w + " 点过纸")
+            }
+        }
+        shot("k1-走完")
+        // 点了「取下这本书」又合上：原来的地方再点一下，书还在
+        app.buttons["目录"].tap(); sleep(2); let t = app.buttons["取下这本书"].frame; app.buttons["取下这本书"].tap(); sleep(1)
+        XCTAssertTrue(app.buttons["真的取下"].exists); app.buttons["合上"].tap(); sleep(2)
+        enter(); tap(t.midX, t.midY); sleep(3); shot("k2-取下又合上")
+        if !(book("女媧氏").exists || book("女娲氏").exists) { bad.append("合上以后，点原来的地方把书取下了") }
+        XCTAssertEqual(bad, [])
     }
 
     // MARK: 书里的图、注释、表格

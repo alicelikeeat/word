@@ -923,7 +923,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 手指其实按在印章上，SwiftUI 没接住才漏到这里的：不当成点纸，替印章按下去
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool { Reach.under(t.location(in: nil)) == nil }
     override func touchesEnded(_ ts: Set<UITouch>, with e: UIEvent?) {
-        if let t = ts.first, ts.count == 1, let id = Reach.under(t.location(in: nil)) { Reach.leaked(id) }
+        if let t = ts.first, ts.count == 1, let s = Reach.under(t.location(in: nil)) { Reach.leaked(s) }
         super.touchesEnded(ts, with: e); touch(nil)
     }
 
