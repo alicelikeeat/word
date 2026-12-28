@@ -661,18 +661,18 @@ final class Desk: NSObject, UITextViewDelegate {
         endNoting(); stopWriting(); clearChoice(); footnote = nil; aloud.stop()
         guard let s = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
         let st = paper.streams[s], from = word(st.id).flatMap { paper.whereIs($0) }, page = from.flatMap { f in st.segs.first { $0.id == f.seg }?.page } ?? st.page
-        var go = from == nil, chars: [Character] = []; airy = []
+        var go = from == nil, chars: [Character] = [], raw: [Character] = []; airy = []
         let twice = st.twice
         for g in st.segs where g.page == page && (g.ink == .print || g.ink == .mine) && !twice.contains(g.id) {
             var a = 0
             if !go { guard g.id == from?.seg else { continue }; go = true; a = Sentence.whole(g.chars, at: min(from!.index, max(0, g.chars.count - 1))).lowerBound }
             let seen = st.shown(g)
-            for i in a..<max(a, g.chars.count) { chars.append(seen[i]); airy.append((g.id, i)) }
-            chars.append("\n"); airy.append((g.id, max(0, g.chars.count - 1)))
+            for i in a..<max(a, g.chars.count) { chars.append(seen[i]); raw.append(g.chars[i]); airy.append((g.id, i)) }
+            chars.append("\n"); raw.append("\n"); airy.append((g.id, max(0, g.chars.count - 1)))
         }
         guard chars.contains(where: { $0.isLetter || $0.isNumber }) else { return say("这里没有字可读了") }
         let f = Multiverse.face(for: .title, in: st), font = f.ps.isEmpty ? Multiverse.face("kai") : f
-        air = Air(title: st.shown(st.title), chars: chars, font: font.font(60)); buzz()
+        air = Air(title: st.shown(st.title), chars: chars, font: font.font(60), raw: st.universe.trad ? raw : nil); buzz()
     }
 
     /// 出来：停在刚才读到的地方。接着写了的，和留下的句子一起存成新的一卷；书上的字不动

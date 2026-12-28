@@ -77,8 +77,10 @@ final class Air: NSObject, Identifiable {
     @ObservationIgnored private var looked: [(x: Double, y: Double)] = []
     @ObservationIgnored private var away = 0.0
 
+    /// 简体看成繁体时，书上本来的字：留下的句子照它存
+    @ObservationIgnored private let raw: [Character]?
     /// chars：这一章从眼前读到的地方起。from：头一个字在原文的哪里
-    init(title: String, chars: [Character], font: UIFont) { self.title = title; self.chars = chars; own = font; super.init(); face = fit }
+    init(title: String, chars: [Character], font: UIFont, raw: [Character]? = nil) { self.title = title; self.chars = chars; self.raw = raw; own = font; super.init(); face = fit }
 
     static var gentle: Bool { UIAccessibility.isReduceMotionEnabled }
 
@@ -274,7 +276,7 @@ final class Air: NSObject, Identifiable {
     func stopTyping() { writing = false }
     /// 留下的和接着写的
     var keepsake: (kept: String, mine: String) {
-        (kept.sorted().map { f in lines[f].map { String($0.char) + ($0.mark.map { String($0) } ?? "") }.joined() }.joined(separator: "\n"), String(mine.map(\.char)))
+        (kept.sorted().map { f in lines[f].map { String(raw?[$0.at] ?? $0.char) + ($0.mark.map { String($0) } ?? "") }.joined() }.joined(separator: "\n"), String(mine.map(\.char)))
     }
     /// 读到原文第几个字了
     var reached: Int { bits.isEmpty ? 0 : ended ? chars.count : bits[max(0, min(bits.count - 1, Int(track.p)))].at }
