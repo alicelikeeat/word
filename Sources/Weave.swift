@@ -299,7 +299,8 @@ final class FoldView: UIView {
         bringSubviewToFront(tiles[held])
         gone.text = "拖到这里揭下来，你写的字留着"; gone.font = UIFont(name: Face.kai, size: 16); gone.textAlignment = .center; gone.textColor = ink; gone.layer.borderWidth = 0.7; gone.layer.borderColor = ink.withAlphaComponent(0.35).cgColor
         gone.frame = CGRect(x: 22, y: box.height - 92, width: box.width - 44, height: 58); insertSubview(gone, at: 0)
-        off = min(pos - step / 2 - CGFloat(held) * step, 20)
+        // 按着的那条就停在手指底下，别的照先后排在它上下
+        off = pos - step / 2 - CGFloat(held) * step
         off = total + 20 <= length ? max(20, min(off, length - total)) : max(length - total, min(off, 20))
         put(animated: false)
         let c = CADisplayLink(target: self, selector: #selector(roll)); c.add(to: .main, forMode: .common); clock = c
@@ -528,7 +529,7 @@ struct WeaveButtons: View {
     var body: some View {
         if let a = desk.ongoing {
             let t = desk.paper.name(a)
-            one("放进《\(t.count > 6 ? String(t.prefix(5)) + "…" : t)》", "放进去") { go(false) }
+            one("放进《\(t.count > 5 ? String(t.prefix(4)) + "…" : t)》", "放进去") { go(false) }
             one("新起一篇", "新起一篇") { go(true) }
         } else { one(count > 1 ? "拿这 \(count) 条去写" : "接着写", "接着写") { go(true) } }
     }

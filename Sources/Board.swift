@@ -224,11 +224,15 @@ struct Board {
     private mutating func strip(_ st: Stream, _ g: Seg, _ at: inout CGFloat, _ old: Cache) {
         guard let c = g.clip else { return }
         let form = st.universe.shape, style = Self.style(g, form, own: false, tail: false), l = layout(of: g, in: st, style, 0, old), small = Layout.Style.from(form, style), kai = Multiverse.face("kai")
-        var words = Array(c.from.dropFirst(2)); if words.count > 24 { words = words.prefix(23) + ["…"] }
+        let most = form.flat ? Int((Layout.measure - 48) / small.size / small.track) : 24
+        var words = Array(c.from.dropFirst(2)); if words.count > most { words = words.prefix(most - 1) + ["…"] }
         if form.flat {
-            var f = Layout.lines(words, face: kai, style: small); let wide = f.carets.last?.x ?? 0, x = -(Layout.pageWidth - Layout.margin)
+            var f = Layout.lines(words, face: kai, style: small)
+            // 出处只写一行，写不下就在纸边里面收住
+            while f.height > small.pitch * 1.5 || f.carets.last?.x ?? 0 > Layout.measure - 48, words.count > 6 { words = words.dropLast(words.last == "…" ? 2 : 1) + ["…"]; f = Layout.lines(words, face: kai, style: small) }
+            let wide = f.carets.last?.x ?? 0, x = -(Layout.pageWidth - Layout.margin)
             // 一行写得下就靠右
-            let to = f.height > small.pitch * 1.5 ? 26 : max(26, Layout.measure - 22 - wide)
+            let to = max(26, Layout.measure - 22 - wide)
             f.width = wide
             let y = at + 11, low = y + l.height + 3, rect = CGRect(x: x + 10, y: at, width: Layout.measure - 14, height: low + f.height + 9 - at), spot = CGRect(x: x + to - 14, y: low - 8, width: rect.maxX - (x + to - 14) + 6, height: max(44, f.height + 24))
             boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: y, layout: l, count: g.chars.count, slip: .init(rect: rect, from: f, at: CGPoint(x: x + to, y: low), spot: spot, clip: c)))

@@ -43,7 +43,7 @@ jobs:
             {"part": "stuck", "only": "-only-testing:WordUITests/WordUITests/testStuck"},
             {"part": "body", "only": "-only-testing:WordUITests/WordUITests/testBody"},
             {"part": "tap", "only": "-only-testing:WordUITests/WordUITests/testTap"},
-            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/testCalm -skip-testing:WordUITests/WordUITests/testMats -skip-testing:WordUITests/WordUITests/testLatin -skip-testing:WordUITests/WordUITests/testTwin -skip-testing:WordUITests/WordUITests/testYan -skip-testing:WordUITests/WordUITests/testLong -skip-testing:WordUITests/WordUITests/testSize -skip-testing:WordUITests/WordUITests/testMove -skip-testing:WordUITests/WordUITests/testTuck -skip-testing:WordUITests/WordUITests/testFind -skip-testing:WordUITests/WordUITests/testHan -skip-testing:WordUITests/WordUITests/testStuck -skip-testing:WordUITests/WordUITests/testTap -skip-testing:WordUITests/WordUITests/testBody -skip-testing:WordUITests/WordUITests/testAir -skip-testing:WordUITests/WordUITests/testGlass -skip-testing:WordUITests/WordUITests/testLanting -skip-testing:WordUITests/WordUITests/testEssay -skip-testing:WordUITests/WordUITests/test9PickBooks -skip-testing:WordUITests/WordUITests/test9PickPapers -skip-testing:WordUITests/WordUITests/test9LockedAndFolder"},
+            {"part": "touch", "only": "-only-testing:WordUITests -skip-testing:WordUITests/WordUITests/testLook -skip-testing:WordUITests/WordUITests/testPictures -skip-testing:WordUITests/WordUITests/testOwnFont -skip-testing:WordUITests/WordUITests/testRubbing -skip-testing:WordUITests/WordUITests/testCalm -skip-testing:WordUITests/WordUITests/testMats -skip-testing:WordUITests/WordUITests/testLatin -skip-testing:WordUITests/WordUITests/testTwin -skip-testing:WordUITests/WordUITests/testYan -skip-testing:WordUITests/WordUITests/testLong -skip-testing:WordUITests/WordUITests/testSize -skip-testing:WordUITests/WordUITests/testMove -skip-testing:WordUITests/WordUITests/testTuck -skip-testing:WordUITests/WordUITests/testFind -skip-testing:WordUITests/WordUITests/testHan -skip-testing:WordUITests/WordUITests/testStuck -skip-testing:WordUITests/WordUITests/testTap -skip-testing:WordUITests/WordUITests/testBody -skip-testing:WordUITests/WordUITests/testAir -skip-testing:WordUITests/WordUITests/testGlass -skip-testing:WordUITests/WordUITests/testGlassy -skip-testing:WordUITests/WordUITests/testLanting -skip-testing:WordUITests/WordUITests/testEssay -skip-testing:WordUITests/WordUITests/test9PickBooks -skip-testing:WordUITests/WordUITests/test9PickPapers -skip-testing:WordUITests/WordUITests/test9LockedAndFolder"},
             {"part": "files", "only": "-only-testing:WordUITests/WordUITests/test9PickBooks"},
             {"part": "papers", "only": "-only-testing:WordUITests/WordUITests/test9PickPapers"},
             {"part": "locks", "only": "-only-testing:WordUITests/WordUITests/test9LockedAndFolder"},
@@ -59,6 +59,7 @@ jobs:
             {"part": "lanting", "only": "-only-testing:WordUITests/WordUITests/testLanting"},
             {"part": "essay", "only": "-only-testing:WordUITests/WordUITests/testEssay"},
              {"part": "glass", "only": "-only-testing:WordUITests/WordUITests/testGlass"},
+            {"part": "glassy", "only": "-only-testing:WordUITests/WordUITests/testGlassy"},
              {"part": "air", "only": "-only-testing:WordUITests/WordUITests/testAir"},
             {"part": "han", "only": "-only-testing:WordUITests/WordUITests/testHan"},
             {"part": "calm", "only": "-only-testing:WordUITests/WordUITests/testCalm"},
@@ -165,7 +166,7 @@ jobs:
             rm -rf result.xcresult; ok=0
             xcodebuild test-without-building "${O[@]}" -resultBundlePath result.xcresult ${{ matrix.only }} \
               -retry-tests-on-failure -test-iterations 2 2>&1 | tee test.log \
-              | grep -E "error|材料读入|没打进去|没看见|没有键盘|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|沉浸|连着|字号|夹注|找 |空灵|动 |说了原因|Test Case|failed|passed|TEST" | tail -400 || ok=1
+              | grep -E "error|材料读入|没打进去|没看见|没有键盘|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|沉浸|连着|字号|夹注|找 |空灵|琉璃|兰亭|文章|动 |说了原因|Test Case|failed|passed|TEST" | tail -400 || ok=1
             [ $ok = 0 ] && exit 0
             # 只有测试程序自己没启动起来、一条测试都没跑，才重开模拟器再来；测试真的没过就是没过
             grep -q "failed to initialize for UI testing" test.log && ! grep -q "Test Case.*started" test.log || exit 1
@@ -174,6 +175,26 @@ jobs:
             perl -e 'alarm 360; exec @ARGV' xcrun simctl bootstatus "$UDID" -b | tail -1 || true
           done
           exit 1
+      - name: Crash reports
+        if: always()
+        run: |
+          # App 崩了、或者画屏幕的那个进程崩了，把头几层打出来
+          find ~/Library/Logs/DiagnosticReports "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Logs/CrashReporter" -name '*.ips' -newer Word.xcodeproj 2>/dev/null | sort | head -12 > ips.txt || true
+          cat ips.txt
+          python3 - <<'P'
+          import json
+          for f in open('ips.txt').read().split('\n'):
+              if not f: continue
+              try:
+                  t = open(f).read(); h, b = t.split('\n', 1); j = json.loads(b)
+              except Exception as e: print(f, e); continue
+              print('@@CRASH', f.split('/')[-1], j.get('procName'), j.get('exception'), j.get('termination'), j.get('asi'))
+              im = j.get('usedImages', [])
+              for th in j.get('threads', []):
+                  if th.get('triggered'):
+                      for r in th.get('frames', [])[:28]: print('   ', im[r['imageIndex']].get('name') if r.get('imageIndex', -1) < len(im) else '', r.get('symbol'), r.get('symbolLocation'), r.get('sourceFile'), r.get('sourceLine'))
+              for r in j.get('lastExceptionBacktrace', [])[:20]: print('  x', im[r['imageIndex']].get('name'), r.get('symbol'))
+          P
       - name: Export screenshots
         if: always()
         run: |
