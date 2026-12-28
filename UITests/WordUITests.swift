@@ -776,11 +776,12 @@ final class WordUITests: XCTestCase {
 
     /// 琉璃的几种摆法，各放一分钟，看哪种不断
     func testGlassy() {
-        for w in ["A", "B", "C", "D", "E"] {
+        for w in (ProcessInfo.processInfo.environment["GLASS_WAYS"] ?? "B F C E D A").split(separator: " ").map(String.init) {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-glassway", w]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()
-            let air = app.otherElements["空灵"]; XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); let t0 = Date(); var last = ""
-            while Date().timeIntervalSince(t0) < 70 { usleep(700_000); if app.state != .runningForeground { break }; if Int(Date().timeIntervalSince(t0)) % 5 == 0 { last = air.value as? String ?? "" } }
-            print("琉璃 摆法", w, app.state == .runningForeground ? "没断" : "断了", Int(Date().timeIntervalSince(t0)), "秒", last); if app.state == .runningForeground { shot("q-\(w)") }
+            XCTAssertTrue(app.otherElements["空灵"].waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); let t0 = Date(); var shots = 0
+            // 只看它还在不在，不去问它：它一断，问一句整个测试就停了
+            while Date().timeIntervalSince(t0) < 60, app.state == .runningForeground { usleep(300_000); let n = Int(Date().timeIntervalSince(t0)) / 18; if n > shots { shots = n; shot("q-\(w)\(n)") } }
+            print("琉璃 摆法", w, app.state == .runningForeground ? "没断" : "断了", Int(Date().timeIntervalSince(t0)), "秒")
         }
     }
 

@@ -147,8 +147,13 @@ struct AirGlass: View {
             case "C": ZStack { Color.clear; all }             // 一个字一块玻璃，不合在一起
             case "D": GlassEffectContainer(spacing: 0) { ZStack { Color.clear; all } }.id(air.drops.count)
             case "E": GlassEffectContainer(spacing: 0) { ZStack { Color.clear; ForEach(air.drops) { d in if let m = air.melts[d.char] { Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear, in: Molten(path: m.paths[d.step])).position(x: d.x, y: d.y) } } } }          // 不染色、不调淡
+            case "F":            // 满屏一块玻璃，形状是所有的字
+                Rectangle().fill(.clear).glassEffect(.clear.tint(.white.opacity(air.scene.tint)), in: Whole(path: air.drops.reduce(into: Path()) { p, d in if let m = air.melts[d.char] { p.addPath(m.paths[d.step], transform: CGAffineTransform(translationX: d.x, y: d.y).scaledBy(x: d.size, y: d.size)) } }))
             default: GlassEffectContainer(spacing: 0) { ZStack { Color.clear; all } }
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
+
+/// 已经按屏幕上的位置排好的形状
+struct Whole: Shape { let path: Path; func path(in _: CGRect) -> Path { path } }
