@@ -797,7 +797,7 @@ final class WordUITests: XCTestCase {
         app.buttons["目录"].tap(); sleep(2); let t = app.buttons["取下这本书"].frame; app.buttons["取下这本书"].tap(); sleep(1)
         XCTAssertTrue(app.buttons["真的取下"].exists); app.buttons["合上"].tap(); sleep(2)
         enter(); tap(t.midX, t.midY); sleep(3); shot("k2-取下又合上")
-        if !app.staticTexts.matching(identifier: "print").firstMatch.exists || book("元丰六年").exists { bad.append("合上以后，点原来的地方把书取下了") }
+        if !book("月亮照").exists && !book("乾坤").exists { bad.append("合上以后，点原来的地方把书取下了") }
         XCTAssertEqual(bad, [])
     }
 
