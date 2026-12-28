@@ -7,6 +7,9 @@ final class EssayTests: XCTestCase {
     private static let books = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Books")
     private func shelve(_ n: String, tidy: Bool = true) throws -> BookCard { try Shelf.add(Reader.open([UInt8](Data(contentsOf: Self.books.appendingPathComponent(n))), name: n), tidy: tidy) }
 
+    override func setUp() { Shelf.folder = FileManager.default.temporaryDirectory.appendingPathComponent("书架-测试-\(UUID().uuidString)", isDirectory: true) }
+    override func tearDown() { try? FileManager.default.removeItem(at: Shelf.folder) }
+
     /// 一本批过三处、写过一处的书
     private func marked() throws -> (BookCard, [Gather.Piece]) {
         let c = try shelve("x-连着读.txt")
