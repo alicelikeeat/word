@@ -127,15 +127,27 @@ struct GlassProbe: View {
 /// 眼前的几个琉璃字。只有哪个字真的变了才换，全停住就一点不动
 struct AirGlass: View {
     let air: Air
+    #if DEBUG
+    static let way: String = { let a = ProcessInfo.processInfo.arguments; return a.firstIndex(of: "-glassway").flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } ?? "A" }()
+    #else
+    static let way = "A"
+    #endif
+    private func one(_ d: Drop, _ m: Melt) -> some View {
+        Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear.tint(.white.opacity(air.scene.tint)), in: Molten(path: m.paths[d.step])).opacity(d.fade).position(x: d.x, y: d.y)
+    }
+    private static let speck = Path(ellipseIn: CGRect(x: -0.1, y: -0.1, width: 0.2, height: 0.2))
+    @ViewBuilder private var all: some View { ForEach(air.drops) { d in if let m = air.melts[d.char] { one(d, m) } } }
     var body: some View {
-        GlassEffectContainer(spacing: 0) {
-            ZStack {
-                Color.clear
-                ForEach(air.drops) { d in
-                    if let m = air.melts[d.char] {
-                        Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear.tint(.white.opacity(air.scene.tint)), in: Molten(path: m.paths[d.step])).opacity(d.fade).position(x: d.x, y: d.y)
-                    }
-                }
+        Group {
+            switch Self.way {
+            case "B":            // 位子一直是那么多，没字的位子放在屏幕外
+                let who = Dictionary(air.drops.map { ($0.id % 64, $0) }, uniquingKeysWith: { a, _ in a })
+                GlassEffectContainer(spacing: 0) { ZStack { Color.clear; ForEach(0..<64, id: \.self) { i in let d = who[i], m = d.flatMap { air.melts[$0.char] }
+                    Rectangle().fill(.clear).frame(width: d?.size ?? 10, height: d?.size ?? 10).glassEffect(.clear.tint(.white.opacity(air.scene.tint)), in: Molten(path: m.map { $0.paths[d!.step] } ?? Self.speck)).position(x: m == nil ? -200 : d!.x, y: m == nil ? -200 : d!.y) } } }
+            case "C": ZStack { Color.clear; all }             // 一个字一块玻璃，不合在一起
+            case "D": GlassEffectContainer(spacing: 0) { ZStack { Color.clear; all } }.id(air.drops.count)
+            case "E": GlassEffectContainer(spacing: 0) { ZStack { Color.clear; ForEach(air.drops) { d in if let m = air.melts[d.char] { Rectangle().fill(.clear).frame(width: d.size, height: d.size).glassEffect(.clear, in: Molten(path: m.paths[d.step])).position(x: d.x, y: d.y) } } } }          // 不染色、不调淡
+            default: GlassEffectContainer(spacing: 0) { ZStack { Color.clear; all } }
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }

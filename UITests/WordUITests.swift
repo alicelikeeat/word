@@ -774,17 +774,13 @@ final class WordUITests: XCTestCase {
         app.buttons["写好了"].tap(); sleep(2); app.buttons["回到书里"].tap(); sleep(4); shot("g6-出来"); app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["看全部"].tap(); sleep(4); XCTAssertTrue(book("夜里又读了一遍").exists, "没存成新的一卷"); shot("g7-看全部")
     }
 
-    /// 琉璃断的那一刻在画什么：先让它断，再照记下的一个一个重画
+    /// 琉璃的几种摆法，各放一分钟，看哪种不断
     func testGlassy() {
-        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-tracedrops"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()
-        XCTAssertTrue(app.otherElements["空灵"].waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap()
-        for k in 0..<40 { sleep(1); if app.state != .runningForeground { print("琉璃 断了，第 \(k) 秒"); break } }
-        func replay(_ r: Int, _ n: Int) -> (Bool, String) {
-            app.terminate(); app.launchArguments = ["-glassy", "\(r)", "\(n)"]; app.launch(); let t = app.staticTexts["琉璃探头"]; _ = t.waitForExistence(timeout: 20); let said = t.exists ? t.label : ""; sleep(7); return (app.state == .runningForeground, said)
-        }
-        for r in 0..<3 {
-            let (ok, said) = replay(r, -1); print("琉璃 倒数第 \(r) 回", ok ? "没断" : "断了", said)
-            if !ok { let n = Int(said.components(separatedBy: "个数 ").last?.prefix { $0.isNumber } ?? "") ?? 0; for i in 0..<min(n, 30) { let (o, s) = replay(r, i); print("琉璃 单个 \(i)", o ? "没断" : "断了", s) }; break }
+        for w in ["A", "B", "C", "D", "E"] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-glassway", w]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap()
+            let air = app.otherElements["空灵"]; XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); let t0 = Date(); var last = ""
+            while Date().timeIntervalSince(t0) < 70 { usleep(700_000); if app.state != .runningForeground { break }; if Int(Date().timeIntervalSince(t0)) % 5 == 0 { last = air.value as? String ?? "" } }
+            print("琉璃 摆法", w, app.state == .runningForeground ? "没断" : "断了", Int(Date().timeIntervalSince(t0)), "秒", last); if app.state == .runningForeground { shot("q-\(w)") }
         }
     }
 
