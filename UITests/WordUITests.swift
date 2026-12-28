@@ -839,7 +839,7 @@ final class WordUITests: XCTestCase {
         before = order; let b = quotes[1].frame; o.withOffset(CGVector(dx: b.midX, dy: b.midY)).press(forDuration: 1.2); sleep(3); XCTAssertEqual(order, before, "没动也变了")
         // 拖到底下揭下来，字还在
         let c = quotes[0].frame, n = quotes.count; o.withOffset(CGVector(dx: c.midX, dy: c.midY)).press(forDuration: 0.9, thenDragTo: at(0.5, 0.95), withVelocity: 300, thenHoldForDuration: 0.8); sleep(3); shot("s8-揭了"); print("揭", before, order)
-        XCTAssertEqual(quotes.count, n - 1, "没揭下来"); for t in ["批甲", "批乙", "批丙"] { XCTAssertTrue(book(t).exists, "字没了 " + t) }
+        XCTAssertEqual(quotes.count, n - 1, "没揭下来"); for t in ["批甲", "批乙", "这句好"] { XCTAssertTrue(book(t).exists, "字没了 " + t) }
         // 再取一条：揭下来的能再取
         app.buttons["再取一条"].tap(); sleep(4); shot("s9-再取一条"); XCTAssertTrue(app.buttons["可取的"].firstMatch.exists)
         app.buttons.matching(identifier: "可取的").element(boundBy: 0).tap(); sleep(5); XCTAssertFalse(app.buttons["合上"].exists); XCTAssertEqual(quotes.count, n, "没取过来 \(order)"); XCTAssertEqual(probe[1], "w"); shot("s10-取来了")
