@@ -208,11 +208,13 @@ final class Air: NSObject, Identifiable {
     }
     /// 读完：留下的句子聚到一起
     private func gather() {
-        let fs = kept.sorted(), rows = fs.count + (mine.last.map { $0.line + 1 } ?? 0), show = max(1, min(cols, rows)), skip = max(0, rows - cols)
+        let fs = kept.sorted(), rows = fs.count + (mine.last.map { $0.line + 1 } ?? 0)
+        // 留得多就挤一挤，尽量都摆出来
+        let wide = Double(cols) * pitch, gap = min(pitch, max(glyph * 1.25, wide / Double(max(1, rows)))), most = max(1, Int(wide / gap + 0.01)), show = max(1, min(most, rows)), skip = max(0, rows - most)
         // 先收着的那几句，这时候再浮出来
         for i in bits.indices where kept.contains(bits[i].line) && (bits[i].born == nil || bits[i].out != nil) { bits[i].born = nil; bits[i].out = nil }
         func to(_ b: inout Bit, _ row: Int) {
-            let r = row - skip, x = r < 0 ? Double(size.width) + 200 : mid + (Double(show) / 2 - Double(r) - 0.5) * pitch, y = 110 + (Double(b.k) + 0.5) * step
+            let r = row - skip, x = r < 0 ? Double(size.width) + 200 : mid + (Double(show) / 2 - Double(r) - 0.5) * gap, y = 110 + (Double(b.k) + 0.5) * step
             if b.born != nil, b.x != x || b.y != y { b.move = (b.x, b.y, now + Double(b.k) * 0.05) }
             b.x = x; b.y = y
         }
