@@ -100,10 +100,10 @@ struct Molten: Shape {
 
 #if DEBUG
 /// 查琉璃为什么断。画之前先把要画的记进文件；断了以后再开，一个一个、一级一级地重画
-@MainActor enum GlassTrace {
+enum GlassTrace {
     static let on = ProcessInfo.processInfo.arguments.contains("-tracedrops")
     static let file = URL.documentsDirectory.appending(path: "琉璃.json")
-    private static var all: [[Drop]] = []
+    private nonisolated(unsafe) static var all: [[Drop]] = []
     static func note(_ d: [Drop]) { guard on else { return }; all.append(d); if all.count > 4 { all.removeFirst() }; try? JSONEncoder().encode(all).write(to: file) }
     static var last: [[Drop]] { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([[Drop]].self, from: $0) } ?? [] }
     /// -glassy 第几回 第几个（-1 是全部）
