@@ -909,7 +909,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch))
         let tap = UITapGestureRecognizer(target: self, action: #selector(onTap))
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(onHold))
-        hold.minimumPressDuration = 0.32
+        hold.minimumPressDuration = 0.32; self.hold = hold
         for g in [pan, pinch, tap, hold] as [UIGestureRecognizer] {
             g.cancelsTouchesInView = false; g.delaysTouchesEnded = false; g.delegate = self
             addGestureRecognizer(g)
@@ -930,7 +930,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private enum Axis { case along, across, free, roll }
     private var axis = Axis.along
     /// 沉浸着读：眼前只有这一卷。上下滑也是顺着往下读，滑到头就停住，不会换到别的卷
-    var calm = false
+    var calm = false { didSet { hold?.minimumPressDuration = calm ? 0.5 : 0.32 } }          // 沉浸时点一下是批注、长按是改字：点得慢一点还算点
+    private weak var hold: UILongPressGestureRecognizer?
     /// 沉浸时在直排的卷子上往上划，等于往后读
     private var upright = false
     /// 手放下来时，白页已经在头上或底下了：只有这样再拉才换一篇，顺势甩过头的不算
