@@ -57,23 +57,23 @@ static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 
 // 正文滑进来，照它自己那门手艺做一遍，两秒多就静了。大字是一笔一笔做，小字只取那个意思：不离开自己那一格，字影一直在，动着也读得下去
 constant float BODY = 2.4;
 static void smallMove(int hand, float t, float seed, float2 px, float2 at, float cov, float wide, bool dark, thread float3 &col, thread float &a, thread float3 &under, thread float &veil) {
-    float shade = a * .42, n = vnoise(px / 9.) * .5 + .5, halo = saturate(wide * 1.5) * (1. - cov); float2 in = abs(at - .5);
+    float shade = a * .86, n = vnoise(px / 9.) * .5 + .5, halo = saturate(wide * 1.5) * (1. - cov); float2 in = abs(at - .5);
     if (hand == 15) {                                                   // 钻石：一道光从字上扫过去
         float g = (at.x + at.y * .5) * 1.1 - t * 1.35 + .45, w = exp(-g * g * 22.); a = mix(shade, a, smoothstep(0., .5, t));
         col = mix(col, dark ? float3(1.) : float3(.78, .90, 1.), w * .95); under = float3(1.); veil = halo * w * .42;
     } else if (hand == 24 || hand == 14 || hand == 16 || hand == 17 || hand == 0 || hand == 7 || hand == 8) {
         // 金：倒进来是烫的，从边上凉起。浅色的纸上看不清亮黄，就从橙红开始
-        float K = mix(dark ? 1720. : 1500., 800., smoothstep(.10, 2.1, t + (1. - wide) * .25)), w = smoothstep(860., 1180., K) * smoothstep(0., .10, t); float3 hot = saturate(gam(glow(K) * 1.5)); if (!dark) hot *= float3(1., .80, .72);
+        float K = mix(dark ? 1720. : 1430., 800., smoothstep(.10, 2.1, t + (1. - wide) * .25)), w = smoothstep(860., 1180., K) * smoothstep(0., .10, t); float3 hot = saturate(gam(glow(K) * 1.5)); if (!dark) hot *= float3(.93, .66, .55);
         a = mix(shade, max(a, cov), smoothstep(0., .14, t)); col = mix(col, hot, w);
         if (hand == 24) {                                               // 熔金：纸烫出一圈焦边，火走一下就灭，灰吹掉
-            float r = smoothstep(0., .75, t), lim = mix(.95, .10, r), v = wide + (n - .5) * .16, ring = smoothstep(lim, lim + .10, v) * (1. - cov * .6), edge = ring * (1. - smoothstep(lim + .05, lim + .22, v)) * (1. - smoothstep(.75, 1.15, t));
-            under = mix(float3(.12, .065, .035), float3(1., .48, .12), saturate(edge * 1.8)); veil = ring * (1. - smoothstep(1.2, BODY, t + n * .45)) * (dark ? .85 : .74);
+            float r = smoothstep(0., .55, t), lim = mix(.95, .24, r), v = wide + (n - .5) * .16, ring = smoothstep(lim, lim + .10, v) * (1. - cov * .6), edge = ring * (1. - smoothstep(lim + .05, lim + .22, v)) * (1. - smoothstep(.55, .95, t));
+            under = mix(float3(.12, .065, .035), float3(1., .48, .12), saturate(edge * 1.8)); veil = ring * (1. - smoothstep(.70, 1.35, t + n * .3)) * (dark ? .80 : .66);
         } else { under = hot; veil = halo * w * w * (dark ? .36 : .22); }
     } else if (hand == 21) {                                            // 金箔：一个字一整张贴上，再从左往右扫掉多的
         // 一行贴成一条，边上毛一点；扫的时候一口气扫过去，不碎成一片片
         float run = (at.x - .5) * .03, torn = (n - .5) * .10, sheet = step(in.x, .312) * (1. - smoothstep(.33, .36, in.y + torn)), wipe = smoothstep(-.07, .07, t - .80 - run - (n - .5) * .05 - (at.y - .5) * .16);
-        float3 gold = gam(float3(1., .755, .32) * (.95 + .10 * hash1(seed) + .35 * n)); under = gold; veil = smoothstep(0., .16, t - run) * sheet * (1. - wipe) * .95;
-        a = mix(max(shade, a * .8 * smoothstep(0., .16, t)), a, wipe); col = mix(gam(float3(1., .755, .32) * .30), mix(gold * 1.15, col, smoothstep(1.3, BODY, t)), wipe);
+        float3 gold = gam(float3(1., .755, .32) * (.95 + .10 * hash1(seed) + .35 * n)); under = gold; float lay = smoothstep(0., .16, t - run); veil = lay * sheet * (1. - wipe) * .95;
+        a = mix(max(shade, a * .8 * smoothstep(0., .16, t)), a, wipe); col = mix(mix(col, gam(float3(1., .60, .20) * .05), lay), mix(gold * 1.15, col, smoothstep(1.3, BODY, t)), wipe);
     } else if (hand == 5 || hand == -2 || hand == -4) {                 // 泥金、泥银、螺钿：笔走过去，跟着一道亮
         float g = at.x + (n - .5) * .3 - t * 1.05 + .25, w = exp(-g * g * 30.); a = mix(shade, a, smoothstep(.10, -.10, g)); col = mix(col, saturate(col * 1.7 + .14), w);
     } else if (hand == 19) {                                            // 铜锈：刚铸出来是亮铜，绿锈一点点爬上来
@@ -156,7 +156,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     float4 pap = photo(tex, i.mat, i.lp, i.row, u); float fb = pap.w * near; float3 rel = pap.rgb / max(q[0].rgb, float3(.02));
     if (h[1].w > -.5 && i.ink != 2) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
     bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
-    float3 tone = ai ? q[3].rgb : worn ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
+    float3 tone = ai ? q[3].rgb : worn || kind != 1 && kind != 3 ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
 
     if (kind == 1 && !ai) {                                             // 泥金：厚处亮，薄处透出纸色；自己写的用泥银
         float e = saturate((a - .5 + .14 * fb * a * (1 - a) * 4.) / .44 + .5);
