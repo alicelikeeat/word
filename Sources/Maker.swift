@@ -142,6 +142,16 @@ enum Maker {
         return want + (goal - want) * min(1, t)
     }
 
+    /// 正文的颜色：要像正常的墨一样读得清，又认得出是哪种材质。压深的时候按原来的色相压，不洗成灰的；提亮的时候留一点本来的颜色
+    static func deep(_ want: SIMD3<Float>, on base: SIMD3<Float>, _ most: Float, depth: Float) -> SIMD3<Float> {
+        let up = light(base) < 0.179, goal = up ? SIMD3<Float>(repeating: 0.42) + want / max(want.max(), 0.001) * 0.58 : .zero
+        // 不深不浅的底给不出那么大的反差：有颜色的留住颜色，黑白灰的尽量给足
+        let room = contrast(up ? .one : base * (1 - depth), base), least = min(most, room * (Skin.vivid(want) < 0.3 ? 0.95 : up ? 0.825 : 0.68))
+        var t: Float = 0
+        while t < 1, contrast(base + (want + (goal - want) * t - base) * depth, base) < least { t += 0.02 }
+        return want + (goal - want) * min(1, t)
+    }
+
     // MARK: 存成文件
 
     static func jpeg(_ i: CGImage, _ q: CGFloat) -> Data? {

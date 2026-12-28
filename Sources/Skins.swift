@@ -56,9 +56,9 @@ struct Skin: Identifiable, Hashable {
     /// 一卷要交给着色器的 6 格：手艺、底的脾气、小字的颜色
     static func packed(_ s: Skin?, on m: Material, blaze: Float = 0, head: CGFloat = 0) -> [SIMD4<Float>] {
         let g = m.ground, depth = m.depth
-        // 有颜色的靠颜色也认得出，别为了黑白分明洗成白的、压成黑的；黑白灰的要分得更开
-        func ink(_ c: SIMD3<Float>) -> SIMD3<Float> { Maker.clear(c, on: m.base, vivid(c) > 0.3 ? 3.2 : 4.6, depth: depth) }
+        // 正文先要读得清：和底的反差到 7，做不到就到这种底能给的最深（最亮）
+        func ink(_ c: SIMD3<Float>) -> SIMD3<Float> { Maker.deep(c, on: m.base, 7, depth: depth) }
         return [SIMD4(s?.c1 ?? .zero, s.map { Float($0.craft) } ?? -1), SIMD4(s?.c2 ?? .zero, g.map { Float($0.kind) } ?? -1), g?.look ?? SIMD4(0, 1, 0, 0), g?.temper ?? m.temper,
-                SIMD4(s.map { ink($0.text) } ?? m.text, Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(s.map { ink($0.mine) } ?? m.mine, s?.stone == true ? blaze : 0)]
+                SIMD4(ink(s?.text ?? m.text), Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(ink(s?.mine ?? m.mine), s?.stone == true ? blaze : 0)]
     }
 }
