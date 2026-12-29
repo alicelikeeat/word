@@ -17,6 +17,8 @@ final class Atlas {
     private var slots: [Which: Slot] = [:]
     private var open: [Int: (page: Int, used: Int)] = [:]     // 每种格子正在用的那一页
     private var used = 0
+    /// 三角形上拖过去的那些，用完就腾出来的格子
+    private var loose: [Int: [(page: Int, x: Int, y: Int)]] = [:]
     /// 等着送进显存的字。不能让 CPU 直接写正在用的贴图，所以排在下一帧前面由 GPU 自己拷
     private var wiped = false
     private var waiting: [(glyph: PlacedGlyph, scale: CGFloat, n: Int, at: MTLOrigin, page: Int)] = []
@@ -77,6 +79,7 @@ final class Atlas {
 
     /// 给这种格子找一个空位；没有空页了返回 nil
     private func room(_ kind: Int) -> (page: Int, x: Int, y: Int)? {
+        if let p = loose[kind]?.popLast() { return p }
         let n = cell(kind), row = Self.side / n
         var o = open[kind] ?? (0, .max)
         if o.used >= row * row {
@@ -85,6 +88,14 @@ final class Atlas {
         }
         open[kind] = (o.page, o.used + 1)
         return (o.page, o.used % row * n, o.used / row * n)
+    }
+
+    /// 三家体拖到哪一处就是一款新字，只留还用着的几处，别的格子腾出来，拖多久也不会满
+    func free(but keep: Set<String>) {
+        for (id, s) in slots where s.relief < 0 && s.gem < 0 && id.key.font.hasPrefix(Spot.ps + "@") && !keep.contains(id.key.font) {
+            let n = Int((s.cell * Float(Self.side)).rounded()); guard let kind = (0..<Self.spans.count).first(where: { cell($0) == n }) else { continue }
+            slots[id] = nil; loose[kind, default: []].append((Int(s.page), Int((s.u * Float(Self.side)).rounded()), Int((s.v * Float(Self.side)).rounded())))
+        }
     }
 
     /// 同一个字，写法不同要分开放：平常的、照手艺做的、三种钻石的、会着火的
@@ -110,7 +121,7 @@ final class Atlas {
             slots[id] = s
             return s
         }
-        slots = [:]; open = [:]; used = 0; waiting = []; generation += 1
+        slots = [:]; open = [:]; loose = [:]; used = 0; waiting = []; generation += 1
         fold = [:]; done = []; fresh = []; seen = []; blank = true; bare = true; cutUsed = 0
         if cuts.length > 64, let k = texture.device.makeBuffer(length: cuts.length) { cuts = k }      // 旧的那块可能还在画，换一块新的
         return slot(g, skin: skin)

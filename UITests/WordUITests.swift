@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// 真的用手指走一遍：读、写、再读、换卷、升级、换字换纸，并确认静下来就不再绘制。
@@ -661,12 +662,12 @@ final class WordUITests: XCTestCase {
         // 上下滑着读：露出来的正文动一遍，自己静下来
         for _ in 0..<2 { swipe(at(0.5, 0.75), at(0.5, 0.3)); sleep(1) }; XCTAssertTrue(rest(), "读完没静下来 \(probe)")
         for _ in 0..<2 { swipe(at(0.5, 0.3), at(0.5, 0.75)); sleep(1) }; XCTAssertTrue(rest(), "滑回来没静下来 \(probe)")
-        // 关掉「会动」：换了就是静的，按住也不动，关掉再开还记得
-        app.buttons["宇宙"].tap(); sleep(2); shot("c7-开关"); XCTAssertEqual(app.buttons["会动"].value as? String, "开"); app.buttons["会动"].tap(); sleep(1); XCTAssertEqual(app.buttons["会动"].value as? String, "关")
+        // 关掉「动效」：换了就是静的，按住也不动，关掉再开还记得
+        app.buttons["宇宙"].tap(); sleep(2); shot("c7-开关"); XCTAssertEqual(app.buttons["动效"].value as? String, "开"); app.buttons["动效"].tap(); sleep(1); XCTAssertEqual(app.buttons["动效"].value as? String, "关")
         find(app.buttons["字材-patina"], "字材-"); app.buttons["字材-patina"].tap(); sleep(1); XCTAssertEqual(probe[15], "0", "关了还动"); app.buttons["好了"].tap(); sleep(3)
         p.press(forDuration: 1); XCTAssertEqual(probe[15], "0", "关了还动"); XCTAssertTrue(rest(6)); shot("c8-关了")
         app.terminate(); app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(3)
-        app.buttons["宇宙"].tap(); sleep(2); XCTAssertEqual(app.buttons["会动"].value as? String, "关", "没记住"); app.buttons["会动"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(1)
+        app.buttons["宇宙"].tap(); sleep(2); XCTAssertEqual(app.buttons["动效"].value as? String, "关", "没记住"); app.buttons["动效"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(1)
         // 写题目：写下的那几个字自己烧一遍
         open([], ["mashan", "paper-new", "page", "molten"]); p.tap(); write("火"); print("动 写了", probe); shot("c9-写下"); XCTAssertTrue(rest(), "写完没静下来 \(probe)")
     }
@@ -683,10 +684,10 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "x-连着读.txt"]; app.launch()
         XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4)
         app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-page"].tap(); sleep(2); find(app.buttons["字材-molten"], "字材-"); app.buttons["字材-molten"].tap(); sleep(1)
-        if app.buttons["会动"].value as? String == "开" { app.buttons["会动"].tap(); sleep(1) }; app.buttons["好了"].tap(); app.buttons["沉浸阅读"].tap(); XCTAssertTrue(rest())
+        if app.buttons["动效-正文"].value as? String == "开" { app.buttons["动效-正文"].tap(); sleep(1) }; app.buttons["好了"].tap(); app.buttons["沉浸阅读"].tap(); XCTAssertTrue(rest())
         func count(_ w: String) { let a = probe; for _ in 0..<4 { swipe(at(0.5, 0.78), at(0.5, 0.28)); sleep(6) }; XCTAssertTrue(rest(), "没静下来 " + w); let b = probe; print("量", w, "多画几张", (Int(b[0]) ?? 0) - (Int(a[0]) ?? 0), "显卡毫秒", (Int(b[16]) ?? 0) - (Int(a[16]) ?? 0), "最慢一张", b[10]) }
         count("关着 往下四屏")
-        app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["宇宙"].tap(); sleep(2); app.buttons["会动"].tap(); sleep(1); app.buttons["好了"].tap(); app.buttons["沉浸阅读"].tap(); XCTAssertTrue(rest())
+        app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["宇宙"].tap(); sleep(2); app.buttons["动效-正文"].tap(); sleep(1); app.buttons["好了"].tap(); app.buttons["沉浸阅读"].tap(); XCTAssertTrue(rest())
         count("开着 往下四屏"); shot("n7-静了")
         // 慢慢划：一直静着。快快划一次：停下来从头再来一遍，动完就静
         func most(_ n: Int, _ w: String) -> Int { var m = 0; for _ in 0..<n { m = max(m, Int(probe[15]) ?? 0); if m > 0 { shot(w); break }; usleep(300_000) }; return m }
@@ -818,6 +819,69 @@ final class WordUITests: XCTestCase {
             app.buttons["宇宙"].tap(); sleep(2); find(app.buttons["字材-leaf"], "字材-"); app.buttons["字材-leaf"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(7); shot("z3-金箔")
             app.buttons["宇宙"].tap(); sleep(2); app.buttons["看成繁体"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3); XCTAssertTrue(seen().contains("旧伞"), "没看回简体 " + seen().prefix(40)); XCTAssertTrue(book("后来雨停了").exists); shot("z4-看回简体")
         }
+    }
+
+    /// 动效的开关：总的一关全静，底下三样各管各的，都记得住；系统要求静着的时候写明缘故
+    func testSwitches() {
+        func open(_ a: [String]) { app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"] + a + ["-world", "mashan", "paper-new", "page", "molten"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6) }
+        let still = { () -> Bool in let a = self.probe[0]; sleep(2); return self.probe[0] == a }
+        func rest(_ n: Int = 40) -> Bool { for _ in 0..<n { if still(), probe[15] == "0" { return true }; sleep(1) }; return false }
+        func set(_ n: String, _ on: Bool) { let b = app.buttons[n]; XCTAssertTrue(b.waitForExistence(timeout: 5), n); if (b.value as? String == "开") != on { b.tap(); sleep(1) }; XCTAssertEqual(b.value as? String, on ? "开" : "关", n) }
+        func fling() -> Int { var m = 0; at(0.5, 0.75).press(forDuration: 0.02, thenDragTo: at(0.5, 0.35), withVelocity: 2600, thenHoldForDuration: 0); for _ in 0..<8 { m = max(m, Int(probe[15]) ?? 0); usleep(300_000) }; return m }
+        open([]); XCTAssertTrue(rest()); app.buttons["宇宙"].tap(); sleep(2); shot("s0-都开着"); for n in ["动效", "动效-正文", "动效-材质", "动效-按钮"] { set(n, true) }; XCTAssertFalse(app.staticTexts["动效说明"].exists)
+        // 只关材质：题目不烧，正文还动
+        set("动效-材质", false); shot("s1-关了材质"); app.buttons["好了"].tap(); XCTAssertTrue(rest()); let t = title().frame, p = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: t.midX, dy: t.midY)); p.press(forDuration: 1); print("开关 材质关 按题目", probe); XCTAssertEqual(probe[15], "0", "材质关了还动")
+        var m = fling(); print("开关 材质关 快滑", m); XCTAssertGreaterThan(m, 0, "正文没动"); XCTAssertTrue(rest())
+        // 只关正文：快滑不动
+        app.buttons["宇宙"].tap(); sleep(2); set("动效-材质", true); set("动效-正文", false); app.buttons["好了"].tap(); XCTAssertTrue(rest()); m = fling(); print("开关 正文关 快滑", m); XCTAssertEqual(m, 0, "正文关了还动")
+        // 总的一关：什么都不动，底下三样灰着；重开还记得，再开回来还是原来那几样
+        app.buttons["宇宙"].tap(); sleep(2); set("动效", false); sleep(1); shot("s2-全关"); XCTAssertFalse(app.buttons["动效-材质"].isEnabled); app.buttons["好了"].tap(); sleep(1); swipe(at(0.5, 0.35), at(0.5, 0.75)); sleep(2); p.press(forDuration: 1); XCTAssertEqual(probe[15], "0", "全关了还动"); XCTAssertTrue(rest(6))
+        app.terminate(); app.launchArguments.removeAll { $0 == "-fresh" }; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(3); app.buttons["宇宙"].tap(); sleep(2)
+        XCTAssertEqual(app.buttons["动效"].value as? String, "关", "没记住"); set("动效", true); XCTAssertEqual(app.buttons["动效-正文"].value as? String, "关", "没记住"); XCTAssertEqual(app.buttons["动效-材质"].value as? String, "开"); set("动效-正文", true)
+        // 系统要求少动：先都静着，写明缘故
+        open(["-quiet"]); XCTAssertEqual(probe[15], "0"); app.buttons["宇宙"].tap(); sleep(2); XCTAssertTrue(app.staticTexts["动效说明"].label.contains("减弱动态效果"), app.staticTexts["动效说明"].label); shot("s3-系统让静着"); app.buttons["好了"].tap(); m = fling(); XCTAssertEqual(m, 0, "该静着的还动")
+    }
+
+    /// 纯白和纯黑：没有纹理；字的每一种材质都看得清，四种样子、按钮、空灵模式都看一眼
+    func testPure() {
+        func open(_ a: [String]) { app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"] + a; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(5) }
+        for (i, m) in ["white", "black"].enumerated() {
+            open(["-world", "duobao", "paper-old", "page"]); app.buttons["宇宙"].tap(); sleep(2); if i == 0 { shot("p0-材质排头") }; find(app.buttons["材质-\(m)"], "材质-"); app.buttons["材质-\(m)"].tap(); sleep(3); XCTAssertEqual(probe[3], m); shot("p\(i)-选中")
+            for s in ["plain", "gold", "molten", "leaf", "diamond", "solitaire", "inlay", "engraved-gold", "patina", "goldpaint", "silverpaint", "ink", "wash", "rubbing", "vermilion", "malachite", "azurite", "cobalt", "cloisonne", "brocade", "satin", "couched"] {
+                find(app.buttons["字材-\(s)"], "字材-"); app.buttons["字材-\(s)"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(s == "diamond" ? 16 : 10); shot("p\(i)-\(s)"); app.buttons["宇宙"].tap(); sleep(2)
+            }
+            app.buttons["好了"].tap(); sleep(1)
+            for f in ["scroll", "sutra", "bound"] { open(["-world", "duobao", m, f]); sleep(4); shot("p\(i)-样子-\(f)") }
+            open(["-world", "duobao", m, "page"]); app.buttons["沉浸阅读"].tap(); sleep(3); shot("p\(i)-沉浸")
+        }
+        var air: XCUIElement { app.otherElements["空灵"] }
+        for l in ["墨", "金", "琉璃"] { for w in ["纯白", "纯黑"] {
+            open(["-moment", "7"]); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(2); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); if l == "墨" { shot("p3-挑景-\(w)") }; app.buttons["空灵-收起"].tap(); sleep(14); shot("p3-\(l)-\(w)")
+        } }
+    }
+
+    /// 三家体：选了就出三角形，拖着红点纸上的字跟着变；三个角、正中、四种样子、金的墨的都看一眼；重开还记得
+    func testSanjia() {
+        let tri = app.descendants(matching: .any).matching(identifier: "三角").firstMatch
+        func open(_ f: String) {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "z-草书.txt"]; app.launch()
+            XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+            app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(f)"].tap(); sleep(2); app.buttons["字路-楷书"].tap(); sleep(1); find(app.buttons["字体-sanjia"], "字体-"); app.buttons["字体-sanjia"].tap(); XCTAssertTrue(tri.waitForExistence(timeout: 5), "没出三角形"); sleep(2)
+        }
+        func spot(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { tri.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        /// 纸上那一截的样子：每个字换没换形，比图就知道
+        func look() -> Data { app.screenshot().image.cgImage!.cropping(to: CGRect(x: 0, y: 300, width: 1000, height: 900)).flatMap { UIImage(cgImage: $0).pngData() } ?? Data() }
+        open("page"); XCTAssertEqual(tri.value as? String, "王 34，颜 33，赵 33"); shot("j0-正中"); var seen = [look()]
+        for (n, v) in [("王", "王 100，颜 0，赵 0"), ("颜", "王 0，颜 100，赵 0"), ("赵", "王 0，颜 0，赵 100")] { app.buttons["角-\(n)"].tap(); sleep(3); XCTAssertEqual(tri.value as? String, v); shot("j1-\(n)"); let l = look(); XCTAssertFalse(seen.contains(l), "字没变 \(n)"); seen.append(l) }
+        spot(0.5, 0.6).press(forDuration: 0.1, thenDragTo: spot(0.3, 0.75), withVelocity: 120, thenHoldForDuration: 1); sleep(2); let v = tri.value as? String ?? ""; print("三家 拖到", v, "每步毫秒", probe.last ?? ""); shot("j2-拖过"); XCTAssertFalse(seen.contains(look()), "拖了字没变")
+        spot(0.5, 0.6).press(forDuration: 0.1, thenDragTo: spot(1.6, 0.9), withVelocity: 200, thenHoldForDuration: 0.3); sleep(2); print("三家 拖到外面", tri.value ?? ""); shot("j2-拖到外面")
+        for _ in 0..<3 { spot(0.5, 0.2).press(forDuration: 0.05, thenDragTo: spot(0.2, 0.9), withVelocity: 60, thenHoldForDuration: 0); spot(0.2, 0.9).press(forDuration: 0.05, thenDragTo: spot(0.8, 0.9), withVelocity: 60, thenHoldForDuration: 0) }; sleep(3); print("三家 拖了很久 每步毫秒", probe.last ?? ""); shot("j2-拖了很久")
+        app.buttons["角-颜"].tap(); sleep(1); app.buttons["三角-记下这一处"].tap(); sleep(1); app.buttons["三角-回正中"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, "王 34，颜 33，赵 33"); app.buttons["记着的"].firstMatch.tap(); sleep(2); XCTAssertEqual(tri.value as? String, "王 0，颜 100，赵 0"); shot("j3-记着的")
+        app.buttons["三角-好了"].tap(); sleep(2); shot("j4-字那一屏"); XCTAssertTrue(app.buttons["取字"].exists); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("1989.363.30")); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("CC BY 4.0"))
+        for s in ["molten", "ink", "engraved-gold", "couched", "diamond"] { find(app.buttons["字材-\(s)"], "字材-"); app.buttons["字材-\(s)"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(s == "diamond" ? 18 : 12); shot("j5-\(s)"); app.buttons["宇宙"].tap(); sleep(2) }
+        app.buttons["取字"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, "王 0，颜 100，赵 0"); spot(0.5, 0.5).press(forDuration: 0.1, thenDragTo: spot(0.5, 0.15), withVelocity: 150, thenHoldForDuration: 0.5); sleep(14); let last = tri.value as? String; shot("j5-钻石拖过"); app.buttons["三角-好了"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(3)
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4); app.buttons["宇宙"].tap(); sleep(2); app.buttons["取字"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, last, "没记住")
+        for f in ["scroll", "sutra", "bound"] { open(f); app.buttons["三角-好了"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(7); shot("j6-\(f)") }
     }
 
     // MARK: 批注长成文章

@@ -13,14 +13,14 @@ final class Air: NSObject, Identifiable {
         /// 散完要几秒
         var life: Double { switch self { case .ink: 3.9; case .gold: 3.4; case .glass: 1.9 } } }
     /// 琉璃后面的景。disc：月亮或太阳在画上的哪里、多大，字要躲开它；没有就是空的
-    enum Scene: String, CaseIterable, Identifiable { case night = "夜月", hills = "青山", dusk = "晚霞", snow = "雪夜", autumn = "秋山", stars = "星河", sea = "碧海", photo = "照片"; var id: String { rawValue }
-        var file: String { switch self { case .night: "scene-yue"; case .hills: "scene-shan"; case .dusk: "scene-xia"; case .snow: "scene-xue"; case .autumn: "scene-qiu"; case .stars: "scene-xing"; case .sea: "scene-hai"; case .photo: "photo" } }
-        var tint: Double { switch self { case .night, .stars: 0.24; case .hills: 0.34; case .dusk, .snow: 0.28; case .autumn, .sea: 0.32; case .photo: dark ? 0.26 : 0.36 } }
-        var dark: Bool { self == .photo ? UserDefaults.standard.object(forKey: "air-photo-dark") as? Bool ?? true : self != .hills }
+    enum Scene: String, CaseIterable, Identifiable { case white = "纯白", black = "纯黑", night = "夜月", hills = "青山", dusk = "晚霞", snow = "雪夜", autumn = "秋山", stars = "星河", sea = "碧海", photo = "照片"; var id: String { rawValue }
+        var file: String { switch self { case .white: "white"; case .black: "black"; case .night: "scene-yue"; case .hills: "scene-shan"; case .dusk: "scene-xia"; case .snow: "scene-xue"; case .autumn: "scene-qiu"; case .stars: "scene-xing"; case .sea: "scene-hai"; case .photo: "photo" } }
+        var tint: Double { switch self { case .white: 0.30; case .black: 0.30; case .night, .stars: 0.24; case .hills: 0.34; case .dusk, .snow: 0.28; case .autumn, .sea: 0.32; case .photo: dark ? 0.26 : 0.36 } }
+        var dark: Bool { self == .photo ? UserDefaults.standard.object(forKey: "air-photo-dark") as? Bool ?? true : self != .hills && self != .white }
         var disc: (x: Double, y: Double, r: Double)? { switch self { case .night: (0.68, 0.167, 0.093); case .hills: (0.69, 0.153, 0.075); case .dusk: (0.32, 0.314, 0.097); case .autumn: (0.30, 0.150, 0.070); default: nil } } }
     /// 墨写在什么纸上，金落在什么底上：名字和材质库里的哪一种
-    static let papers = [("白纸", "paper-new"), ("书页", "paper-book"), ("旧纸", "paper-old"), ("绢", "silk"), ("洒金", "fleck"), ("裂纹瓷", "crackle")]
-    static let darks = [("黑漆", "lacquer-shell"), ("磁青", "indigo-gold"), ("紫笺", "purple"), ("古玉", "old-jade"), ("缂丝", "kesi"), ("孔雀羽", "peacock")]
+    static let papers = [("纯白", "white"), ("纯黑", "black"), ("白纸", "paper-new"), ("书页", "paper-book"), ("旧纸", "paper-old"), ("绢", "silk"), ("洒金", "fleck"), ("裂纹瓷", "crackle")]
+    static let darks = [("纯黑", "black"), ("纯白", "white"), ("黑漆", "lacquer-shell"), ("磁青", "indigo-gold"), ("紫笺", "purple"), ("古玉", "old-jade"), ("缂丝", "kesi"), ("孔雀羽", "peacock")]
     enum Way: String, CaseIterable, Identifiable { case auto = "自己走", hand = "手指", eyes = "眼睛"; var id: String { rawValue } }
 
     struct Bit { var char: Character, mark: Character?, at: Int, line: Int, k: Int, n: Int; var x = 0.0, y = 0.0; var born: Double?, out: Double?; var seed = 0.0, fade = 0.0; var mine = false; var move: (x: Double, y: Double, t: Double)? }
@@ -29,15 +29,17 @@ final class Air: NSObject, Identifiable {
 
     var look = Look(rawValue: UserDefaults.standard.string(forKey: "air-look") ?? "") ?? .ink { didSet { UserDefaults.standard.set(look.rawValue, forKey: "air-look"); refit(); view?.wake() } }
     var scene = Scene(rawValue: UserDefaults.standard.string(forKey: "air-scene") ?? "") ?? .night { didSet { UserDefaults.standard.set(scene.rawValue, forKey: "air-scene"); relay(); view?.wake() } }
-    var paper = Air.known("air-paper", Air.papers) { didSet { UserDefaults.standard.set(paper, forKey: "air-paper") } }
-    var lacquer = Air.known("air-lacquer", Air.darks) { didSet { UserDefaults.standard.set(lacquer, forKey: "air-lacquer") } }
-    private static func known(_ key: String, _ all: [(String, String)]) -> String { let v = UserDefaults.standard.string(forKey: key); return all.contains { $0.1 == v } ? v! : all[0].1 }
+    var paper = Air.known("air-paper", Air.papers, "paper-new") { didSet { UserDefaults.standard.set(paper, forKey: "air-paper"); view?.wake() } }
+    var lacquer = Air.known("air-lacquer", Air.darks, "lacquer-shell") { didSet { UserDefaults.standard.set(lacquer, forKey: "air-lacquer"); view?.wake() } }
+    private static func known(_ key: String, _ all: [(String, String)], _ first: String) -> String { let v = UserDefaults.standard.string(forKey: key); return all.contains { $0.1 == v } ? v! : first }
     /// 自己的照片换过几回；照片只存在手机里
     private(set) var photoTurn = 0
     static let photo = URL.applicationSupportDirectory.appending(path: "空灵照片.jpg")
     static var hasPhoto: Bool { FileManager.default.fileExists(atPath: photo.path) }
     /// 眼前铺的是哪张图
     var ground: String { switch face { case .ink: paper; case .gold: lacquer; case .glass: scene == .photo && !Self.hasPhoto ? Scene.night.file : scene.file } }
+    /// 眼前这张底是暗的吗：上面的按钮和小字跟着换颜色，墨也跟着换成白的
+    var dark: Bool { switch face { case .ink: paper == "black"; case .gold: lacquer != "white"; case .glass: scene.dark } }
     /// 收下一张照片：转正，缩到够铺满一屏，记下是亮是暗。打不开就说一声
     @discardableResult func take(_ d: Data) -> Bool {
         let o = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 2400] as [CFString: Any]

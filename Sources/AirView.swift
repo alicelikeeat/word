@@ -172,7 +172,7 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
         }
         rings(); air.show(drops)
         if !g.isEmpty, let ib = device?.makeBuffer(bytes: g, length: g.count * MemoryLayout<Glyph>.stride), let enc = cb.makeRenderCommandEncoder(descriptor: pass) {
-            var u = SIMD4<Float>(Float(bounds.width), Float(bounds.height), Float(contentScaleFactor), air.face.number)
+            var u = SIMD4<Float>(Float(bounds.width), Float(bounds.height), Float(contentScaleFactor), air.face == .ink && air.dark ? 3 : air.face.number)
             enc.setRenderPipelineState(pipe); enc.setVertexBuffer(ib, offset: 0, index: 0); enc.setVertexBytes(&u, length: 16, index: 1); enc.setFragmentBytes(&u, length: 16, index: 1); enc.setFragmentTexture(sheet, index: 0); enc.setFragmentTexture(swell ?? sheet, index: 1)
             enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: g.count); enc.endEncoding()
         } else { cb.makeRenderCommandEncoder(descriptor: pass)?.endEncoding() }
@@ -237,7 +237,7 @@ struct AirScreen: View {
                 }
             }.padding(.bottom, 14)
         }
-        .animation(.easeOut(duration: 0.3), value: air.said).animation(.easeOut(duration: 0.24), value: tools)
+        .animation(Motion.ui(.easeOut(duration: 0.3)), value: air.said).animation(Motion.ui(.easeOut(duration: 0.24)), value: tools)
         .statusBarHidden().persistentSystemOverlays(.hidden)
         .photosPicker(isPresented: $album, selection: $item, matching: .images)
         .onChange(of: item) { _, i in
@@ -251,7 +251,7 @@ struct AirScreen: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    private var dark: Bool { switch air.face { case .ink: false; case .gold: true; case .glass: air.scene.dark } }
+    private var dark: Bool { air.dark }
     private var line: Color { dark ? Color(red: 0.93, green: 0.84, blue: 0.64) : Kit.red }
     private var ground: some View {
         GeometryReader { g in

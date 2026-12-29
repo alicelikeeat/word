@@ -50,10 +50,13 @@ struct Universe: Codable, Hashable {
     var lying = false
     /// 只有繁体的字体，纸上的简体看成繁体；这里记着「照简体的样子看」
     var plain: Bool?
+    /// 三家体停在三角形的哪一处：王、颜、赵各几分，加起来 100
+    var spot: [Int]?
+    var at: Spot { Spot(spot) ?? .middle }
     /// 从碑帖里来的、只写繁体的字体
     static let antique: Set<String> = ["lanting", "zhiyong"]
     var trad: Bool { Self.antique.contains(face) && plain != true }
-    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin, plain }
+    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin, plain, spot }
     /// 本来是什么样子
     var base: Form { form.flatMap(Form.init) ?? .scroll }
     var shape: Form {

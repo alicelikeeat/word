@@ -129,7 +129,8 @@ final class WordTests: XCTestCase {
 
     /// 材质库里的每一份都读得出来，照片、颜色、出处齐全
     func testLibraryIsComplete() {
-        let old = Multiverse.materials.prefix(6), new = Multiverse.materials.dropFirst(6)
+        let pure = Multiverse.materials.prefix(2), old = Multiverse.materials.dropFirst(2).prefix(6), new = Multiverse.materials.dropFirst(8)
+        XCTAssertEqual(pure.map(\.id), ["white", "black"]); XCTAssertEqual(pure.map(\.pure), [true, true]); XCTAssertEqual(pure.map(\.base), [SIMD3(1, 1, 1), SIMD3(0, 0, 0)]); XCTAssertFalse((old + new).contains(where: \.pure))
         XCTAssertEqual(old.map(\.id), ["paper-old", "indigo-gold", "silk", "lacquer-shell", "paper-new", "paper-book"])
         XCTAssertEqual(old.map(\.craft), [.ink, .gold, .silk, .shell, .press, .ink])
         XCTAssertEqual(old.map(\.dark), [false, true, false, true, false, false])
@@ -173,7 +174,7 @@ final class WordTests: XCTestCase {
     /// 显存里的照片必须和文件里的一模一样，差一段纸上就有白块
     func testPhotosReachTheGPUWhole() throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), queue = try XCTUnwrap(device.makeCommandQueue())
-        let start = Date(), all = Array(Multiverse.materials.prefix(8)), t = try XCTUnwrap(Photos.materials(device, queue, all))
+        let start = Date(), all = Array(Multiverse.materials.prefix(10)), t = try XCTUnwrap(Photos.materials(device, queue, all))
         print("材料读入用了 \(Date().timeIntervalSince(start)) 秒")
         let w = Photos.width, h = Photos.height, one = w * h * 4
         let back = try XCTUnwrap(device.makeBuffer(length: one * all.count, options: .storageModeShared))

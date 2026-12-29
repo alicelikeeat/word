@@ -47,7 +47,7 @@ struct RootView: View {
         }
         .statusBarHidden()
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
-        .animation(.easeOut(duration: 0.18), value: desk.footnote)
+        .animation(Motion.ui(.easeOut(duration: 0.18)), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
         .fullScreenCover(item: $desk.air) { AirScreen(air: $0) { desk.closeAir($0) } }
         .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
@@ -57,7 +57,7 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.moving)|\(Int(desk.view.gpuAll))")
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.moving)|\(Int(desk.view.gpuAll))|\(desk.moveCost)")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif
@@ -159,7 +159,7 @@ struct Reachable: ViewModifier {
 /// 按下去像盖印：先沉一下
 struct Press: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.scaleEffect(c.isPressed ? 0.92 : 1).opacity(c.isPressed ? 0.75 : 1).animation(.easeOut(duration: 0.12), value: c.isPressed)
+        c.label.scaleEffect(c.isPressed && Motion.shared.on(.ui) ? 0.92 : 1).opacity(c.isPressed ? 0.75 : 1).animation(Motion.ui(.easeOut(duration: 0.12)), value: c.isPressed)
     }
 }
 
@@ -177,7 +177,7 @@ struct Banner: View {
                     .transition(.opacity.combined(with: .offset(y: -8)))
             }
         }
-        .animation(.easeOut(duration: 0.28), value: text)
+        .animation(Motion.ui(.easeOut(duration: 0.28)), value: text)
         .padding(.top, 4)
     }
 }
@@ -220,9 +220,9 @@ struct Dock: View {
             case .folding: Color.clear.frame(height: 1)
             }
         }
-        .animation(.easeOut(duration: 0.24), value: phase)
-        .animation(.easeOut(duration: 0.4), value: desk.hint)
-        .animation(.easeOut(duration: 0.5), value: desk.calm)
+        .animation(Motion.ui(.easeOut(duration: 0.24)), value: phase)
+        .animation(Motion.ui(.easeOut(duration: 0.4)), value: desk.hint)
+        .animation(Motion.ui(.easeOut(duration: 0.5)), value: desk.calm)
     }
     private var slide: AnyTransition { .opacity.combined(with: .offset(y: 14)) }
 
@@ -391,10 +391,19 @@ struct NotePanel: View {
 /// 换字换纸：先挑样子，再挑材质库里的实物，最后是字体
 struct UniversePanel: View {
     let desk: Desk
+    /// 正在三角形上取字：别的先收起来，好看见纸上的字
+    @State private var tri = false
 
     /// 从碑帖里来的字体，字取自哪里
     private static let sources = [
         "lanting": "兰亭集行：照唐人摹《兰亭序》写成。墨迹另取自台北國立故宮博物院藏唐陸柬之《文賦》、宋拓《聖教序》，CC BY 4.0 @ www.npm.gov.tw，切过字、变过形、重新拼过。字的骨架改自文鼎楷体，Arphic Public License",
+        "sanjia": """
+        三家体（三家体 Sanjia 0.1）：王羲之、颜真卿、赵孟頫三家合成的可变字体。字的骨架改自 Make Me a Hanzi（源自文鼎 PL 简中楷、PL 楷体），Arphic Public License，© 1999 Arphic Technology，2026 年改过；字体文件和 App 的源码一起公开。
+        赵：《行書右軍四事》，大都会艺术博物馆 1989.363.30，CC0；《洛神賦》《膽巴碑》，公有领域。
+        颜：宋拓《多寶塔碑》，公有领域。王：唐人摹《蘭亭序》神龙本，公有领域。
+        另有唐陸柬之文賦 卷、宋拓聖教序 冊、元趙孟頫書赤壁二賦 冊。國立故宮博物院，台北，CC BY 4.0 @ www.npm.gov.tw（有改动：切字、变形、重组）。
+        CC BY 4.0：https://creativecommons.org/licenses/by/4.0/
+        """,
         "zhiyong": """
         智永集草，字形来自这些旧书、旧帖：
         1.《草書智永千字文》，1937 年，日本国立国会图书馆数字馆藏 1101971，公有领域，转载自国立国会图书馆。
@@ -403,9 +412,10 @@ struct UniversePanel: View {
         CC BY 4.0：https://creativecommons.org/licenses/by/4.0/
         """]
 
-    var body: some View {
+    var body: some View { if tri, desk.universe.face == "sanjia" { TrianglePanel(desk: desk) { tri = false } } else { all } }
+    private var all: some View {
         let now = Multiverse.material(desk.universe.material)
-        VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 0) {
                 ForEach(Form.allCases) { f in
                     let on = desk.universe.shape == f
@@ -445,36 +455,30 @@ struct UniversePanel: View {
                     }.padding(.horizontal, 16)
                 }
                 .onAppear { if let s = desk.universe.skin { r.scrollTo(s, anchor: .center) } }
-                .onChange(of: desk.universe.skin) { _, s in withAnimation { r.scrollTo(s ?? "plain", anchor: .center) } }
+                .onChange(of: desk.universe.skin) { _, s in withAnimation(Motion.ui(.default)) { r.scrollTo(s ?? "plain", anchor: .center) } }
             }
             Text(Skin.find(desk.universe.skin).map { "字：\($0.hint)" } ?? "字：照底子原来的写法").font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字的材质说明")
             Text(now.credit).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
-            FaceShelf(desk: desk)
+            FaceShelf(desk: desk) { tri = true }
+            if desk.universe.face == "sanjia" { SpotRow(at: desk.universe.at) { tri = true } }
             if let from = Self.sources[desk.universe.face] {
                 Text(verbatim: from).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("字体出处")
             }
             SizeRule(desk: desk)
-            let tight = Universe.antique.contains(desk.universe.face)          // 多一个「看成繁体」，一行挤得下才好看
-            HStack(spacing: tight ? 0 : nil) {
-                Button { desk.lively.toggle() } label: {
-                    HStack(spacing: 7) {
-                        RoundedRectangle(cornerRadius: 2).fill(desk.lively ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(desk.lively ? Kit.red : Kit.ink.opacity(0.5), lineWidth: 1))
-                        Text("会动").font(Kit.font(18))
-                    }.frame(height: 44).padding(.leading, 16).padding(.trailing, 6).contentShape(.rect)
-                }
-                .buttonStyle(Press()).accessibilityLabel("会动的材质").accessibilityValue(desk.lively ? "开" : "关").accessibilityIdentifier("会动")
+            MotionRow()
+            HStack(spacing: 0) {
                 if Universe.antique.contains(desk.universe.face) {
                     let on = desk.universe.plain != true
                     Button { desk.wear(plain: on) } label: {
                         HStack(spacing: 7) {
                             RoundedRectangle(cornerRadius: 2).fill(on ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(on ? Kit.red : Kit.ink.opacity(0.5), lineWidth: 1))
                             Text("看成繁体").font(Kit.font(18)).lineLimit(1).fixedSize()
-                        }.frame(height: 44).padding(.horizontal, 6).contentShape(.rect)
+                        }.frame(height: 44).padding(.leading, 16).padding(.trailing, 6).contentShape(.rect)
                     }.buttonStyle(Press()).accessibilityValue(on ? "开" : "关").accessibilityIdentifier("看成繁体")
                 }
-                Button { desk.jump() } label: { Text(tight ? "换一套" : "随便换一套").font(Kit.font(18)).lineLimit(1).frame(height: 44).padding(.horizontal, tight ? 6 : 16).contentShape(.rect) }
+                Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).lineLimit(1).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityIdentifier("穿越")
                 Spacer()
                 Button { desk.picking = false } label: { Text("就这样").font(Kit.font(18)).foregroundStyle(Kit.red).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
@@ -559,7 +563,7 @@ struct SizeRule: View {
             Text("字").font(Kit.font(27))
         }
         .foregroundStyle(Kit.ink).padding(.horizontal, 20)
-        .animation(.easeOut(duration: 0.12), value: on)
+        .animation(Motion.ui(.easeOut(duration: 0.12)), value: on)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("字的大小").accessibilityValue("\(Int((z * 100).rounded()))%").accessibilityIdentifier("字号")
         .accessibilityAdjustableAction { d in desk.wear(zoom: z + (d == .increment ? 0.1 : -0.1)) }
@@ -568,13 +572,13 @@ struct SizeRule: View {
 
 /// 挑字体：先选哪一路，再看每一款自己写出来的样子
 struct FaceShelf: View {
-    let desk: Desk
+    let desk: Desk, triangle: () -> Void
     @State private var kind: Face.Kind
     /// 在挑英文
     @State private var latin = false
 
-    init(desk: Desk) {
-        self.desk = desk
+    init(desk: Desk, triangle: @escaping () -> Void) {
+        self.desk = desk; self.triangle = triangle
         _kind = State(initialValue: Multiverse.face(desk.universe.face).kind)
     }
 
@@ -669,12 +673,13 @@ struct FaceShelf: View {
     /// 正文会不会也跟着变，先说清楚
     private func note(_ f: Face) -> String {
         if f.cursive { return "正文用\(Multiverse.body(f).name)；点进哪一句，那句就变得好认" }
+        if f.id == "sanjia" { return "三家体：题目、正文、你写的都用它。三个角是王羲之、颜真卿、赵孟頫" }
         if f.id == "zhiyong" { return "智永集草：题目、正文、你写的都用它。草书不好认，题目和短句最合适" }
         return f.plain ? "\(f.name)：题目、正文、你写的都用它" : "\(f.name)：题目和你写的用它，正文用\(Multiverse.body(f).name)"
     }
 
     private func sample(_ f: Face, on: Bool) -> some View {
-        Button { desk.wear(face: f.id) } label: {
+        Button { desk.wear(face: f.id); if f.id == "sanjia" { triangle() } } label: {
             VStack(spacing: 2) {
                 Text(f.near.isEmpty ? "山水" : Foundry.show(f.id)).font(Font(f.font(30))).lineLimit(1).fixedSize().frame(height: 42)
                 Text(f.name).font(Kit.font(12)).opacity(0.8)

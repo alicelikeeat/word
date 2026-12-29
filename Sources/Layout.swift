@@ -463,6 +463,15 @@ enum Layout {
         return m.scale == 1 ? (f, 1, 0) : (CTFontCreateCopyWithAttributes(f, CTFontGetSize(f) * m.scale, nil, nil), m.scale, m.thin * size)
     }
 
+    /// 三家体挪到另一处：字的位置都不动，只换字形
+    static func move(_ l: inout SegLayout, to s: Spot) {
+        let name = s.name; var fonts: [CGFloat: CTFont] = [:]
+        for i in l.glyphs.indices where l.glyphs[i].key.font.hasPrefix(Spot.ps) {
+            let g = l.glyphs[i], k = g.key, f = fonts[k.size] ?? { let f = Face.variant(s, k.size) as CTFont; fonts[k.size] = f; return f }()
+            l.glyphs[i] = PlacedGlyph(key: GlyphKey(font: name, size: k.size, glyph: k.glyph, turned: k.turned, inked: k.inked, thin: k.thin), font: f, x: g.x, y: g.y, char: g.char, mid: g.mid, picture: g.picture, note: g.note)
+        }
+    }
+
     /// 借来的字跟着原来的笔迹：手写的有大有小、有高有低，借来的也别一个个一般齐。同一个字每回都一样
     static func loosen(_ l: inout SegLayout, _ main: String, sway: Double? = nil) {
         guard let w = sway ?? Foundry.cards.first(where: { $0.ps == main })?.sway, w > 0.12 else { return }

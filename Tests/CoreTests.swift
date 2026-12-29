@@ -292,4 +292,17 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Twin.pair(zh, split)[5], split[5] + "\n" + split[6]); XCTAssertEqual(Twin.pair(zh, split)[4], en[4])
         XCTAssertTrue(Twin.pair([], en).isEmpty); XCTAssertTrue(Twin.pair(zh, ["* * *"]).isEmpty)
     }
+
+    /// 三角形上的三个数：永远是整数，加起来一百，拖到外面落在边上
+    func testSpot() {
+        XCTAssertEqual(Spot(1, 1, 1).all, [34, 33, 33]); XCTAssertEqual(Spot(0, 0, 0), .middle); XCTAssertEqual(Spot(-5, 50, 50).all, [0, 50, 50])
+        for a in stride(from: -0.4, through: 1.4, by: 0.07) { for b in stride(from: -0.4, through: 1.3, by: 0.07) { let s = Spot(x: a, y: b); XCTAssertEqual(s.all.reduce(0, +), 100); XCTAssertGreaterThanOrEqual(s.all.min()!, 0) } }
+        XCTAssertEqual(Spot(x: 0.5, y: -1).all, [100, 0, 0]); XCTAssertEqual(Spot(x: -1, y: 1.5).all, [0, 100, 0]); XCTAssertEqual(Spot(x: 2, y: 1).all, [0, 0, 100])
+        for w in 0...100 { for y in 0...(100 - w) { let s = Spot([w, y, 100 - w - y])!, p = s.point; XCTAssertEqual(Spot(x: p.x, y: p.y), s) } }
+        XCTAssertNil(Spot([50, 60, -10])); XCTAssertNil(Spot([1, 2])); XCTAssertNil(Spot(nil)); XCTAssertEqual(Spot([10, 20, 70])!.name, "Sanjia-Regular@10,20")
+        XCTAssertEqual(String(Spot.lend(Array("鐸聲和敎室"))), "铎聲和教室")
+        // 旧书里没有这一项也读得出来；存了再读还是那一处
+        var u = Universe(face: "sanjia"); XCTAssertEqual(u.at, .middle); u.spot = [10, 20, 70]
+        let v = try! JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)); XCTAssertEqual(v.at.all, [10, 20, 70])
+    }
 }

@@ -76,7 +76,7 @@ extension Desk {
             let things = paper.streams[s].bag?.list ?? [], quote = Pick.quote(now.whole) { Things.words($0, things) }
             var chapter: String?
             if let b = x.book { var i = min(n, b.pages.count - 1); while i > 0, b.pages[i].more { i -= 1 }; chapter = b.shown(b.pages[i].title) }
-            let c = Clip(book: x.book?.id, scroll: home, note: note, name: x.name, chapter: chapter == x.name ? nil : chapter, page: n, material: u.material, face: u.face, simple: paper.streams[s].simple ? true : nil, plain: u.plain)
+            let c = Clip(book: x.book?.id, scroll: home, note: note, name: x.name, chapter: chapter == x.name ? nil : chapter, page: n, material: u.material, face: u.face, simple: paper.streams[s].simple ? true : nil, plain: u.plain, spot: u.face == "sanjia" ? u.spot : nil)
             return Pick(note: note, clip: quote.isEmpty ? nil : c, quote: quote, text: now.kind == .ai ? "" : now.text)
         }
         if let b = x.book { forget(b.id); writeLeaf(s) }
@@ -129,7 +129,7 @@ extension Desk {
 
     /// 铺好了：从手指点的地方飞过去，字从朱色干成墨色，光标接在末尾
     private func land(_ s: Int, _ seg: Int, _ bring: [Pick], _ from: [CGRect?]) {
-        let id = paper.streams[s].id, calmly = UIAccessibility.isReduceMotionEnabled || PaperView.plain
+        let id = paper.streams[s].id, calmly = !Motion.shared.going || PaperView.plain
         touch(s)
         if !calmly {
             // 每一条的原句和批注，一起从列表里那一行飞出来
@@ -238,7 +238,7 @@ extension Desk {
         }
         let f = FoldView(rows, held: k, at: p, universe: st.universe, in: view.bounds)
         folding = f; f.alpha = 0; view.addSubview(f)
-        UIView.animate(withDuration: 0.18) { f.alpha = 1 }
+        UIView.animate(withDuration: Motion.fade(0.18)) { f.alpha = 1 }
         buzz(); say("拖着换先后，拖到最底下是揭下来")
     }
     /// 松手。打断了就原样展开
@@ -252,7 +252,7 @@ extension Desk {
             touch(s); refresh(); save(); buzz()
             if let b = view.board.box(seg) { view.show([b.slip?.rect ?? b.rect], in: b.stream) }
         }
-        UIView.animate(withDuration: 0.22) { f.alpha = 0 } completion: { _ in f.removeFromSuperview() }
+        UIView.animate(withDuration: Motion.fade(0.22)) { f.alpha = 0 } completion: { _ in f.removeFromSuperview() }
     }
     /// 旁白用的：往前挪、往后挪、揭下来
     func shift(_ seg: Int, by n: Int) {
@@ -325,7 +325,7 @@ final class FoldView: UIView {
     private func put(animated: Bool) {
         func at(_ z: CGFloat) -> CGAffineTransform { flat ? .init(translationX: 0, y: z + 5) : .init(translationX: bounds.width - z - 75, y: 0) }
         let go = { for (j, i) in self.order.enumerated() where i != self.held { self.tiles[i].transform = at(self.off + CGFloat(j) * self.step) } }
-        if animated { UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) { go() } } else { go() }
+        if animated { UIView.animate(withDuration: Motion.fade(0.2), delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) { go() } } else { go() }
         let z = pos - step / 2, side = flat ? CGPoint(x: (finger.x - start.x) * 0.25, y: 0) : CGPoint(x: 0, y: finger.y - start.y)
         tiles[held].transform = at(z).concatenating(.init(translationX: side.x, y: side.y)).scaledBy(x: 1.03, y: 1.03)
     }

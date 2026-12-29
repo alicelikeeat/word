@@ -114,7 +114,7 @@ final class PlateView: UIView {
             // 白底的线描、图表，白底就是纸；照片和彩图本来有自己的颜色，盖在纸上，不让纸色染脏
             if !self.look.mounted { self.layer.compositingFilter = t.kind != .figure || i.map(Pictures.pale) ?? true ? "multiplyBlendMode" : nil }
             self.fitTable()
-            if self.image.alpha == 0 { UIView.animate(withDuration: 0.25) { self.image.alpha = 1 } }
+            if self.image.alpha == 0 { UIView.animate(withDuration: Motion.fade(0.25)) { self.image.alpha = 1 } }
             self.ready()
         }
     }

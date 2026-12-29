@@ -58,7 +58,9 @@ struct Skin: Identifiable, Hashable {
         let g = m.ground, depth = m.depth
         // 正文先要读得清：和底的反差到 7，做不到就到这种底能给的最深（最亮）
         func ink(_ c: SIMD3<Float>) -> SIMD3<Float> { Maker.deep(c, on: m.base, 7, depth: depth) }
-        return [SIMD4(s?.c1 ?? .zero, s.map { Float($0.craft) } ?? -1), SIMD4(s?.c2 ?? .zero, g.map { Float($0.kind) } ?? -1), g?.look ?? SIMD4(0, 1, 0, 0), g?.temper ?? m.temper,
-                SIMD4(ink(s?.text ?? m.text), Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(ink(s?.mine ?? m.mine), s?.stone == true ? blaze : 0)]
+        // 纯黑上写墨，换成白粉；自己写的用亮一点的朱
+        let chalk = m.pure && m.dark && s.map { [3, 20, 22].contains($0.craft) } == true
+        return [SIMD4(s?.c1 ?? .zero, s.map { Float($0.craft) } ?? -1), SIMD4(s?.c2 ?? .zero, g.map { Float($0.kind) } ?? (m.pure ? -2 : -1)), g?.look ?? SIMD4(0, 1, 0, 0), g?.temper ?? m.temper,
+                SIMD4(ink(chalk ? m.text : s?.text ?? m.text), Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(ink(chalk ? m.note : s?.mine ?? m.mine), s?.stone == true ? blaze : 0)]
     }
 }

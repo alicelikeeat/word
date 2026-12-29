@@ -1,0 +1,82 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "white",
+  "name": "纯白",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "computed",
+      "note": "整张同一个颜色，没有纹理"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "computed",
+      "note": "平的"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        255,
+        255,
+        255
+      ],
+      "evidence": "computed"
+    },
+    "pure": {
+      "value": true,
+      "evidence": "computed",
+      "note": "没有纹理、没有深浅，也不跟着深色模式变暗"
+    },
+    "write_style": "press",
+    "text": {
+      "value": [
+        24,
+        23,
+        22
+      ],
+      "evidence": "computed"
+    },
+    "mine": {
+      "value": [
+        24,
+        23,
+        22
+      ],
+      "evidence": "computed"
+    },
+    "note": {
+      "value": [
+        168,
+        46,
+        34
+      ],
+      "evidence": "computed",
+      "note": "朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 1.0,
+      "evidence": "computed"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "computed"
+    },
+    "painting_strength": {
+      "value": 0.0,
+      "evidence": "computed"
+    }
+  },
+  "source": {
+    "name": "Word",
+    "license": "CC0-1.0",
+    "work": "纯白，没有照片",
+    "number": "",
+    "url": ""
+  }
+}

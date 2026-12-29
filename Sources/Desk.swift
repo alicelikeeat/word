@@ -255,6 +255,7 @@ final class Desk: NSObject, UITextViewDelegate {
     override init() {
         super.init()
         view.desk = self
+        Motion.shared.changed = { [weak view] in view?.motionChanged() }
         pen.delegate = self
         pen.configure()
         view.addSubview(pen)
@@ -959,17 +960,37 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 单换英文；空的就跟着中文字体配
     func wear(latin: String?) { universe.latin = latin; dress() }
 
-    /// 材质会不会动
-    var lively: Bool { get { access(keyPath: \.lively); return view.lively } set { withMutation(keyPath: \.lively) { view.lively = newValue } } }
+    /// 三家体在三角形上挪：拖着的时候只换眼前看得见的，松手（done）再把整本换过去、记下来
+    func move(to p: Spot, done: Bool) {
+        guard universe.face == "sanjia", let s = paper.streams.firstIndex(where: { $0.id == view.current }), done || universe.at != p else { return }
+        if spotFrom == nil { spotFrom = universe.at }
+        #if DEBUG
+        let from = Date(); defer { let t = Int(Date().timeIntervalSince(from) * 1000); if done { worst.1 = max(worst.1, t) } else { worst.0 = max(worst.0, t) }; moveCost = "\(worst.0),\(worst.1)" }
+        #endif
+        universe.spot = p.all; paper.streams[s].universe = universe; view.nimble = !done
+        refresh(animated: false)
+        var keep = Set(paper.streams.flatMap { [$0.universe.at.name] + $0.segs.compactMap { $0.clip?.spot }.compactMap { Spot($0)?.name } }); keep.insert(Spot.middle.name)
+        if !done, let f = spotFrom { keep.insert(f.name) }
+        view.free(but: keep)
+        guard done else { return }
+        spotFrom = nil; coming = nil; p.keep(universe.shape.rawValue)
+        if penSeg != nil { moveCaret() }
+        buzz(); save()
+    }
 
     /// 单换字的材质；空的是用底子原来的写法
     func wear(skin: String?) { universe.skin = skin; dress() }
+
+    @ObservationIgnored private var spotFrom: Spot?
+    /// 三角形上挪一步，最慢一回几毫秒：拖着的、松手的。给测试看
+    private(set) var moveCost = "0,0"
+    @ObservationIgnored private var worst = (0, 0)
 
     /// 只写繁体的字体：纸上看成繁体，还是照简体的样子看。存着的字不动
     func wear(plain: Bool) { universe.plain = plain ? true : nil; dress() }
 
     func wear(face: String? = nil, material: String? = nil) {
-        if let face { universe.face = face; universe.hand = nil }
+        if let face { universe.face = face; universe.hand = nil; if face == "sanjia" { universe.spot = Spot.last(universe.shape.rawValue).all } }
         guard let material else { return dress() }
         // 自己的材质可能还没进显存，备好了再换，不闪一下别的纸
         let id = view.current

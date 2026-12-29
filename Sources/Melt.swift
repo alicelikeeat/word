@@ -105,7 +105,7 @@ struct AirGlass: View {
     let air: Air
     /// 已经按屏幕上的位置排好的形状
     private struct Whole: Shape { let path: Path; func path(in _: CGRect) -> Path { path } }
-    private var tint: Color { .white.opacity(air.scene.tint) }
+    private var tint: Color { (air.scene == .white ? Color.black : .white).opacity(air.scene.tint) }
     var body: some View {
         Group {
             if Air.gentle {

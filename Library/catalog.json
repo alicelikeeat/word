@@ -3,6 +3,18 @@
   "version": 1,
   "materials": [
     {
+      "id": "white",
+      "name": "纯白",
+      "path": "white/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "black",
+      "name": "纯黑",
+      "path": "black/material.json",
+      "license": "CC0-1.0"
+    },
+    {
       "id": "paper-old",
       "name": "旧纸",
       "path": "paper-old/material.json",

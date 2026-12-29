@@ -25,6 +25,8 @@ struct Face: Identifiable, Hashable {
     var near: [String] = []
     /// 英文换成哪一款；空的用它自己带的字母
     var latin: Latin?
+    /// 三家体停在三角形的哪一处
+    var spot: Spot?
     static let kai = "LXGWWenKaiGB-Medium"
 
     enum Kind: String, CaseIterable, Identifiable {
@@ -39,6 +41,7 @@ struct Face: Identifiable, Hashable {
         case "rounded":
             let d = UIFont.systemFont(ofSize: s).fontDescriptor
             return UIFont(descriptor: d.withDesign(.rounded) ?? d, size: s)
+        case Spot.ps: return Self.variant(spot ?? .middle, s)
         default:
             // 苹果的字体要等系统认领，没认领到之前先用文楷顶着
             guard let f = UIFont(name: ps, size: s) else { return UIFont(name: Face.kai, size: s) ?? .systemFont(ofSize: s) }
@@ -51,6 +54,20 @@ struct Face: Identifiable, Hashable {
             let d = f.fontDescriptor.addingAttributes([.cascadeList: (own + near.filter { $0 != ps } + [Face.kai]).map { UIFontDescriptor(name: $0, size: s) }])
             return UIFont(descriptor: d, size: s)
         }
+    }
+
+    /// 三家体的一处。做一款要些工夫，最近用过的几处留着，别的扔掉
+    private struct Which: Hashable { let spot: Spot, size: CGFloat }
+    private static var variants: [Which: UIFont] = [:]
+    static func variant(_ p: Spot, _ s: CGFloat) -> UIFont {
+        let w = Which(spot: p, size: s); if let f = variants[w] { return f }
+        guard let f = UIFont(name: Spot.ps, size: s) else { return UIFont(name: kai, size: s) ?? .systemFont(ofSize: s) }
+        let v: [Int: Double] = [0x57414E47: Double(p.wang), 0x59414E5A: Double(p.yan)]                    // WANG、YANZ 两根轴，都是 0 就是赵
+        let d = f.fontDescriptor.addingAttributes([UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): v,
+                                                   .cascadeList: ["DuobaoKai-Regular", "DuobaoKaiExtra-Regular", kai].map { UIFontDescriptor(name: $0, size: s) }])
+        let out = UIFont(descriptor: d, size: s)
+        if variants.count > 60 { variants = variants.filter { $0.key.spot == p } }
+        variants[w] = out; return out
     }
 }
 
@@ -71,15 +88,18 @@ struct Material: Identifiable {
     struct Ground { let kind: Int, look: SIMD4<Float>, temper: SIMD4<Float>; var quiet: Float = 0 }
     /// 原来几种底的脾气：漆不吸水也不软，绢软，纸吸水
     var temper: SIMD4<Float> { craft == .shell ? .zero : craft == .silk ? SIMD4(0.4, 1, 0, 0) : SIMD4(0.9, 0.8, 0, 0) }
+    /// 纯白、纯黑：整张一个颜色
+    let pure: Bool
     /// 照片从哪里来
     let work: String, holder: String, license: String, url: String
     var dark: Bool { Maker.light(base) < 0.179 }          // 比这更暗的底，浅色字才读得清
     /// 朱砂印直接盖上去看不清的底。原来那六种照旧
-    var dim: Bool { ground != nil && Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 3.2 }
+    var dim: Bool { (ground != nil || pure) && Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 3.2 }
 
     /// 面板里的一句出处
     var credit: String {
         if own { return "\(work.isEmpty ? "自己的材质" : work)，\(holder.isEmpty ? "只在这部手机里" : holder)" }
+        if pure { return "\(work)。没有纹理，也不跟着深色模式变" }
         return "照片：\(work)，\(holder)，公版"
     }
 
@@ -91,7 +111,7 @@ struct Material: Identifiable {
     var packed: [SIMD4<Float>] {
         // 泥金有自己的深浅；别的和铺满一卷时一样，也要够深：贴在深色纸上的浅纸条用的就是这里的墨
         let gilt = craft.rawValue == 1 || craft.rawValue == 3, ink = { (c: SIMD3<Float>) in gilt ? c : Maker.deep(c, on: base, 7, depth: depth) }
-        return [SIMD4(base, Float(craft.rawValue)), SIMD4(ink(text), depth), SIMD4(ink(mine), 0), SIMD4(note, dark ? 1 : 0), SIMD4(painting, strength)]
+        return [SIMD4(base, Float(craft.rawValue)), SIMD4(ink(text), depth), SIMD4(ink(mine), pure ? 1 : 0), SIMD4(note, dark ? 1 : 0), SIMD4(painting, strength)]
     }
     static func color(_ c: SIMD3<Float>) -> Color { Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z)) }
 
@@ -123,6 +143,7 @@ struct Material: Identifiable {
         func four(_ v: Any?) -> SIMD4<Float>? { (v as? [NSNumber]).flatMap { $0.count == 4 ? SIMD4($0[0].floatValue, $0[1].floatValue, $0[2].floatValue, $0[3].floatValue) : nil } }
         if let g = value("ground") as? [String: Any], let k = (g["kind"] as? NSNumber)?.intValue, (0...4).contains(k), let l = four(g["look"]), let t = four(g["temper"]) { ground = Ground(kind: k, look: l, temper: t, quiet: min(0.8, max(0, (g["quiet"] as? NSNumber)?.floatValue ?? 0))) } else { ground = nil }
         pair = value("pair") as? String
+        pure = value("pure") as? Bool ?? false
         let s = j["source"] as? [String: Any]
         work = s?["work"] as? String ?? ""; holder = s?["name"] as? String ?? ""
         license = s?["license"] as? String ?? ""; url = s?["url"] as? String ?? ""
@@ -176,6 +197,8 @@ enum Multiverse {
         Face(id: "qiu", name: "秋鸿楷", ps: "ChillCalligraphyChunQiu_QiuHong", scale: 1.08, plain: true, kind: .kai, brush: 0.26),
         // 碑上的字墨是饱满的，笔锋靠边缘那一点尖：不枯笔、不抖边，毛笔墨会把它吃掉
         Face(id: "duobao", name: "多宝颜楷", ps: "DuobaoKai-Regular", scale: 1.04, plain: true, kind: .kai),
+        // 王、颜、赵三家合成的可变字体，停在哪一处由三角形定，见 Spot
+        Face(id: "sanjia", name: "三家体", ps: Spot.ps, scale: 1.16, plain: true, kind: .kai),
         Face(id: "lingfei", name: "灵飞清楷", ps: "LingfeiQingkai-Bold", scale: 1.14, plain: true, kind: .kai, brush: 0.12),
         Face(id: "kai", name: "霞鹜文楷", ps: Face.kai, scale: 1.02, plain: true, kind: .kai),
         Face(id: "xuan", name: "玄宗体", ps: "XuanZongTi-Regular", scale: 1, kind: .kai, body: "lingfei", brush: 0.20),
@@ -212,8 +235,8 @@ enum Multiverse {
     private static let build: [String: (face: CGFloat, stroke: CGFloat)] = [
         "ChillCalligraphyChunQiu_QiuHong": (76.9, 7.4), "LingfeiQingkai-Bold": (79.8, 4.3), "LXGWWenKaiGB-Medium": (88.2, 7.5), "XuanZongTi-Regular": (92, 9.4), "MaShanZheng-Regular": (82.1, 7.8),
         "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "LantingXing-Regular": (76, 6.6), "ZhiMangXing-Regular": (70.7, 7.2),
-        "LongCang-Regular": (75.4, 5.4), "DuobaoKai-Regular": (87, 6.4), "DuobaoKaiExtra-Regular": (87, 6.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "ZhiyongCao-Regular": (64, 4.1), "NotoSerifSC-Medium": (91, 6.1)]
-    private static func gauge(_ ps: String) -> (face: CGFloat, stroke: CGFloat)? { build[ps] ?? Foundry.cards.first { $0.ps == ps }.map { ($0.face, $0.stroke) } }
+        "LongCang-Regular": (75.4, 5.4), "DuobaoKai-Regular": (87, 6.4), "DuobaoKaiExtra-Regular": (87, 6.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "ZhiyongCao-Regular": (64, 4.1), "NotoSerifSC-Medium": (91, 6.1), Spot.ps: (76.5, 4.6)]
+    private static func gauge(_ ps: String) -> (face: CGFloat, stroke: CGFloat)? { build[ps.hasPrefix(Spot.ps) ? Spot.ps : ps] ?? Foundry.cards.first { $0.ps == ps }.map { ($0.face, $0.stroke) } }
     /// 中文字面有多大，字号按 100 算。英文照着它配
     static func breadth(_ ps: String) -> CGFloat { gauge(ps)?.face ?? 91 }
     /// 用 other 的字补 main 的缺：缩放多少，笔画再削掉字号的几分之几
@@ -235,7 +258,7 @@ enum Multiverse {
 
     static func face(_ id: String) -> Face { faces.first { $0.id == id } ?? faces.first { $0.id == "song" }! }
     static func body(_ f: Face) -> Face { f.plain ? f : face(f.body ?? "kai") }
-    static func materialIndex(_ id: String) -> Int { materials.firstIndex { $0.id == moved[id] ?? id } ?? 0 }
+    static func materialIndex(_ id: String) -> Int { materials.firstIndex { $0.id == moved[id] ?? id } ?? materials.firstIndex { $0.id == "paper-old" } ?? 0 }
     static func material(_ id: String) -> Material { materials[materialIndex(id)] }
 
     /// 一段字该用什么字体：题目和你写的字，选什么就是什么；
@@ -249,6 +272,7 @@ enum Multiverse {
         case .ai: face("kai")
         case .print, .twin: body(f)
         }
+        if out.id == "sanjia" { out.spot = st.universe.at }
         out.latin = Latin.pick(st.universe.latin, face: out.id, title: ink == .title, english: english)
         return out
     }

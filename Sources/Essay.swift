@@ -21,11 +21,13 @@ struct Clip: Codable, Equatable {
     /// 那本书当时看成简体；只写繁体的字体当时有没有关掉繁体
     var simple: Bool?
     var plain: Bool?
+    /// 是三家体的话，当时停在哪一处
+    var spot: [Int]?
 
     /// 纸条上看到的字
     func shown(_ c: [Character]) -> [Character] {
         if Universe.antique.contains(face), plain != true { return Han.old(c) ? c : Han.full(c) }
-        return simple == true ? Han.simple(c) : c
+        let t = simple == true ? Han.simple(c) : c; return face == "sanjia" ? Spot.lend(t) : t
     }
     /// 出处那一行
     var from: String { "——《\(name)》" + (chapter.map { $0.isEmpty ? "" : " " + $0 } ?? "") }

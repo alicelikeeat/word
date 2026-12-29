@@ -20,6 +20,7 @@ https://raw.githubusercontent.com/alicelikeeat/word/<版本，例如 v0.6>/Libra
 
 - `base`、`text`、`mine`、`note`：底、正文、自己写的字、批注的颜色，0 到 255
 - `write_style`：`ink` 墨，`gold` 泥金，`shell` 螺钿，`press` 新墨
+- `pure`：是 `true` 就只有一个颜色，不加纹理、不加明暗
 - `depth`：墨有多实，0 到 1
 - `painting`、`painting_strength`：画落在上面的颜色和深浅
 

@@ -153,7 +153,7 @@ struct WorkshopView: View {
                 }
                 PhotosPicker(selection: $item, matching: .images) { row("从相册选", "照片只在手机里处理") }.buttonStyle(Press()).accessibilityIdentifier("从相册选")
                 Button { FilePicker.open([.wordMaterial, .json, .image, .data]) { got($0) } } label: { row("打开文件", "别人发来的材质文件，或者一张图") }.buttonStyle(Press()).accessibilityIdentifier("打开文件")
-                Button { withAnimation(.easeOut(duration: 0.2)) { settings.toggle() } } label: { row("用我的接口", Outside.site.map { "已接好：\($0)" } ?? "接一个能画图、或者能给材质的网址") }
+                Button { withAnimation(Motion.ui(.easeOut(duration: 0.2))) { settings.toggle() } } label: { row("用我的接口", Outside.site.map { "已接好：\($0)" } ?? "接一个能画图、或者能给材质的网址") }
                     .buttonStyle(Press()).accessibilityIdentifier("用我的接口")
                 if settings { OutsideForm(shop: shop, words: $words).padding(.top, 14) }
             }

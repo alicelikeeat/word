@@ -215,6 +215,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// turning：书翻过一页，旧字不留影子，新字从头洇出来
     func refresh(_ paper: Paper, tint: [UInt32: Float] = [:], animated: Bool = true, turning: Int? = nil) {
         guard atlas != nil else { return }
+        let animated = animated && Motion.shared.going, quick = nimble && !regenerating
         let was = here?.index
         board.build(paper)
         let t = now
@@ -244,8 +245,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     sub = pg.char == lastChar ? sub + 1 : 0
                     lastChar = pg.char
                     let id = g.ids[pg.char], key = UInt64(id) << 4 | min(sub, 15)
-                    let slot = atlas.slot(pg, skin: pg.note || mat > 0 || g.ink == .ai || g.ink == .twin ? nil : skin)
                     let to = SIMD2(Float(box.x + pg.x), Float(box.y + pg.y))
+                    // 正拖着三角形：看不见的先不换，看得见的先不照手艺做，松手再说
+                    let same = quick && !near(to, st.id) ? live[key].flatMap { $0.row == Float(row) ? $0.slot : nil } : nil
+                    let slot = same ?? atlas.slot(pg, skin: quick || pg.note || mat > 0 || g.ink == .ai || g.ink == .twin ? nil : skin)
                     let ink = pg.note ? 3 : tint[id] ?? Float(g.ink.rawValue)
                     var n: Live, known = false
                     if let old = live[key], old.row == Float(row) {
@@ -338,15 +341,22 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         wake()
     }
     private var regenerating = false
+    /// 手指正拖着三家体的三角形
+    var nimble = false
+    func free(but keep: Set<String>) { atlas?.free(but: keep) }
 
     // MARK: 会动的材质
     // 写下题目、换一种材质、按住题目的时候，题目动；正文照自己的材质动一遍；快快划一次，停下来眼前这一屏从头再来一遍，慢慢划着读就静静的。动完就静下来，不会一直动
 
-    /// 「会动」这个开关
-    var lively = !PaperView.plain && (UserDefaults.standard.object(forKey: "lively") as? Bool ?? true) { didSet { UserDefaults.standard.set(lively, forKey: "lively"); if !lively { still() } else { stirred = []; armed = true; seenAt = SIMD3(repeating: -1e9) }; wake() } }
-    /// 现在能不能动：关了、系统里减弱了动态效果、省电、发热，都不动
-    private var moves: Bool {
-        lively && !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+    /// 正文和材质各有开关，关了、系统里减弱了动态效果、省电、发热，都不动，见 Motion
+    private var moves: Bool { Motion.shared.on(.matter) }
+    private var flows: Bool { Motion.shared.on(.text) }
+    /// 开关变了：关了的立刻静下来，正文重新开了就从头动一遍
+    private var flowed = Motion.shared.on(.text)
+    func motionChanged() {
+        if !moves { still() }
+        if !flows { hush() } else if !flowed { stirred = []; armed = true; seenAt = SIMD3(repeating: -1e9) }
+        flowed = flows; watchTilt(window != nil); if !moves { lightGoal = Self.sun }; wake()
     }
     /// 下一次排字的时候，这一卷的题目从头做一遍
     var acting: Int?
@@ -381,7 +391,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 眼前这一屏的小字从第一行起，照念的次序动。正滑着的时候不动，慢下来才看得见
     private func rouse(_ t: Float, _ dt: Float) {
         hurried = false
-        guard moves, !isFar, opened(k) > 0.98, let s = here else { return }
+        guard flows, !isFar, opened(k) > 0.98, let s = here else { return }
         let o = origin(s), at = SIMD3(Float(o.x), Float(o.y - turned(s) * k), Float(live.count)), row = Float(s.index)
         let gone = hypot(at.x - wasAt.x, at.y - wasAt.y); wasAt = at
         if armedOn != s.id { armedOn = s.id; armed = true }
@@ -407,9 +417,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
     /// 两指点一下：手指底下这一段再动一遍；点的是题目，题目再来一遍
     @objc private func onTwo(_ g: UITapGestureRecognizer) {
-        guard moves, !isFar, let at = place(g.location(in: self)), !calm || at.scroll.id == current else { return }
+        guard moves || flows, !isFar, let at = place(g.location(in: self)), !calm || at.scroll.id == current else { return }
         if Skin.find(at.scroll.universe.skin) != nil, title(at.point, in: at.scroll) != nil { return replay(at.point, in: at.scroll) }
-        guard let b = board.boxes.first(where: { $0.stream == at.scroll.id && $0.rect.insetBy(dx: -10, dy: -10).contains(at.point) }) else { return }
+        guard flows, let b = board.boxes.first(where: { $0.stream == at.scroll.id && $0.rect.insetBy(dx: -10, dy: -10).contains(at.point) }) else { return }
         let r = b.rect.insetBy(dx: -4, dy: -4), box = bounds.insetBy(dx: -12, dy: -12)
         go(live.compactMap { key, l -> (key: UInt64, at: CGPoint)? in
             let q = CGPoint(x: CGFloat(l.to.x), y: CGFloat(l.to.y)); guard l.small, Int(l.row) == at.scroll.index, r.contains(q) else { return nil }
@@ -418,9 +428,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
     /// 立刻静下来
     private func still() {
-        for key in live.keys where live[key]!.act != -1 { live[key]!.act = -1 }
-        due = []; actEnd = 0; actNext = 0; moving = 0; press = 0; finger = nil; rubs = []; fillInstances()
+        for key in live.keys where live[key]!.act != -1 && !live[key]!.small { live[key]!.act = -1 }
+        due = []; actNext = 0; press = 0; finger = nil; rubs = []; count()
     }
+    private func hush() { for key in live.keys where live[key]!.act != -1 && live[key]!.small { live[key]!.act = -1 }; count() }
+    private func count() { moving = live.values.filter { $0.act > -0.5 }.count; if moving == 0 { actEnd = 0 }; fillInstances() }
     /// 量好了的，一个接一个动起来
     private func start(_ t: Float) {
         guard !due.isEmpty else { return }
@@ -593,6 +605,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     private func fly(k nk: CGFloat, y: CGFloat, id: Int, off o: CGFloat, down d: CGFloat? = nil, dur: Float = 0.5, animated: Bool = true) {
         inertia = .zero
+        let animated = animated && Motion.shared.going
         let d1 = d ?? (flight?.id == id ? flight!.d1 : down[id] ?? 0)
         if animated {
             flight = Flight(k0: k, k1: nk, y0: camY, y1: y, id: id, o0: off[id] ?? 0, o1: o, d0: down[id] ?? 0, d1: d1, t0: now, dur: dur)
@@ -859,7 +872,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// 金和贝壳会跟着手机的角度亮一下；纸和墨不会，就什么都不画
     private func watchTilt(_ on: Bool) {
-        guard on, motion.isDeviceMotionAvailable, !UIAccessibility.isReduceMotionEnabled else { motion.stopDeviceMotionUpdates(); return }
+        guard on, motion.isDeviceMotionAvailable, moves else { motion.stopDeviceMotionUpdates(); return }
         motion.deviceMotionUpdateInterval = 1 / 20
         motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
             guard let self, let g = m?.gravity, let s = self.here, self.finger == nil else { return }
@@ -990,7 +1003,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
         }
         u[2] = SIMD4(light.x, light.y, dark ? 1 : 0, Float(sel))
-        u[7] = SIMD4(finger?.at.x ?? touched.x, finger?.at.y ?? touched.y, finger?.row ?? touched.z, lively ? press : -1)
+        u[7] = SIMD4(finger?.at.x ?? touched.x, finger?.at.y ?? touched.y, finger?.row ?? touched.z, moves ? press : -1)
         if let q = finger { touched = SIMD3(q.at.x, q.at.y, q.row) }
         for i in 8..<24 { u[i] = SIMD4(0, 0, 0, -9) }
         for (i, r) in rubs.enumerated() { u[8 + i] = SIMD4(r.at.x * 2.975, r.at.y * 2.975, r.force, r.row) }
@@ -1157,7 +1170,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
     }
 
-    private func brisk(_ v: CGPoint) { if !armed, moves, Float(hypot(v.x, v.y)) > Self.brisk { fresh() } }
+    private func brisk(_ v: CGPoint) { if !armed, flows, Float(hypot(v.x, v.y)) > Self.brisk { fresh() } }
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
         let d = g.translation(in: self), v = g.velocity(in: self)
         switch g.state {

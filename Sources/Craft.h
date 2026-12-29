@@ -231,6 +231,7 @@ struct Craft {
             float2 q = p * .022 + float2(0., time * 1.9); if (hazy > .01) p += (float2(vn(q), vn(q + 17.)) - .5) * 5. * hazy * unit;
         }
         float3 bg = ground(p); bg0 = bg; cvr = 0.; over = 0.;
+        bool chalk = gd.kind == -2 && lum(bg) < .02 && (hd.kind == 3 || hd.kind == 20); if (chalk) base = bg = float3(1.);       // 纯黑上写墨看不见：换成白粉，照白纸上的墨翻过来
         float4 a = A(p), b = B(p); float sd = alive || hd.kind >= 19 ? SD(p) : a.x, hw = max(a.y, 1.); float2 dn = a.zw; int m = hd.kind;
         float2 g = float2(SD(p + float2(2, 0)) - SD(p - float2(2, 0)), SD(p + float2(0, 2)) - SD(p - float2(0, 2))) / 4.; float gl = length(g); g = gl > .01 ? g / max(gl, .35) : float2(0.);
         float th = .5 * atan2(b.y * 2. - 1., b.x * 2. - 1.), st = (b.z - .5) * 6., al = (b.w - .5) * 6.; float2 tg = float2(cos(th), sin(th)), cross = float2(-tg.y, tg.x);
@@ -375,6 +376,12 @@ struct Craft {
             float3 pap = float3(.80, .77, .70) * (.93 + .10 * fb(p * .05)) * (1. - .05 * (vn(p * float2(.9, .12)) - .5)) * (.90 + .10 * k.z), c = mix(pap, float3(.0045, .0043, .0045) * (1. + 1.6 * ro), ink * smoothstep(0., 7., eg)); c *= alive ? 1. - .22 * exp(-now * .7) : 1.;
             col *= 1. - .42 * sh * vis; col = mix(col, c, on); cov = rec * on; over = on;
         }
-        cvr = cov; return col;
+        if (gd.kind == -2 && !chalk) {                                  // 纯黑纯白没有纹理帮着托字：暗的颜料在黑上提亮，薄的金银朱绿在白上压深
+            bool night = lum(bg) < .02; float3 c = col;
+            if (night && (m == 1 || m == 4 || m == 8 || m == 13)) c = col * (1. + .11 / (lum(col) + .03));
+            if (!night && (m == 0 || m == 1 || m == 5 || m == 7 || m == 11 || m == 21)) c = pow(max(col, 0.), float3(1.45)) * .72;
+            col = mix(col, c, cov);
+        }
+        cvr = cov; return chalk ? pow(max(1. - col, 0.), float3(1.5)) * float3(.80, .79, .76) : col;
     }
 };

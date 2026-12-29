@@ -51,7 +51,9 @@ static Craft craft(texture2d_array<float> tex, texture2d_array<float> ra, textur
 // 走近了是会反光的实物，远看就是一张平的照片
 static float close(constant float4 *u) { return smoothstep(.34, .62, u[0].z * u[0].w / 3.); }
 static float3 floorColor(float3 pic, float look) { return gam(lin(pic) * (look > 0. ? look : 1.)); }
-static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 ? 1. : mix(1., .74, u[2].z); }
+// 纯白、纯黑：一点纹理和深浅都没有，深色模式里也不变暗
+static bool pure(constant float4 *q) { return q[2].w > .5; }
+static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 || pure(q) ? 1. : mix(1., .74, u[2].z); }
 
 // ---- 小字动的时候 ----
 // 正文滑进来，照它自己那门手艺做一遍，两秒多就静了。大字是一笔一笔做，小字只取那个意思：不离开自己那一格，字影一直在，动着也读得下去
@@ -156,6 +158,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     float inner = gly.sample(s, uv, pg, level(max(2.4, lb + 1.))).x;
     float4 pap = photo(tex, i.mat, i.lp, i.row, u); float fb = pap.w * near; float3 rel = pap.rgb / max(q[0].rgb, float3(.02));
     if (h[1].w > -.5 && i.ink != 2 && i.slip < .5) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
+    if (pure(q)) rel = float3(1.);
     bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
     float3 tone = ai ? q[3].rgb : i.slip < .5 && (worn || kind != 1 && kind != 3) ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
 
@@ -305,7 +308,7 @@ static float scene(float2 lp, constant float4 *r, texture2d_array<float> land, t
 static float line1(float d, float hw, float s) { float w = max(hw * s, .5); return saturate(w + .5 - abs(d) * s) * min(1., hw * s * 2.); }
 
 // 栏线：经纸上是银栏，浅色纸上是朱丝栏；书是木板刻的，外粗里细，墨有断口
-static float3 rules(float3 v, float2 lp, constant float4 *r, bool dark, float s, constant float4 *u) {
+static float3 rules(float3 v, float2 lp, constant float4 *r, bool dark, bool bare, float s, constant float4 *u) {
     float d = -lp.x, g0 = r[2].x, gp = r[2].y, end = r[2].z; bool book = r[1].z > 2.5;
     float y0 = book ? 186.7 : 83., y1 = book ? 770. : 777., q = (d - g0) / gp, n = floor(q + .5), a = 0.;
     if (lp.y > y0 && lp.y < y1 && d > g0 - 1. && d < end + 1. && !(n == 1. && !book)) a = line1((q - n) * gp, book ? .5 : .42, s);
@@ -316,7 +319,7 @@ static float3 rules(float3 v, float2 lp, constant float4 *r, bool dark, float s,
     if (lp.y > y0 - 8.6 && lp.y < y1 + 8.6) a = max(a, line1(d - end - 6.7, 2., s));
     a *= saturate(1.02 + .55 * w - .35 * smoothstep(.55, .8, vnoise(lp * .47 + 40.)));
     v = mix(v, dark ? float3(.62, .56, .44) : float3(.19, .165, .14), a * .84);
-    return v * (1. - (.32 * exp(-d / 11.) + .13 * exp(-d / 50.)) * (1. - u[1].z * .5));   // 书脊那边暗下去
+    return bare ? v : v * (1. - (.32 * exp(-d / 11.) + .13 * exp(-d / 50.)) * (1. - u[1].z * .5));   // 书脊那边暗下去
 }
 
 fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> land [[texture(3)]], texture2d_array<float> hill [[texture(4)]],
@@ -332,6 +335,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
     }
     constant float4 *r = u + ROW + at * EACH; float2 lp = (p - r[0].xy) / k + float2(0, r[1].w); int mat = int(r[1].x + .5);
     float4 b = float4(r[0].x - r[0].z * k, r[0].y, (r[0].z + r[2].w) * k, H * k); float in = n > 0 ? saturate(.5 - box(p, b, 0.) * px) : 0.;
+    float rough = 1.;
     if (in > 0) {
         constant float4 *q = m + mat * ST; float4 c = photo(tex, mat, lp, float(at), u); bool dark = q[3].w > .5; constant float4 *h = hs + at * HS;
         if (h[1].w > -.5) {                                             // 新的底：走近了照着光画
@@ -342,7 +346,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
         }
         float d = scene(lp, r, land, hill, u) * q[4].w;
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));
-        if (r[1].z > 1.5) v = rules(v, lp, r, dark, k * px, u);
+        if (r[1].z > 1.5) v = rules(v, lp, r, dark, pure(q), k * px, u);
         float yy = lp.y - r[1].w, e = min(yy, H - yy); v *= 1 - u[1].z * (.20 * (1 - smoothstep(5., 9., e)));   // 远看时上下的镶边
         // 圈起来的字：纸上润了一片；AI 在想的时候，一道光从右往左走过去
         int sel = int(u[2].w);
@@ -355,8 +359,8 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
             v = mix(v, z, a);
             float ln = saturate(1. - abs(d) * px * .6); v = mix(v, float3(.66, .27, .20), ln * .55 * (t >= 0 ? .4 : 1.));
         }
-        col = mix(col, v * night(u, q), in);
+        col = mix(col, v * night(u, q), in); if (pure(q)) rough = 1. - in;
     }
     float2 cell = floor(p * px); float dn = hash2(cell) - .5;
-    return float4(col + dn / 255., 1);
+    return float4(col + dn * rough / 255., 1);
 }

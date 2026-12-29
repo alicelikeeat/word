@@ -74,7 +74,7 @@ struct Stream: Identifiable {
         if let c = g.clip { return c.shown(g.chars) }
         // 只写繁体的字体：连自己写的一起看成繁体；本来就是繁体的不动
         if universe.trad { return Han.old(g.chars) ? g.chars : Han.full(g.chars) }
-        return simple && g.ink != .mine ? Han.simple(g.chars) : g.chars
+        let c = simple && g.ink != .mine ? Han.simple(g.chars) : g.chars; return universe.face == "sanjia" ? Spot.lend(c) : c
     }
     func shown(_ t: String) -> String { universe.trad ? Han.old(t) ? t : Han.full(t) : simple ? Han.simple(t) : t }
     var mine: Bool { article || segs.allSatisfy { $0.ink == .mine } }

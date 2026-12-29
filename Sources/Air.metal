@@ -36,7 +36,7 @@ fragment float4 airF(AirV i [[stage_in]], texture2d_array<float> T [[texture(0)]
 #define SD(u) ((T.sample(s, (u), k, level(lod)).g - .50196) * 51. / AE)       // 离笔画边多远，字身为 1，里面为正
     float uIn = i.born, uOut = i.gone; float2 e = (v - .5) * AP + .5, w = e * 2.4 + i.seed; float ord = clamp(.5 + dot(e - .5, float2(.38, .82)), 0., 1.);
     float4 t = tx(v); float sd = SD(v), aa = .9 * i.px, n = af(w * 2.6); float3 c = float3(0), add = float3(0); float A = 0.; bool here = uOut < 0.;
-    if (mat == 0) {                                                     // 墨：洇进来，读过后像在清水里散成丝
+    if (mat == 0 || mat == 3) {                                                     // 墨：洇进来，读过后像在清水里散成丝
         float l = clamp((uIn * 1.05 - ord * .6 - n * .18) / .55, 0., 1.); l = l * l * (3. - 2. * l);
         float fib = an(e * float2(46., 17.) + i.seed) - .5, th = mix(.062, 0., l), cov = smoothstep(-aa, aa, sd - th + fib * .022 * (1. - l)); cov = mix(cov * smoothstep(0., .12, l), t.r, smoothstep(.86, 1., l));
         float wet = exp(-max(0., uIn - .5) * 1.5) * l, pool = .86 + .09 * (1. - smoothstep(0., .03, sd)) + .07 * (n - .5);
@@ -66,5 +66,6 @@ fragment float4 airF(AirV i [[stage_in]], texture2d_array<float> T [[texture(0)]
         float lit = max(dot(normalize(dn + 1e-4), normalize(float2(-.42, -.62))) * -1., 0.), rim = smoothstep(.026, 0., abs(sdf - .006));
         if (!here) add += float3(.95, .70, .34) * rim * lit * (.42 * smoothstep(.25, .6, b) * (1. - smoothstep(.6, 1., b)) + .075 * i.trace * smoothstep(.6, 1., b));
     }
+    if (mat == 3) c = float3(.93, .915, .885) - c * .6;                  // 纯黑上的墨，换成白的
     float2 m = min(v, 1. - v); float ed = smoothstep(0., .05, min(m.x, m.y)); return float4(c * A * ed + add * ed, A * ed);
 }

@@ -59,7 +59,7 @@ struct Board {
     private(set) var boxes: [Box] = []
     private(set) var plates: [Plate] = []
     private(set) var scrolls: [Scroll] = []
-    private var cache: [Int: (ids: [UInt32], key: String, layout: SegLayout)] = [:]
+    private var cache: Cache = [:]
 
     /// 段落编号 → 在 boxes 里的下标。一章书有上百段，挨个找太慢
     private var place: [Int: Int] = [:]
@@ -104,7 +104,7 @@ struct Board {
         place = Dictionary(uniqueKeysWithValues: boxes.enumerated().map { ($1.seg, $0) })
     }
 
-    private typealias Cache = [Int: (ids: [UInt32], key: String, layout: SegLayout)]
+    private typealias Cache = [Int: (ids: [UInt32], key: String, layout: SegLayout, spot: Spot?)]
     /// 这一段是小标题还是引文；从中间断开的后半截跟着前半截
     private static func look(_ st: Stream, _ i: Int) -> Character? {
         guard st.bag != nil, st.segs[i].ink == .print else { return nil }
@@ -271,7 +271,12 @@ struct Board {
 
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache, tuck: Bool = false) -> SegLayout {
         let face = g.clip.map { Self.face($0, Latin.english(g.chars)) } ?? Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(tuck ? "注" : "")\(g.clip.map { "条\($0.simple == true)\($0.plain == true)" } ?? "")\(st.universe.trad ? "繁" : st.simple ? "简" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
-        if let c = old[g.id], c.key == key, c.ids == g.ids { cache[g.id] = c; return c.layout }
+        let spot = face.id == "sanjia" ? face.spot ?? .middle : nil
+        if var c = old[g.id], c.key == key, c.ids == g.ids {
+            // 三家体只是挪了一处：字宽不变，不用重排，换一款字就行
+            if let spot, c.spot != spot { Layout.move(&c.layout, to: spot); c.spot = spot }
+            cache[g.id] = c; return c.layout
+        }
         let small = Multiverse.face(for: .print, in: st), text = st.shown(g); var l: SegLayout
         switch (g.ink, form) {
         case (.title, _) where g.chars.isEmpty: l = Layout.blank(form)
@@ -283,12 +288,13 @@ struct Board {
         default: l = Layout.seg(text, face: face, style: style, from: from, bag: st.bag)
         }
         Layout.loosen(&l, face.ps)
-        cache[g.id] = (g.ids, key, l)
+        if let spot { Layout.move(&l, to: spot) }
+        cache[g.id] = (g.ids, key, l, spot)
         return l
     }
 
     /// 纸条上的原句，用裁下来那一刻的字体
-    static func face(_ c: Clip, _ english: Bool = false) -> Face { var f = Multiverse.body(Multiverse.face(c.face)); f.latin = Latin.pick(nil, face: f.id, title: false, english: english); return f }
+    static func face(_ c: Clip, _ english: Bool = false) -> Face { var f = Multiverse.body(Multiverse.face(c.face)); if f.id == "sanjia" { f.spot = Spot(c.spot) }; f.latin = Latin.pick(nil, face: f.id, title: false, english: english); return f }
 
     /// 点在哪一块图或者表格上
     func plate(at p: CGPoint, in stream: Int) -> Plate? { plates.first { $0.stream == stream && $0.rect.contains(p) } }
