@@ -46,6 +46,7 @@ struct RootView: View {
             .padding(.bottom, 8)
         }
         .statusBarHidden().task { desk.greet() }
+        .onChange(of: desk.busy) { desk.refolio() }          // 纸条一开一合纸不一定动，页码自己跟上
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
         .animation(Motion.ui(.easeOut(duration: 0.18)), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
