@@ -5,12 +5,13 @@ permissions: { contents: read }
 concurrency: { group: themes, cancel-in-progress: true }
 jobs:
   shots:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: |
+          ls -d /Applications/Xcode*; X=$(ls -d /Applications/Xcode_2[67]*.app | sort -V | tail -1); sudo xcode-select -s "$X/Contents/Developer"
           sw_vers; xcodebuild -version; xcrun simctl list runtimes; xcrun simctl list devicetypes | grep iPhone | tail -4
           HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen > brew.log 2>&1 || (cat brew.log; exit 1)
           xcodegen generate

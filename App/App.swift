@@ -38,6 +38,7 @@ struct Page: View {
                 .lineSpacing(17).padding(.horizontal, 32).padding(.bottom, 60)
             }
             .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .bottom) { if !on { Text("36").font(.custom("NotoSerifSC-Medium", size: 15)).foregroundStyle(.secondary).padding(.bottom, 6) } }
             .toolbar(.hidden, for: .navigationBar)
             .modifier(Tools(bar: bar, typing: on) { on = false })
         }
@@ -101,6 +102,7 @@ struct Cover: View {
                 ScrollView(.horizontal) { Upright(height: g.size.height - 74, dark: bar.base != 1).padding(.leading, 40).padding(.trailing, 34).padding(.top, 62) }
                     .defaultScrollAnchor(.trailing).scrollIndicators(.hidden)
             }
+            .overlay(alignment: .bottom) { VStack(spacing: 3) { ForEach(["三", "十", "六"], id: \.self) { Text($0) } }.font(.custom("NotoSerifSC-Medium", size: 14)).foregroundStyle(.secondary).padding(.bottom, 4) }
             .overlay { if on || bar.write { Write(mine: $mine, on: $on, base: bar.base) } }
             .background { Ground(base: bar.base) }
             .toolbar(.hidden, for: .navigationBar)
