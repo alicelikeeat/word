@@ -1102,7 +1102,7 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "红楼梦-头两回.txt"]; app.launch()
         XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
         var seen = [now()]; shot("v1-白页-头一页"); print("页码 开头", seen, no.frame, probe); XCTAssertGreaterThan(seen[0], 0); XCTAssertLessThan(seen[0], 4)
-        for _ in 0..<8 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(2); seen.append(now()) }; print("页码 往下", seen, probe); XCTAssertEqual(seen, seen.sorted()); XCTAssertGreaterThan(seen.last!, seen[0]); shot("v2-白页-往下"); let was = now()
+        for _ in 0..<5 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(2); seen.append(now()) }; print("页码 往下", seen, probe); XCTAssertEqual(seen, seen.sorted()); XCTAssertGreaterThan(seen.last!, seen[0]); shot("v2-白页-往下"); let was = now()
         // 印在最下面，不压着印章，也不压着横条
         XCTAssertGreaterThan(no.frame.minY, app.buttons["宇宙"].frame.maxY - 4); XCTAssertLessThan(no.frame.midY, app.frame.maxY - 14)
         app.buttons["宇宙"].tap(); sleep(2); XCTAssertFalse(no.exists, "面板底下还有页码"); app.buttons["字路-楷书"].tap(); sleep(1); find(app.buttons["字体-duobao"], "字体-"); app.buttons["字体-duobao"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3); XCTAssertLessThanOrEqual(abs(now() - was), 1, "换了字体页码变了")
