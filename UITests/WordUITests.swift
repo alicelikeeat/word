@@ -878,6 +878,9 @@ final class WordUITests: XCTestCase {
 
     func testClear() {
         let air = app.otherElements["空灵"]
+        for (m, f) in [("black", "page"), ("indigo-gold", "sutra"), ("lacquer-shell", "page"), ("purple", "page"), ("silk", "scroll"), ("paper-old", "scroll"), ("paper-new", "page"), ("fleck", "page"), ("crackle", "page")] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "duobao", m, f]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(4); app.buttons["沉浸阅读"].tap(); sleep(6); shot("b-\(m)")
+        }
         for w in ["纯白", "纯黑"] { for m in ["2.2", "4.5", "6"] {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-moment", m]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3)
             app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(1); app.buttons["空灵-收起"].tap(); sleep(15); shot("c-\(w)-\(m)")
