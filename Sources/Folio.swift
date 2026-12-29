@@ -21,7 +21,10 @@ enum Folio {
             for k in stride(from: n, through: 0, by: -1) { if let m = pages[k].folios?.last(where: { k < n || $0.at <= at }) { return m.label } }
             return nil
         }
-        return String((pages[..<n].reduce(0) { $0 + $1.count } + max(0, min(at, max(0, pages[n].count - 1)))) / pace + 1)
+        var before = 0
+        for p in pages[..<n] { before += p.count }
+        let last = max(0, pages[n].count - 1), here = max(0, min(at, last))
+        return String((before + here) / pace + 1)
     }
 
     /// 汉字数字：一百二十三

@@ -97,9 +97,10 @@ final class Thinner {
             var i = 0
             for n in s.counts {
                 for j in 0..<n {
-                    let a = s.all[i + j], b = s.all[i + (j + 1) % n], la = hypotf(a.x1 - a.x0, a.y1 - a.y0), lb = hypotf(b.x1 - b.x0, b.y1 - b.y0)
-                    let out = a.quad != 0 ? atan2f(a.y1 - a.cy, a.x1 - a.cx) : atan2f(a.y1 - a.y0, a.x1 - a.x0), into = b.quad != 0 ? atan2f(b.cy - b.y0, b.cx - b.x0) : atan2f(b.y1 - b.y0, b.x1 - b.x0)
-                    var d = abs(into - out); if d > .pi { d = 2 * .pi - d }
+                    let a = s.all[i + j], b = s.all[i + (j + 1) % n], la: Float = hypotf(a.x1 - a.x0, a.y1 - a.y0), lb: Float = hypotf(b.x1 - b.x0, b.y1 - b.y0)
+                    let ax: Float = a.quad != 0 ? a.cx : a.x0, ay: Float = a.quad != 0 ? a.cy : a.y0, bx: Float = b.quad != 0 ? b.cx : b.x1, by: Float = b.quad != 0 ? b.cy : b.y1
+                    let out: Float = atan2f(a.y1 - ay, a.x1 - ax), into: Float = atan2f(by - b.y0, bx - b.x0)
+                    var d: Float = abs(into - out); if d > .pi { d = 2 * .pi - d }
                     if d > 0.14, d < 1.22, la < 40, lb < 40 { bumps += 1 }
                     long += la
                 }
@@ -145,14 +146,15 @@ final class Thinner {
             case .addCurveToPoint:
                 let a = at, b = p[0], c = p[1], d = p[2]
                 // 三次和二次差多少，看三阶差；差得多就多切几段
-                let ex = d.x - 3 * c.x + 3 * b.x - a.x, ey = d.y - 3 * c.y + 3 * b.y - a.y, n = max(1, min(6, Int(cbrt(hypot(ex, ey) * 0.0481 / 0.4).rounded(.up))))
-                func at3(_ t: CGFloat) -> CGPoint { let u = 1 - t; return CGPoint(x: u*u*u*a.x + 3*u*u*t*b.x + 3*u*t*t*c.x + t*t*t*d.x, y: u*u*u*a.y + 3*u*u*t*b.y + 3*u*t*t*c.y + t*t*t*d.y) }
-                func way(_ t: CGFloat) -> CGPoint { let u = 1 - t; return CGPoint(x: 3*(u*u*(b.x-a.x) + 2*u*t*(c.x-b.x) + t*t*(d.x-c.x)), y: 3*(u*u*(b.y-a.y) + 2*u*t*(c.y-b.y) + t*t*(d.y-c.y))) }
+                let ex: CGFloat = (d.x - a.x) - 3 * (c.x - b.x), ey: CGFloat = (d.y - a.y) - 3 * (c.y - b.y), far = Double(hypot(ex, ey)) * 0.12, n = max(1, min(6, Int(cbrt(far).rounded(.up))))
+                func sum(_ p: CGPoint, _ i: CGFloat, _ q: CGPoint, _ j: CGFloat) -> CGPoint { CGPoint(x: p.x * i + q.x * j, y: p.y * i + q.y * j) }
+                func at3(_ t: CGFloat) -> CGPoint { let u: CGFloat = 1 - t, i: CGFloat = u * u * u, j: CGFloat = 3 * u * u * t, k: CGFloat = 3 * u * t * t, l: CGFloat = t * t * t; return sum(sum(a, i, b, j), 1, sum(c, k, d, l), 1) }
+                func way(_ t: CGFloat) -> CGPoint { let u: CGFloat = 1 - t, i: CGFloat = 3 * u * u, j: CGFloat = 6 * u * t, k: CGFloat = 3 * t * t; return sum(sum(sum(b, 1, a, -1), i, sum(c, 1, b, -1), j), 1, sum(d, 1, c, -1), k) }
                 for i in 0..<n {
                     let s = CGFloat(i) / CGFloat(n), t = CGFloat(i + 1) / CGFloat(n), w = t - s, p0 = at3(s), p3 = i == n - 1 ? d : at3(t), v0 = way(s), v3 = way(t)
                     // 这一小段的两个控制点，合成一个
-                    let c1 = CGPoint(x: p0.x + v0.x * w / 3, y: p0.y + v0.y * w / 3), c2 = CGPoint(x: p3.x - v3.x * w / 3, y: p3.y - v3.y * w / 3)
-                    quad(CGPoint(x: (3 * (c1.x + c2.x) - p0.x - p3.x) / 4, y: (3 * (c1.y + c2.y) - p0.y - p3.y) / 4), p3)
+                    let c1 = sum(p0, 1, v0, w / 3), c2 = sum(p3, 1, v3, -w / 3)
+                    quad(sum(sum(c1, 0.75, c2, 0.75), 1, sum(p0, 0.25, p3, 0.25), -1), p3)
                 }
             case .closeSubpath: close(); at = start
             @unknown default: break

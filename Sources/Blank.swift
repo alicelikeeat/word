@@ -113,7 +113,7 @@ final class BlankView: UIScrollView, UIScrollViewDelegate {
 
     private func lay() {
         spots = []; rows = [:]; cells = [:]
-        let f = blank.font, z = laid.width / Layout.pageWidth, s = CGFloat(blank.size), flat = !blank.tall, top = safeAreaInsets.top + 52, high = (laid.height - top - low - 18) / z
+        let f = blank.font, z: CGFloat = laid.width / Layout.pageWidth, s = CGFloat(blank.size), flat = !blank.tall, top: CGFloat = safeAreaInsets.top + 52, high: CGFloat = (laid.height - top - low - 18) / z
         var from = 0, at: CGFloat = flat ? top : 26 * z
         func put(_ raw: [Character], _ size: CGFloat, _ lead: CGFloat, _ gap: CGFloat) {
             defer { from += raw.count }
@@ -122,15 +122,16 @@ final class BlankView: UIScrollView, UIScrollViewDelegate {
             // 文题里自己带着空格起头的，不再多让两格
             let own = raw.first.map(\.isWhitespace) == true, l = flat ? Layout.lines(c, face: f, style: st, from: own ? 0 : lead) : Layout.seg(c, face: f, style: st, from: own ? 0 : lead)
             for g in l.glyphs where g.picture == nil && !g.note {
-                let x = flat ? (Layout.margin + g.x) * z : at - g.x * z, y = flat ? at + g.y * z : top + g.y * z, n = from + g.char, k = spots.count
+                let x: CGFloat = flat ? (Layout.margin + g.x) * z : at - g.x * z, y: CGFloat = (flat ? at : top) + g.y * z, n = from + g.char, k = spots.count
                 spots.append(Spot(g: g, x: x, y: y, n: n, size: size * z))
                 rows[Int((flat ? y : x) / Self.wide), default: []].append(k)
-                let r = CGRect(x: x - size * z / 2, y: y - size * z / 2, width: size * z, height: size * z); cells[n] = cells[n].map { $0.union(r) } ?? r
+                let e: CGFloat = size * z, r = CGRect(x: x - e / 2, y: y - e / 2, width: e, height: e); cells[n] = cells[n].map { $0.union(r) } ?? r
             }
-            at += (flat ? l.height : l.width) * z + gap * z
+            let long: CGFloat = flat ? l.height : l.width; at += (long + gap) * z
         }
         put(blank.leaf.title, min(s * 1.5, 46), 0, s * 1.2)
-        for p in blank.leaf.parts { put(p, s, s * 2 * (flat ? 1 : 1.06), s * 0.5) }
+        let lead: CGFloat = flat ? s * 2 : s * 2.12
+        for p in blank.leaf.parts { put(p, s, lead, s * 0.5) }
         whole = flat ? CGSize(width: laid.width, height: at + 90) : CGSize(width: max(laid.width, at + 90), height: laid.height)
         more.removeFromSuperview()
         if blank.leaf.more { more.frame = flat ? CGRect(x: laid.width / 2 - 80, y: at + 14, width: 160, height: 48) : CGRect(x: whole.width - at - 74, y: laid.height * 0.4, width: 64, height: 48); more.titleLabel?.numberOfLines = 0; page.addSubview(more) }
@@ -150,13 +151,14 @@ final class BlankView: UIScrollView, UIScrollViewDelegate {
     var here: Int { corner }
     private func reach(_ n: Int) {
         guard n > 0, let s = spots.first(where: { $0.n >= n }) else { contentOffset = blank.tall ? CGPoint(x: max(0, whole.width - bounds.width), y: 0) : .zero; return }
-        contentOffset = blank.tall ? CGPoint(x: max(0, min(whole.width - bounds.width, mirror(s.x) - bounds.width + 44)), y: 0) : CGPoint(x: 0, y: max(0, min(whole.height + low - bounds.height, s.y - safeAreaInsets.top - 60)))
+        if blank.tall { let x: CGFloat = mirror(s.x) - bounds.width + 44, end: CGFloat = whole.width - bounds.width; contentOffset = CGPoint(x: max(0, min(end, x)), y: 0) }
+        else { let y: CGFloat = s.y - safeAreaInsets.top - 60, end: CGFloat = whole.height + low - bounds.height; contentOffset = CGPoint(x: 0, y: max(0, min(end, y))) }
     }
 
     // MARK: 画
 
     private var spread: ClosedRange<Int> {
-        let a = blank.tall ? whole.width - contentOffset.x - bounds.width : contentOffset.y, b = a + (blank.tall ? bounds.width : bounds.height)
+        let a: CGFloat = blank.tall ? whole.width - contentOffset.x - bounds.width : contentOffset.y, b: CGFloat = a + (blank.tall ? bounds.width : bounds.height)
         let x = max(0, Int((a / Self.wide).rounded(.down)) - 1); return x...max(x, Int((b / Self.wide).rounded(.down)) + 1)
     }
     private func show() {
@@ -165,7 +167,7 @@ final class BlankView: UIScrollView, UIScrollViewDelegate {
         for (k, s) in strips where !want.contains(k) { s.removeFromSuperview(); strips[k] = nil }
         for k in want where strips[k] == nil && rows[k] != nil {
             // 上下各多留一截，骑在边上的字不切断
-            let pad: CGFloat = 60, a = CGFloat(k) * Self.wide - pad, w = Self.wide + pad * 2, s = Strip(frame: blank.tall ? CGRect(x: whole.width - a - w, y: 0, width: w, height: whole.height) : CGRect(x: 0, y: a, width: whole.width, height: w))
+            let pad: CGFloat = 60, a: CGFloat = CGFloat(k) * Self.wide - pad, w: CGFloat = Self.wide + pad * 2, box = blank.tall ? CGRect(x: whole.width - a - w, y: 0, width: w, height: whole.height) : CGRect(x: 0, y: a, width: whole.width, height: w), s = Strip(frame: box)
             s.isOpaque = false; s.backgroundColor = .clear; s.isUserInteractionEnabled = false; s.contentMode = .redraw
             s.paint = { [weak self, weak s] c in if let self, let s { self.paint(k, c, s.frame.origin) } }
             strips[k] = s; page.insertSubview(s, at: 0)
@@ -181,7 +183,7 @@ final class BlankView: UIScrollView, UIScrollViewDelegate {
     }
     /// 字自己的坐标到纸上
     private func seat(_ s: Spot, _ from: CGPoint) -> CGAffineTransform {
-        let u = s.size / 1000, m = CGPoint(x: s.g.mid.x * 1000 / inner(s), y: s.g.mid.y * 1000 / inner(s))
+        let u: CGFloat = s.size / 1000, i: CGFloat = 1000 / inner(s), m = CGPoint(x: s.g.mid.x * i, y: s.g.mid.y * i)
         var t = CGAffineTransform(translationX: mirror(s.x) - from.x, y: s.y - from.y)
         if s.g.key.turned { t = t.rotated(by: .pi / 2) }
         return t.scaledBy(x: u, y: -u).translatedBy(x: -m.x, y: -m.y)
@@ -218,8 +220,13 @@ final class BlankView: UIScrollView, UIScrollViewDelegate {
 
     /// 点在哪个字上：点在字缝里，就近算一个；离得远的空白不算
     private func hit(_ p: CGPoint) -> Int? {
-        let q = CGPoint(x: blank.tall ? whole.width - p.x : p.x, y: p.y), k = Int((blank.tall ? q.x : q.y) / Self.wide), around = (k - 1...k + 1).flatMap { rows[$0] ?? [] }.compactMap { i in cells[spots[i].n].map { (spots[i].n, $0) } }
-        let gaps = around.map { Double(hypot(max($0.1.minX - q.x, 0, q.x - $0.1.maxX), max($0.1.minY - q.y, 0, q.y - $0.1.maxY)) + hypot($0.1.midX - q.x, $0.1.midY - q.y) * 0.01) }
+        let q = CGPoint(x: blank.tall ? whole.width - p.x : p.x, y: p.y), k = Int((blank.tall ? q.x : q.y) / Self.wide); var around: [(Int, CGRect)] = []
+        for r in k - 1...k + 1 { for i in rows[r] ?? [] { if let c = cells[spots[i].n] { around.append((spots[i].n, c)) } } }
+        let gaps: [Double] = around.map { a -> Double in
+            let r = a.1, dx: CGFloat = max(r.minX - q.x, 0, q.x - r.maxX), dy: CGFloat = max(r.minY - q.y, 0, q.y - r.maxY)
+            let edge = Double(hypot(dx, dy)), heart = Double(hypot(r.midX - q.x, r.midY - q.y))
+            return edge + heart * 0.01
+        }
         return Touch.nearest(gaps, size: blank.size * Double(laid.width / Layout.pageWidth)).map { around[$0].0 }
     }
     private func place(_ n: Int) -> CGRect? { cells[n].map { CGRect(x: blank.tall ? whole.width - $0.maxX : $0.minX, y: $0.minY, width: $0.width, height: $0.height) } }
@@ -434,11 +441,15 @@ private struct Stroke: View {
         GeometryReader { g in
             let w = g.size.width - 24, h = g.size.height
             ZStack(alignment: .topLeading) {
-                Path { p in let t = wedge ? 0.3 : 0.4, e = wedge ? 2.4 : 0.4; p.move(to: CGPoint(x: 12, y: h / 2 - t)); p.addLine(to: CGPoint(x: 12 + w, y: h / 2 - e)); p.addLine(to: CGPoint(x: 12 + w, y: h / 2 + e)); p.addLine(to: CGPoint(x: 12, y: h / 2 + t)); p.closeSubpath() }.fill(.black)
-                Circle().fill(.white).overlay(Circle().strokeBorder(.black, lineWidth: 1)).frame(width: 24, height: 24).position(x: 12 + w * part, y: h / 2)
-            }.contentShape(.rect).gesture(DragGesture(minimumDistance: 0).onChanged { set((($0.location.x - 12) / max(1, w))) })
+                Self.shaft(w, h / 2, wedge).fill(.black)
+                Circle().fill(.white).overlay(Circle().strokeBorder(.black, lineWidth: 1)).frame(width: 24, height: 24).position(x: 12 + w * CGFloat(part), y: h / 2)
+            }.contentShape(.rect).gesture(DragGesture(minimumDistance: 0).onChanged { g in set(Double((g.location.x - 12) / max(1, w))) })
         }
         .accessibilityElement(children: .ignore).accessibilityValue("\(Int((part * 100).rounded()))").accessibilityAdjustableAction { d in set(part + (d == .increment ? 0.1 : -0.1)) }
+    }
+    private static func shaft(_ w: CGFloat, _ y: CGFloat, _ wedge: Bool) -> Path {
+        let t: CGFloat = wedge ? 0.3 : 0.4, e: CGFloat = wedge ? 2.4 : 0.4; var p = Path()
+        p.move(to: CGPoint(x: 12, y: y - t)); p.addLine(to: CGPoint(x: 12 + w, y: y - e)); p.addLine(to: CGPoint(x: 12 + w, y: y + e)); p.addLine(to: CGPoint(x: 12, y: y + t)); p.closeSubpath(); return p
     }
     private func set(_ p: Double) { value = range.lowerBound + min(1, max(0, p)) * (range.upperBound - range.lowerBound) }
 }

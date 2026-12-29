@@ -891,7 +891,7 @@ final class WordUITests: XCTestCase {
         spot(0.5, 0.6).press(forDuration: 0.1, thenDragTo: spot(1.6, 0.9), withVelocity: 200, thenHoldForDuration: 0.3); sleep(2); print("三家 拖到外面", tri.value ?? ""); shot("j2-拖到外面")
         for _ in 0..<3 { spot(0.5, 0.2).press(forDuration: 0.05, thenDragTo: spot(0.2, 0.9), withVelocity: 60, thenHoldForDuration: 0); spot(0.2, 0.9).press(forDuration: 0.05, thenDragTo: spot(0.8, 0.9), withVelocity: 60, thenHoldForDuration: 0) }; sleep(3); print("三家 拖了很久 每步毫秒", probe.last ?? ""); shot("j2-拖了很久")
         app.buttons["角-颜"].tap(); sleep(1); app.buttons["三角-记下这一处"].tap(); sleep(1); app.buttons["三角-回正中"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, "王 34，颜 33，赵 33"); app.buttons["记着的"].firstMatch.tap(); sleep(2); XCTAssertEqual(tri.value as? String, "王 0，颜 100，赵 0"); shot("j3-记着的")
-        app.buttons["三角-好了"].tap(); sleep(2); shot("j4-字那一屏"); XCTAssertTrue(app.buttons["取字"].exists); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("1989.363.30")); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("CC BY 4.0"))
+        app.buttons["三角-好了"].tap(); sleep(2); shot("j4-字那一屏"); XCTAssertTrue(app.buttons["好了"].isHittable, "「就这样」跑到屏幕外面了"); app.buttons["出处全文"].tap(); sleep(1); shot("j4-出处全文"); XCTAssertTrue(app.buttons["好了"].isHittable); app.buttons["出处全文"].tap(); sleep(1); XCTAssertTrue(app.buttons["取字"].exists); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("1989.363.30")); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("CC BY 4.0"))
         for s in ["molten", "ink", "engraved-gold", "couched", "diamond"] { find(app.buttons["字材-\(s)"], "字材-"); app.buttons["字材-\(s)"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(s == "diamond" ? 18 : 12); shot("j5-\(s)"); app.buttons["宇宙"].tap(); sleep(2) }
         app.buttons["取字"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, "王 0，颜 100，赵 0"); spot(0.5, 0.5).press(forDuration: 0.1, thenDragTo: spot(0.5, 0.15), withVelocity: 150, thenHoldForDuration: 0.5); sleep(14); let last = tri.value as? String; shot("j5-钻石拖过"); app.buttons["三角-好了"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(3)
         app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4); app.buttons["宇宙"].tap(); sleep(2); app.buttons["取字"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, last, "没记住")
@@ -1086,7 +1086,7 @@ final class WordUITests: XCTestCase {
             // 写着的时候点别处：写完了，也不选字
             at(0.5, 0.16).tap(); sleep(2); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r", "没写完 " + w); XCTAssertFalse(item("翻译").exists)
             // 自己写的字：一样点一下选中
-            if !calm { let m = app.staticTexts.matching(identifier: "mine").firstMatch.frame; tap(m.midX, m.midY); seen(w + " 自己的字"); shot("u-\(w)-8-自己的字"); at(0.5, 0.16).tap(); XCTAssertTrue(gone()) }
+            if !calm { let m = app.staticTexts.matching(identifier: "mine").firstMatch.frame; flat ? tap(m.minX + 14, m.midY) : tap(m.midX, m.minY + 14); seen(w + " 自己的字"); shot("u-\(w)-8-自己的字"); at(0.5, 0.16).tap(); XCTAssertTrue(gone()) }
         } }
         // 翻译、分享各开一次
         let b = book("元丰六年").frame; tap(b.maxX - 18, b.minY + 90); XCTAssertTrue(choose("翻译")); sleep(5); shot("u-翻译")

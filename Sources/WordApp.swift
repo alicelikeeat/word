@@ -412,6 +412,8 @@ struct UniversePanel: View {
     let desk: Desk
     /// 正在三角形上取字：别的先收起来，好看见纸上的字
     @State private var tri = false
+    /// 出处摊开看全文
+    @State private var whole = false
 
     /// 从碑帖里来的字体，字取自哪里
     private static let sources = [
@@ -446,6 +448,15 @@ struct UniversePanel: View {
                     .buttonStyle(Press()).accessibilityIdentifier("样子-\(f.id)")
                 }
             }.padding(.horizontal, 8)
+            // 矮的手机放不下整张，中间这一截就能上下滑；「就这样」总在底下
+            ViewThatFits(in: .vertical) { middle(now); ScrollView(.vertical) { middle(now) } }
+            foot
+        }
+        .padding(.top, 10).padding(.bottom, 4)
+        .sheet()
+    }
+    private func middle(_ now: Material) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             Text(desk.universe.shape.hint).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
@@ -482,11 +493,17 @@ struct UniversePanel: View {
             FaceShelf(desk: desk) { tri = true }
             if desk.universe.face == "sanjia" { SpotRow(at: desk.universe.at) { tri = true } }
             if let from = Self.sources[desk.universe.face] {
-                Text(verbatim: from).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
-                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("字体出处")
+                // 出处长的先收成两行，要看全文再摊开
+                HStack(alignment: .lastTextBaseline, spacing: 10) {
+                    Text(verbatim: from).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68)).lineLimit(whole ? nil : 2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel(from).accessibilityIdentifier("字体出处")
+                    Button { whole.toggle() } label: { Text(whole ? "收起" : "全文").font(Kit.font(13)).foregroundStyle(Kit.red).fixedSize().contentShape(.rect.inset(by: -12)) }.buttonStyle(Press()).accessibilityIdentifier("出处全文")
+                }.padding(.horizontal, 16)
             }
             SizeRule(desk: desk)
             MotionRow()
+        }
+    }
+    private var foot: some View {
             HStack(spacing: 0) {
                 if Universe.antique.contains(desk.universe.face) {
                     let on = desk.universe.plain != true
@@ -503,9 +520,6 @@ struct UniversePanel: View {
                 Button { desk.picking = false } label: { Text("就这样").font(Kit.font(18)).foregroundStyle(Kit.red).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityLabel("好了").accessibilityIdentifier("好了")
             }
-        }
-        .padding(.top, 10).padding(.bottom, 4)
-        .sheet()
     }
 
     private func piece(_ m: Material, _ now: Material) -> some View {
