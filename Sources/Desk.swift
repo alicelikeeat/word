@@ -575,7 +575,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func look(at p: Board.Plate) {
         guard let s = view.board.scroll(p.stream) else { return }
         stopWriting()
-        looking = Looking(id: p.key, thing: p.bag.list[p.thing], folder: p.bag.folder, face: Multiverse.body(Multiverse.face(s.universe.face)).id)
+        looking = Looking(id: p.key, thing: p.bag.list[p.thing], folder: p.bag.folder, face: Multiverse.body(s.universe).id)
         buzz()
     }
 

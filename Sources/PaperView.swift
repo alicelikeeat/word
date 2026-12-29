@@ -708,13 +708,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if folio.superview != nil, folio.alpha > 0, !folio.isHidden { UIView.animate(withDuration: Motion.fade(0.2)) { self.folio.alpha = 0 } completion: { _ in if self.folio.alpha == 0 { self.folio.isHidden = true } } }
             printed = nil; return
         }
-        let u = s.universe, look = "\(u.face)\(u.material)\(u.skin ?? "")\(u.at.name)\(s.form.rawValue)\(u.latin ?? "")\(bounds.size)\(calm)"
+        let u = s.universe, look = "\(u.face)\(u.plainFace ?? "")\(u.material)\(u.skin ?? "")\(u.at.name)\(s.form.rawValue)\(u.latin ?? "")\(bounds.size)\(calm)"
         guard printed?.text != t || printed?.look != look else { return }
         let first = printed == nil || printed?.look != look; printed = (t, look)
         if folio.superview == nil { folio.isUserInteractionEnabled = false; folio.textAlignment = .center; folio.isAccessibilityElement = true; folio.accessibilityIdentifier = "页码"; folio.accessibilityTraits = .staticText; insertSubview(folio, at: 0) }
         let m = Multiverse.material(u.material), k = Skin.find(u.skin), chalk = m.pure && m.dark && k.map { [3, 20, 22].contains($0.craft) } == true
         let c = Maker.deep(chalk ? m.text : k?.text ?? m.text, on: m.base, 7, depth: m.depth), han = !s.form.flat   // 横排的书印数字，竖排的印汉字
-        var f = Multiverse.body(Multiverse.face(u.face)); f.spot = u.at
+        var f = Multiverse.body(u); f.spot = u.at
         let size: CGFloat = han ? 12 : 12.5, latin = Latin.find(u.latin ?? Latin.pairs[f.id]).flatMap { l in UIFont(name: Latin.find(l.body)?.ps ?? l.ps, size: size * CGFloat(l.k)) }
         let words = han ? Int(t).map(Folio.chinese) ?? t : t, ink = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: s.form == .scroll ? 0.42 : 0.62)
         // 沉浸里底下空着，落在页脚；手卷底下宽，直着写，磁青经和线装书的栏线到得低，横着写；平时印章占着那一行，就印在印章和横条中间
@@ -852,7 +852,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func look(of p: Board.Plate) -> PlateView.Look {
         guard let s = board.scroll(p.stream) else { return .init(mounted: false, dark: false, face: "song", ink: .zero) }
         let m = Multiverse.material(s.universe.material), mounted = p.form == .sutra || p.form == .bound || m.dark
-        return .init(mounted: mounted, dark: dark, face: Multiverse.body(Multiverse.face(s.universe.face)).id, ink: mounted ? SIMD3(0.14, 0.13, 0.12) : m.text)
+        return .init(mounted: mounted, dark: dark, face: Multiverse.body(s.universe).id, ink: mounted ? SIMD3(0.14, 0.13, 0.12) : m.text)
     }
 
     /// 跟着镜头走。看得见的和旁边一屏的才放上来

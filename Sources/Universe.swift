@@ -259,6 +259,8 @@ enum Multiverse {
 
     static func face(_ id: String) -> Face { faces.first { $0.id == id } ?? faces.first { $0.id == "song" }! }
     static func body(_ f: Face) -> Face { f.plain ? f : face(f.body ?? "kai") }
+    /// 书上的正文用什么字。主题里题目和正文能是两款
+    static func body(_ u: Universe) -> Face { body(face(u.plainFace ?? u.face)) }
     static func materialIndex(_ id: String) -> Int { materials.firstIndex { $0.id == moved[id] ?? id } ?? materials.firstIndex { $0.id == "paper-old" } ?? 0 }
     static func material(_ id: String) -> Material { materials[materialIndex(id)] }
 
@@ -269,9 +271,9 @@ enum Multiverse {
         let f = face(st.universe.face)
         var out = switch ink {
         case .title: f
-        case .mine: st.universe.hand.map(face) ?? f
+        case .mine: st.universe.hand.map(face) ?? (st.universe.plainFace == nil ? f : body(st.universe))
         case .ai: face("kai")
-        case .print, .twin: body(f)
+        case .print, .twin: body(st.universe)
         }
         if out.id == "sanjia" { out.spot = st.universe.at }
         out.latin = Latin.pick(st.universe.latin, face: out.id, title: ink == .title, english: english)

@@ -288,7 +288,7 @@ final class FoldView: UIView {
         let m = Multiverse.material(universe.material)
         backgroundColor = Photos.image(m.folder.appending(path: "base.jpg")).map { UIColor(patternImage: UIImage(cgImage: $0, scale: 3, orientation: .up)) } ?? UIColor(red: CGFloat(m.base.x), green: CGFloat(m.base.y), blue: CGFloat(m.base.z), alpha: 1)
         let ink = UIColor(red: CGFloat(m.mine.x), green: CGFloat(m.mine.y), blue: CGFloat(m.mine.z), alpha: 1), size = flat ? CGSize(width: min(box.width - 44, 620), height: 68) : CGSize(width: 70, height: box.height * 0.6)
-        let hand = Multiverse.body(Multiverse.face(universe.hand ?? universe.face)), top = max(62, box.height * 0.08)
+        let hand = universe.hand.map { Multiverse.body(Multiverse.face($0)) } ?? Multiverse.body(universe), top = max(62, box.height * 0.08)
         for (i, r) in rows.enumerated() {
             let v = UIView(frame: CGRect(origin: CGPoint(x: flat ? (box.width - size.width) / 2 : 0, y: flat ? 0 : top), size: size))
             let paper = UIImageView(image: Self.strip(r, size, flat: flat, form: universe.shape)), rest = UIImageView(image: Self.line(r.rest, hand, flat ? CGSize(width: size.width - 14, height: 28) : CGSize(width: 28, height: size.height - 14), ink: ink, size: 16, flat: flat))
