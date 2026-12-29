@@ -878,12 +878,15 @@ final class WordUITests: XCTestCase {
 
     func testClear() {
         let air = app.otherElements["空灵"]
-        // 不停在某一刻，让它自己走，连着拍
-        for w in ["纯白", "纯黑"] {
-            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3)
-            app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(1); app.buttons["空灵-收起"].tap()
-            for n in 1...9 { sleep(2); shot("c-\(w)-\(n)"); print("空灵", w, n, air.label, air.value ?? "") }
-        }
+        // 不停在某一刻，让它自己走，连着拍；读着换景、读完换景，底子都要跟着换
+        func light() -> Double { let c = app.screenshot().image.cgImage!.cropping(to: CGRect(x: 600, y: 2400, width: 8, height: 8))!; var p = [UInt8](repeating: 0, count: 4); CGContext(data: &p, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(c, in: CGRect(x: 0, y: 0, width: 1, height: 1)); return Double(p[0]) / 255 }
+        func pick(_ w: String, _ t: String) { app.buttons["质感和读法"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); print("换景 前", t, w, air.value ?? "", app.buttons["景-\(w)"].isHittable, app.buttons["景-\(w)"].frame); app.buttons["景-\(w)"].tap(); sleep(1); print("换景 后", app.buttons["景-\(w)"].isSelected, light()); shot("d-\(t)-\(w)"); XCTAssertTrue(app.buttons["景-\(w)"].isSelected, "\(t) 没换成\(w)"); app.buttons["空灵-收起"].tap(); sleep(1); print("收起", w, light(), air.value ?? "") }
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-air-look", "琉璃", "-air-scene", "纯黑"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3)
+        app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20))
+        for n in 1...7 { sleep(1); shot("c-纯黑-\(n)"); print("空灵", n, air.label, air.value ?? "") }
+        pick("纯白", "读着"); pick("纯黑", "读着")
+        for _ in 0..<12 where !(air.value as? String ?? "").contains("end") { sleep(5) }
+        pick("纯白", "读完"); pick("纯黑", "读完")
     }
 
     /// 三家体：选了就出三角形，拖着红点纸上的字跟着变；三个角、正中、四种样子、金的墨的都看一眼；重开还记得
