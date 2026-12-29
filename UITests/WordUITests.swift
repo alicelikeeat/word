@@ -901,26 +901,35 @@ final class WordUITests: XCTestCase {
         for f in ["scroll", "sutra", "bound"] { open(f); app.buttons["三角-好了"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(7); shot("j6-\(f)") }
     }
 
-    /// 黄金主题：素和漆、三种底；字和纸在主题里另挑；换回纸和原来一模一样，重开也是
-    func testGold() {
-        func pick(_ ids: String...) { app.buttons["宇宙"].tap(); sleep(2); for i in ids { app.buttons[i].tap(); sleep(3) } }
-        func close() { app.buttons["好了"].tap(); sleep(3) }
+    private func don(_ ids: String...) { app.buttons["宇宙"].tap(); sleep(2); for i in ids { app.buttons[i].tap(); sleep(2) } }
+    private func doff() { app.buttons["好了"].tap(); sleep(2) }
+    private func unbox() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "x-连着读.txt"]; app.launch()
         XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
-        let was = (probe[2], probe[3]); shot("g0-纸")
-        pick("主题-黄金", "金-su"); shot("g1-素-面板"); close(); XCTAssertEqual(probe[3], "su"); shot("g1-素"); swipe(at(0.5, 0.7), at(0.5, 0.4)); sleep(2); shot("g1-素-滑过")
+    }
+    /// 黄金主题：素和漆、三种底；字和纸在主题里另挑；换回纸和原来一模一样，重开也是
+    func testGold() {
+        unbox()
+        shot("g0-纸")
+        don("主题-黄金", "金-su"); shot("g1-素-面板"); doff(); XCTAssertEqual(probe[3], "su"); shot("g1-素"); swipe(at(0.5, 0.7), at(0.5, 0.4)); sleep(2); shot("g1-素-滑过")
         tap(app.frame.midX, app.frame.height * 0.45); sleep(2); shot("g1-素-选中"); at(0.5, 0.1).tap(); sleep(1); pen(app.frame.midX, app.frame.height * 0.45); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); app.typeText("月光"); sleep(3); shot("g1-素-写"); at(0.5, 0.16).tap(); sleep(3)
-        pick("金-qi"); shot("g2-漆-面板"); close(); XCTAssertEqual(probe[3], "qi"); shot("g2-漆"); app.buttons["目录"].tap(); sleep(2); shot("g2-漆-目录"); app.buttons["合上"].tap(); sleep(2)
+        don("金-qi"); shot("g2-漆-面板"); doff(); XCTAssertEqual(probe[3], "qi"); shot("g2-漆"); app.buttons["目录"].tap(); sleep(2); shot("g2-漆-目录"); app.buttons["合上"].tap(); sleep(2)
         app.buttons["沉浸阅读"].tap(); sleep(4); shot("g2-漆-沉浸"); app.buttons["离开沉浸阅读"].tap(); sleep(3)
-        for g in ["white", "black"] { pick("底-" + g); close(); XCTAssertEqual(probe[3], g); shot("g3-漆-\(g)"); pick("金-su"); close(); shot("g3-素-\(g)"); pick("金-qi"); close() }
+        for g in ["white", "black"] { don("底-" + g); doff(); XCTAssertEqual(probe[3], g); shot("g3-漆-\(g)"); don("金-su"); doff(); shot("g3-素-\(g)"); don("金-qi"); doff() }
+    }
+
+    /// 字和纸在主题里另挑；换回纸和原来一模一样，重开也是；四种样子都穿得上
+    func testGoldBack() {
+        unbox(); let was = (probe[2], probe[3]); don("主题-黄金", "金-qi")
         // 在主题里另挑一款字，换回纸，再穿上还记得
-        pick("底-theme", "字路-楷书"); find(app.buttons["字体-kai"], "字体-"); app.buttons["字体-kai"].tap(); sleep(2); close(); XCTAssertEqual(probe[2], "kai")
-        pick("主题-纸"); close(); XCTAssertEqual(probe[2], was.0); XCTAssertEqual(probe[3], was.1); shot("g4-换回纸")
-        pick("主题-黄金"); close(); XCTAssertEqual(probe[2], "kai"); XCTAssertEqual(probe[3], "qi"); sleep(2)
+        app.buttons["字路-楷书"].tap(); sleep(2); find(app.buttons["字体-kai"], "字体-"); app.buttons["字体-kai"].tap(); sleep(2); doff(); XCTAssertEqual(probe[2], "kai")
+        don("主题-纸"); doff(); XCTAssertEqual(probe[2], was.0); XCTAssertEqual(probe[3], was.1); shot("g4-换回纸")
+        don("主题-黄金"); doff(); XCTAssertEqual(probe[2], "kai"); XCTAssertEqual(probe[3], "qi"); sleep(2)
         app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(5); XCTAssertEqual(probe[3], "qi"); shot("g5-重开")
-        pick("主题-纸"); close(); XCTAssertEqual(probe[2], was.0); XCTAssertEqual(probe[3], was.1)
-        for f in ["scroll", "sutra", "bound"] { pick("样子-" + f, "主题-黄金", "金-su"); close(); shot("g6-素-" + f); pick("金-qi"); close(); shot("g6-漆-" + f); pick("主题-纸"); close(); shot("g6-纸-" + f) }
-        app.buttons["看全部"].tap(); sleep(4); shot("g7-看全部")
+        don("主题-纸"); doff(); XCTAssertEqual(probe[2], was.0); XCTAssertEqual(probe[3], was.1)
+        for f in ["scroll", "sutra", "bound"] { don("样子-" + f, "主题-黄金", "金-su"); doff(); shot("g6-素-" + f); don("金-qi"); doff(); shot("g6-漆-" + f); don("主题-纸"); doff(); shot("g6-纸-" + f) }
+        // 看全部：两面都看一眼
+        for f in ["su", "qi"] { don("主题-黄金", "金-" + f); doff(); app.buttons["看全部"].tap(); sleep(4); shot("g7-看全部-" + f); app.buttons["回到刚才"].tap(); sleep(3) }
     }
 
     // MARK: 批注长成文章
