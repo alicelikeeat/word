@@ -45,7 +45,7 @@ final class WordTests: XCTestCase {
         let f = Multiverse.face("zhiyong"); XCTAssertTrue(f.plain); XCTAssertFalse(f.cursive); XCTAssertEqual(Multiverse.body(f).id, "zhiyong")
         let c = Array(Han.full("来说天地，雨伞赢")), l = Layout.seg(c, face: f, style: .print); XCTAssertEqual(String(c), "來說天地，雨傘贏")
         XCTAssertEqual(l.glyphs.map { $0.key.font == Face.kai }, [false, false, false, false, false, false, true, true])
-        let m = Multiverse.mend(f.ps, with: Face.kai); XCTAssertEqual(m.scale, 59.5 / 88.2, accuracy: 0.01); XCTAssertGreaterThan(m.thin, 0)
+        let m = Multiverse.mend(f.ps, with: Face.kai); XCTAssertEqual(m.scale, 64 / 88.2, accuracy: 0.01); XCTAssertGreaterThan(m.thin, 0)
         for id in Universe.antique { XCTAssertTrue(Universe(face: id).trad); XCTAssertFalse(Universe(face: id, plain: true).trad) }
     }
 

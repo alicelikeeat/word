@@ -768,7 +768,7 @@ final class WordUITests: XCTestCase {
         for w in ["青山", "晚霞", "雪夜", "秋山", "星河", "碧海"] { open(["-moment", "7"]); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(1); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); if w == "碧海" { shot("g2-挑景") }; app.buttons["空灵-收起"].tap(); sleep(14); shot("g2-琉璃-\(w)"); print("空灵 景", w, air.value ?? "") }
         open(["-moment", "7", "-airphoto", Self.books + "../Fonts/碑帖.jpg"]); sleep(14); shot("g2-琉璃-照片"); app.buttons["质感和读法"].tap(); sleep(1); XCTAssertTrue(app.buttons["景-照片"].isSelected, "照片没收下"); app.buttons["空灵-收起"].tap()
         for (l, ws) in [("墨", ["书页", "旧纸", "绢", "洒金", "裂纹瓷"]), ("金", ["磁青", "紫笺", "古玉", "缂丝", "孔雀羽"])] {
-            open([]); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); sleep(3)
+            open([]); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); app.sliders["空灵快慢"].adjust(toNormalizedSliderPosition: 0); sleep(3)
             for w in ws { find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(3); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); shot("g2-\(l)-\(w)") }
             find(app.buttons[l == "墨" ? "景-白纸" : "景-黑漆"], "景-"); app.buttons[l == "墨" ? "景-白纸" : "景-黑漆"].tap(); app.buttons["空灵-收起"].tap()
         }

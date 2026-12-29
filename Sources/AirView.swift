@@ -256,6 +256,7 @@ struct AirScreen: View {
     private var ground: some View {
         GeometryReader { g in
             Image(uiImage: Self.photo(air.ground, air.photoTurn)).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped()
+                .overlay { if air.ground == "photo" { (air.scene.dark ? Color.black.opacity(0.24) : Color.white.opacity(0.22)) } }      // 照片花，压一压字才看得清
         }.ignoresSafeArea().allowsHitTesting(false)
     }
     /// 铺满一屏的留眼前这一张和上一张，别的用到再取

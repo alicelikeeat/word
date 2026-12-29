@@ -44,9 +44,9 @@ def snow():
         z=np.zeros((H,W),np.float32); z[r.integers(0,H,n),r.integers(0,W,n)]=r.uniform(.5,1,n); z=G(z,sg); fl=np.maximum(fl,z/z.max()*am)
     img=img*(1-fl[...,None])+fl[...,None]*np.array([.95,.97,1.]); save(img,'xue',.45)
 def autumn():
-    r=np.random.default_rng(23); img=grad([(0,'d9a45f'),(.22,'ecc98a'),(.42,'f6e3b6'),(1,'f3dcab')]); img=clouds(img,r,'fbeccb',0,.34,1.5)
-    img=disc(img,.30,.150,.070,'fff3d2',190,'ffeebf')
-    for b,g,c0,c1,dp,rm in [(440,44,'c9803f','eec684',300,'e7a35a'),(620,62,'b1502a','e2a262',360,'e07a3c'),(815,66,'8c2f22','cf7d45',360,'d2552d'),(1010,44,'5c1f1f','a34a2c',300,'b8402a')]: img=hill(img,r,ridge(r,b,g),c0,c1,dp,.18,rm)
+    r=np.random.default_rng(23); img=grad([(0,'8a4326'),(.16,'b4632f'),(.34,'d98a45'),(1,'e09a55')]); img=clouds(img,r,'eeb273',0,.32,1.1)
+    img=disc(img,.30,.150,.070,'fbe6b4',190,'f0b469')
+    for b,g,c0,c1,dp,rm in [(440,44,'b56a30','d9964f',300,'cf8440'),(620,62,'b1502a','e2a262',360,'e07a3c'),(815,66,'8c2f22','cf7d45',360,'d2552d'),(1010,44,'5c1f1f','a34a2c',300,'b8402a')]: img=hill(img,r,ridge(r,b,g),c0,c1,dp,.18,rm)
     img=lake(img,r,.775,'7a2f22',.18,.30,'ffe9b8',.17); save(img,'qiu')
 def stars():
     r=np.random.default_rng(5); img=grad([(0,'070b1c'),(.3,'0d1a38'),(.55,'1d3a5c'),(.62,'35607c'),(1,'35607c')])
@@ -60,7 +60,7 @@ def stars():
     for b,g,c0,c1,dp in [(860,40,'1c3a55','2b5470',260),(960,50,'0f2338','1c3c54',260),(1060,34,'060f1c','0c1c2c',200)]: img=hill(img,r,ridge(r,b,g),c0,c1,dp,.10)
     img=np.clip(img,0,1); img=lake(img,r,.745,'081425',.22); save(img,'xing',.4)
 def sea():
-    r=np.random.default_rng(41); img=grad([(0,'8fc6d6'),(.14,'c4e2e2'),(.24,'f2efdc'),(1,'f2efdc')]); img=clouds(img,r,'ffffff',0,.2,1.7,14,120)
+    r=np.random.default_rng(41); img=grad([(0,'2f7596'),(.12,'5597ad'),(.24,'9cc4c4'),(1,'9cc4c4')]); img=clouds(img,r,'c9dfe0',0,.2,1.3,14,120)
     ys=np.linspace(0,1,15)**1.45*1000+365
     for i,b in enumerate(ys):
         f=i/14; A=5+f*30; L=60+f*150; ph=r.uniform(0,6.28); x=np.arange(W); w=n1(r,W,L*.5)*.7+np.sin(x/L*1.1+ph)*.8; t=b-w*A

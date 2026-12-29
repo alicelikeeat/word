@@ -150,6 +150,11 @@ final class Air: NSObject, Identifiable {
             lines = Phrase.split(chars, most: 9)
             bits = lines.enumerated().flatMap { f, l in l.enumerated().map { k, b in Bit(char: b.char, mark: b.mark, at: b.at, line: f, k: k, n: l.count, seed: (Double(f) * 7.31 + Double(k) * 3.17).truncatingRemainder(dividingBy: 40)) } }
         }
+        if !first, !ended {
+            // 换了底子，列也跟着换：读过的收走，正读的这一句在新的地方重新浮出来，不和旧的叠着
+            let l = bits.isEmpty ? 0 : bits[min(bits.count - 1, Int(track.p))].line
+            for i in window where bits[i].born != nil && !kept.contains(bits[i].line) { if bits[i].line < l || track.gone.contains(i) { bits[i].out = now - 9 } else { bits[i].born = nil; bits[i].out = nil } }
+        }
         if !ended { held = []; seat(0) }; track.step = step
         if first { track = Track(sigma: 8, step: step); say("字会自己浮出来，读过就散。点一下纸停住，点一句把它留下", 6) }
         if ended { gather() }

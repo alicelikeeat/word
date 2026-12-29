@@ -212,7 +212,7 @@ enum Multiverse {
     private static let build: [String: (face: CGFloat, stroke: CGFloat)] = [
         "ChillCalligraphyChunQiu_QiuHong": (76.9, 7.4), "LingfeiQingkai-Bold": (79.8, 4.3), "LXGWWenKaiGB-Medium": (88.2, 7.5), "XuanZongTi-Regular": (92, 9.4), "MaShanZheng-Regular": (82.1, 7.8),
         "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "LantingXing-Regular": (76, 6.6), "ZhiMangXing-Regular": (70.7, 7.2),
-        "LongCang-Regular": (75.4, 5.4), "DuobaoKai-Regular": (87, 6.4), "DuobaoKaiExtra-Regular": (87, 6.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "ZhiyongCao-Regular": (59.5, 3.9), "NotoSerifSC-Medium": (91, 6.1)]
+        "LongCang-Regular": (75.4, 5.4), "DuobaoKai-Regular": (87, 6.4), "DuobaoKaiExtra-Regular": (87, 6.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "ZhiyongCao-Regular": (64, 4.1), "NotoSerifSC-Medium": (91, 6.1)]
     private static func gauge(_ ps: String) -> (face: CGFloat, stroke: CGFloat)? { build[ps] ?? Foundry.cards.first { $0.ps == ps }.map { ($0.face, $0.stroke) } }
     /// 中文字面有多大，字号按 100 算。英文照着它配
     static func breadth(_ ps: String) -> CGFloat { gauge(ps)?.face ?? 91 }
