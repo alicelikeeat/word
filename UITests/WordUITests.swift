@@ -1012,7 +1012,9 @@ final class WordUITests: XCTestCase {
                 // 再进去，在按钮原来的地方点几下：只许当成点纸
                 enter()
                 for x in [0.12, 0.4, 0.66] {
-                    let was = old(); tap(r.minX + r.width * x, r.midY); sleep(2)
+                    let p = CGPoint(x: r.minX + r.width * x, y: r.midY)
+                    if ["空白模式", "空灵模式", "横排", "竖排", "离开沉浸阅读"].contains(where: { app.buttons[$0].exists && app.buttons[$0].frame.insetBy(dx: -4, dy: -4).contains(p) }) { continue }          // 那里现在是另一方印
+                    let was = old(); tap(p.x, p.y); sleep(2)
                     if old() != was { bad.append(w + "：原来的地方 \(x) 还在切繁简") }
                     if slip.exists { tap(app.frame.midX, app.frame.height * 0.3); sleep(2) }
                 }
