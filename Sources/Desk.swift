@@ -885,9 +885,9 @@ final class Desk: NSObject, UITextViewDelegate {
         return paper.streams[s].echo(of: c.seg)
     }
     func showEcho() {
-        guard let t = choiceEcho, let r = view.selection.rects.first, let sc = view.board.scroll(view.selection.id) else { return }
+        guard let c = choice, let t = choiceEcho, let r = view.selection.rects.first, let sc = view.board.scroll(view.selection.id) else { return }
         let f = view.screen(r, in: sc)
-        clearChoice(); footnote = Footnote(text: t, at: CGPoint(x: f.midX, y: min(max(f.minY, 120), view.bounds.height * 0.6)))
+        clearChoice(); footnote = Footnote(text: t, at: CGPoint(x: f.midX, y: min(max(f.minY, 120), view.bounds.height * 0.6)), seg: c.seg, index: c.range.lowerBound)
     }
     /// 看着译文，批一句
     func annotateEcho() {
