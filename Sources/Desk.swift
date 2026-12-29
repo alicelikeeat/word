@@ -1685,7 +1685,14 @@ final class Desk: NSObject, UITextViewDelegate {
         looked = t
         let n = pageNow(); if n != folio { folio = n }
         let busy = far || writing || picking || contents || taking || tidied != nil || noting != nil || arrival != nil || choice?.done == true || folding != nil
-        view.imprint( busy ? nil : n)
+        view.imprint(busy ? nil : n)
+    }
+    /// 每一段有几个字，数过的不再数：长文章滑着的时候一秒要问十回
+    @ObservationIgnored private var weights: [Int: (n: Int, w: Int)] = [:]
+    private func weigh(_ s: Seg) -> Int {
+        if let k = weights[s.id], k.n == s.chars.count { return k.w }
+        if weights.count > 6000 { weights = [:] }
+        let w = Folio.weigh(s.chars); weights[s.id] = (s.chars.count, w); return w
     }
     private func pageNow() -> String? {
         guard !view.isFar, let i = paper.streams.firstIndex(where: { $0.id == view.current }), let sc = view.board.scroll(view.current) else { return nil }
@@ -1697,7 +1704,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let own = st.book == nil, page = st.segs[g].page
         // 书里只数书上的字：自己写在行间的不占页
         func count(_ s: Seg) -> Bool { own || s.page == page && s.ink == .print }
-        let here = count(st.segs[g]) ? Folio.weigh(st.segs[g].chars.prefix(k)) : 0, before = st.segs[..<g].reduce(0) { $0 + (count($1) ? Folio.weigh($1.chars) : 0) }
+        let here = count(st.segs[g]) ? Folio.weigh(st.segs[g].chars.prefix(k)) : 0, before = st.segs[..<g].reduce(0) { $0 + (count($1) ? weigh($1) : 0) }
         if let id = st.book {
             guard let c = book?.id == id ? book : Shelf.card(id) else { return nil }
             let pace = paces[id] ?? { let p = Folio.pace(Shelf.leaf(id, min(1, c.pages.count - 1))?.segs.map(\.text).joined() ?? ""); paces[id] = p; return p }()
@@ -1705,7 +1712,7 @@ final class Desk: NSObject, UITextViewDelegate {
             return Folio.label(c.pages, page, before + here, pace: pace)
         }
         // 自己写的：够得上一页多，才有页码
-        let all = st.segs.reduce(0) { $0 + Folio.weigh($1.chars) }, pace = Folio.pace(st.segs.flatMap(\.chars))
+        let all = st.segs.reduce(0) { $0 + weigh($1) }, pace = Folio.pace(st.segs.lazy.flatMap(\.chars))
         return all > pace ? String((before + here) / pace + 1) : nil
     }
 
