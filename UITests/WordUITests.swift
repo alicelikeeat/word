@@ -868,6 +868,8 @@ final class WordUITests: XCTestCase {
             for f in ["scroll", "sutra", "bound"] { open(["-world", "duobao", m, f]); sleep(4); shot("p\(i)-样子-\(f)") }
             open(["-world", "duobao", m, "page"]); app.buttons["沉浸阅读"].tap(); sleep(3); shot("p\(i)-沉浸")
         }
+        // 沉浸里角上的印：深的浅的底都要看得清，「沉」是出来的路
+        for (m, f) in [("indigo-gold", "sutra"), ("lacquer-shell", "page"), ("purple", "page"), ("silk", "scroll"), ("paper-old", "scroll"), ("fleck", "page"), ("crackle", "page")] { open(["-world", "duobao", m, f]); app.buttons["沉浸阅读"].tap(); sleep(6); shot("p2-沉浸-\(m)") }
         var air: XCUIElement { app.otherElements["空灵"] }
         for l in ["墨", "金", "琉璃"] { for w in ["纯白", "纯黑"] {
             open(["-moment", "7"]); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(2); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); if l == "墨" { shot("p3-挑景-\(w)") }; app.buttons["空灵-收起"].tap(); sleep(14); shot("p3-\(l)-\(w)"); if l == "琉璃" { for n in 1...3 { sleep(3); shot("p3-\(l)-\(w)-\(n)") } }
@@ -1034,7 +1036,9 @@ final class WordUITests: XCTestCase {
                 // 再进去，在按钮原来的地方点几下：只许当成点纸
                 enter()
                 for x in [0.12, 0.4, 0.66] {
-                    let was = old(); tap(r.minX + r.width * x, r.midY); sleep(2)
+                    let p = CGPoint(x: r.minX + r.width * x, y: r.midY)
+                    if ["空白模式", "空灵模式", "横排", "竖排", "离开沉浸阅读"].contains(where: { app.buttons[$0].exists && app.buttons[$0].frame.insetBy(dx: -4, dy: -4).contains(p) }) { continue }          // 那里现在是另一方印
+                    let was = old(); tap(p.x, p.y); sleep(2)
                     if old() != was { bad.append(w + "：原来的地方 \(x) 还在切繁简") }
                     if slip.exists { tap(app.frame.midX, app.frame.height * 0.3); sleep(2) }
                 }
@@ -1132,7 +1136,7 @@ final class WordUITests: XCTestCase {
         pen(app.frame.midX, app.frame.height * 0.4); _ = app.keyboards.firstMatch.waitForExistence(timeout: 15); sleep(2); XCTAssertFalse(no.exists, "写字时还有页码"); swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3); XCTAssertTrue(no.exists)
         for (f, m) in [("scroll", "molten"), ("sutra", "plain"), ("bound", "plain"), ("page", "leaf")] {
             app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(f)"].tap(); sleep(2); if m != "plain" { find(app.buttons["字材-\(m)"], "字材-"); app.buttons["字材-\(m)"].tap(); sleep(1) }; app.buttons["好了"].tap(); sleep(6); if f != "page" { swipe(at(0.2, 0.4), at(0.85, 0.4)); sleep(3) }; print("页码", f, now()); XCTAssertGreaterThan(now(), 0); shot("v4-\(f)")
-            if f == "bound" || f == "scroll" { app.buttons["沉浸阅读"].tap(); sleep(4); print("页码 竖排沉浸", now(), no.frame, probe); XCTAssertGreaterThan(now(), 0); shot("v5-沉浸-\(f)"); app.buttons["离开沉浸阅读"].tap(); sleep(3) }
+            if f == "bound" || f == "scroll" { app.buttons["沉浸阅读"].tap(); sleep(4); print("页码 竖排沉浸", now(), no.frame, probe); XCTAssertGreaterThan(now(), 0); shot("v5-沉浸-\(f)"); XCTAssertGreaterThan(no.frame.minY, app.buttons["离开沉浸阅读"].frame.maxY - 6, "页码碰到印章了"); app.buttons["离开沉浸阅读"].tap(); sleep(3) }
         }
         app.buttons["看全部"].tap(); sleep(3); XCTAssertFalse(no.exists)
     }

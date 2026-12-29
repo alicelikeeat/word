@@ -715,14 +715,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let m = Multiverse.material(u.material), k = Skin.find(u.skin), chalk = m.pure && m.dark && k.map { [3, 20, 22].contains($0.craft) } == true
         let c = Maker.deep(chalk ? m.text : k?.text ?? m.text, on: m.base, 7, depth: m.depth), han = !s.form.flat   // 横排的书印数字，竖排的印汉字
         var f = Multiverse.body(u); f.spot = u.at
-        let size: CGFloat = han ? 12 : 12.5, latin = Latin.find(u.latin ?? Latin.pairs[f.id]).flatMap { l in UIFont(name: Latin.find(l.body)?.ps ?? l.ps, size: size * CGFloat(l.k)) }
-        let words = han ? Int(t).map(Folio.chinese) ?? t : t, ink = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: s.form == .scroll ? 0.42 : 0.62)
-        // 沉浸里底下空着，落在页脚；手卷底下宽，直着写，磁青经和线装书的栏线到得低，横着写；平时印章占着那一行，就印在印章和横条中间
-        let stand = calm && s.form == .scroll && Int(t) != nil, para = NSMutableParagraphStyle(); para.alignment = .center; if stand { para.minimumLineHeight = 14.5; para.maximumLineHeight = 14.5 }
-        let text = NSAttributedString(string: stand ? Folio.chinese(Int(t)!).map(String.init).joined(separator: "\n") : words, attributes: [.font: han || stand ? f.font(size) : latin ?? f.font(size), .foregroundColor: ink, .kern: han && !stand ? 3 : 0.6, .paragraphStyle: para])
-        folio.numberOfLines = 0
-        let rows = stand ? Folio.chinese(Int(t)!).count : 1, high: CGFloat = stand ? CGFloat(rows) * 14.5 + 6 : 20, low: CGFloat = safeAreaInsets.bottom, foot: CGFloat = calm ? low + 14 : max(0, low * 0.74 - 10)
-        folio.frame = CGRect(x: bounds.midX - 80, y: bounds.height - foot - high, width: 160, height: high)
+        let size: CGFloat = han ? 13 : 12.5, latin = Latin.find(u.latin ?? Latin.pairs[f.id]).flatMap { l in UIFont(name: Latin.find(l.body)?.ps ?? l.ps, size: size * CGFloat(l.k)) }
+        let words = han ? Int(t).map(Folio.chinese) ?? t : t, ink = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 0.62)
+        // 总在纸的最下面，印章和横条中间，平时和沉浸一个位置：沉浸里印章也占着上面那一行，三位数的页码才不会碰到它
+        let text = NSAttributedString(string: words, attributes: [.font: han ? f.font(size) : latin ?? f.font(size), .foregroundColor: ink, .kern: han ? 3 : 0.6])
+        folio.frame = CGRect(x: bounds.midX - 80, y: bounds.height - max(0, safeAreaInsets.bottom * 0.74 - 10) - 20, width: 160, height: 20)
         folio.accessibilityLabel = "第 \(t) 页"
         if first || folio.isHidden { folio.attributedText = text; folio.isHidden = false; UIView.animate(withDuration: Motion.fade(0.25)) { self.folio.alpha = 1 } }
         else { folio.alpha = 1; UIView.transition(with: folio, duration: Motion.fade(0.3), options: [.transitionCrossDissolve, .beginFromCurrentState]) { self.folio.attributedText = text } }

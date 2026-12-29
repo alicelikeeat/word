@@ -42,7 +42,7 @@ struct RootView: View {
                 Spacer(minLength: 0)
                 // 第一次的提示放在下面，不压住题目
                 Banner(text: desk.hint && desk.note == nil && !desk.picking && !desk.writing ? "左右滑是读，点两下就写，长按批注，上下滑换一篇" : nil).padding(.bottom, 12)
-                Dock(desk: desk).environment(\.patched, Multiverse.material(desk.universe.material).dim)
+                Dock(desk: desk).environment(\.patched, Multiverse.material(desk.universe.material).dim).environment(\.faint, Multiverse.material(desk.universe.material).faint)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
@@ -109,10 +109,14 @@ struct Sheet: ViewModifier {
 extension View { func sheet() -> some View { modifier(Sheet()) } }
 
 /// 底子太花太深、朱砂看不清的，印先盖在一小片白纸上，再贴上去
-extension EnvironmentValues { @Entry var patched = false; @Entry var hushed = false }
+extension EnvironmentValues { @Entry var patched = false; @Entry var hushed = false; @Entry var faint: Color? = nil }
 extension View {
-    /// 沉浸时角上的印：淡淡一方。深底上不垫白纸，只留一个浅色的印
-    func hush() -> some View { environment(\.hushed, true).opacity(0.4) }
+    /// 沉浸时角上的印：淡一点，但要找得到，「沉」是出来的路。红印在这种底上看不清的，不垫白纸，深底换浅色的印，花的、暗的浅底换墨色的
+    func hush() -> some View { modifier(Hush()) }
+}
+
+struct Hush: ViewModifier {
+    func body(content: Content) -> some View { content.environment(\.hushed, true).opacity(0.72) }
 }
 
 /// 盖在纸上的一方印
@@ -120,13 +124,14 @@ struct Stamp: View {
     let image: String, name: String, size: CGFloat, caption: Bool
     @Environment(\.patched) private var patched
     @Environment(\.hushed) private var hushed
+    @Environment(\.faint) private var faint
     var id: String?
     let act: () -> Void
     var body: some View {
         Button { Reach.pressed(); act() } label: {
             Group {
                 if let l = Kit.look { Mark(image: image, look: l) }
-                else { Image(uiImage: UIImage(named: image) ?? UIImage()).renderingMode(patched && hushed ? .template : .original).resizable().foregroundStyle(Color(white: 0.95)).frame(width: size, height: size) }
+                else { Image(uiImage: UIImage(named: image) ?? UIImage()).renderingMode(hushed && faint != nil ? .template : .original).resizable().foregroundStyle(faint ?? Kit.red).frame(width: size, height: size) }
             }
                 .background { if patched, !hushed, Kit.look == nil { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper))).padding(-3).shadow(color: .black.opacity(0.35), radius: 1, y: 0.5) } }
                 .frame(width: max(46, size + 4), height: 48).contentShape(.rect)
