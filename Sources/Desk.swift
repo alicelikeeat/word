@@ -19,7 +19,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var theme = Theme.load()
     /// 穿着主题时眼前的一身；纸就是空的
     private(set) var look: Theme.Look?
-    @ObservationIgnored private var dim = false
+    @ObservationIgnored private var dim: Bool?
     private(set) var frames = 0
     private(set) var moving = 0
     var picking = false { didSet { if picking { hint = false; materials = Multiverse.materials } } }
@@ -1825,7 +1825,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func dusk(_ dark: Bool) { guard dark != dim else { return }; dim = dark; guise() }
     /// 眼前该穿哪一身，就给每一卷换上；要用的纸先备进显存，换的时候不闪
     private func guise() {
-        let l = theme.look(dark: dim)
+        let l = theme.look(dark: dim ?? false)
         guard l != look else { return }
         let go = { [weak self] in
             guard let self else { return }
