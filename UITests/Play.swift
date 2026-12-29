@@ -11,11 +11,17 @@ final class Play: XCTestCase {
         app.buttons["升级"].firstMatch.press(forDuration: 1.1); sleep(1)
         app.buttons["更多"].firstMatch.tap(); sleep(1); shot("\(d)-menu"); app.buttons["沉浸阅读"].firstMatch.tap(); sleep(2); shot("\(d)-calm"); app.buttons["离开沉浸"].firstMatch.tap(); sleep(2)
         app.buttons["换字换纸"].firstMatch.tap(); sleep(2); shot("\(d)-panel")
-        app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.7); app.buttons["收起"].firstMatch.tap(); sleep(2)
+        app.switches["材质和背景"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1); shot("\(d)-switch"); app.buttons["收起"].firstMatch.tap(); sleep(2)
         if d == "a" { app.descendants(matching: .any)["我写的"].firstMatch.tap() } else { s.tap() }
         sleep(2); shot("\(d)-write0"); app.typeText("，睡不着的人都看过它"); sleep(1); shot("\(d)-write")
         app.buttons["写好了"].firstMatch.tap(); sleep(1)
     }
     func testA() { run("a") }
     func testB() { run("b") }
+    func testC() {
+        for (d, b, n) in [("a", "2", "a-black"), ("b", "1", "b-white"), ("b", "2", "b-black")] {
+            let app = XCUIApplication(); app.launchArguments = ["-dir", d, "-base", b, "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]; app.launch(); sleep(3); shot(n + "-read")
+            app.buttons["换字换纸"].firstMatch.tap(); sleep(2); shot(n + "-panel"); app.terminate()
+        }
+    }
 }

@@ -41,35 +41,37 @@ struct Page: View {
             .toolbar(.hidden, for: .navigationBar)
             .modifier(Tools(bar: bar, typing: on) { on = false })
         }
+        .preferredColorScheme(bar.base == 2 ? .dark : bar.base == 1 ? .light : nil)
     }
 }
 
 /// 竖排：系统自己的竖排版式，标点也是竖的
 struct Upright: UIViewRepresentable {
-    let height: CGFloat
+    let height: CGFloat, dark: Bool
     func makeUIView(context: Context) -> V { let v = V(); v.backgroundColor = .clear; v.isOpaque = false; v.contentMode = .redraw; return v }
-    func updateUIView(_ v: V, context: Context) { v.setNeedsDisplay() }
+    func updateUIView(_ v: V, context: Context) { v.dark = dark; v.setNeedsDisplay() }
     func sizeThatFits(_ p: ProposedViewSize, uiView: V, context: Context) -> CGSize? { CGSize(width: V.width(height), height: height) }
     final class V: UIView {
-        static func words() -> NSAttributedString {
-            let out = NSMutableAttributedString(), ink = UIColor(white: 1, alpha: 0.92)
+        var dark = true
+        static func words(_ dark: Bool) -> NSAttributedString {
+            let out = NSMutableAttributedString(), w: CGFloat = dark ? 1 : 0, ink = UIColor(white: w, alpha: 0.92)
             func add(_ s: String, _ f: String, _ z: CGFloat, _ gap: CGFloat, _ after: CGFloat, _ k: CGFloat, _ c: UIColor) {
                 let p = NSMutableParagraphStyle(); p.minimumLineHeight = gap; p.maximumLineHeight = gap; p.paragraphSpacing = after
-                out.append(NSAttributedString(string: s + "\n", attributes: [.font: UIFont(name: f, size: z) ?? .systemFont(ofSize: z), .foregroundColor: c, .paragraphStyle: p, .kern: k, NSAttributedString.Key(kCTVerticalFormsAttributeName as String): true]))
+                out.append(NSAttributedString(string: s + "\n", attributes: [.font: UIFont(name: f, size: z) ?? .systemFont(ofSize: z), NSAttributedString.Key(kCTForegroundColorAttributeName as String): c.cgColor, .paragraphStyle: p, .kern: k, NSAttributedString.Key(kCTVerticalFormsAttributeName as String): true]))
             }
-            add("记承天寺夜游", "DuobaoKai-Regular", 46, 58, 10, 10, UIColor(white: 1, alpha: 0.98)); add("苏轼", "LXGWWenKaiGB-Medium", 14, 20, 34, 4, UIColor(white: 1, alpha: 0.62))
+            add("记承天寺夜游", "DuobaoKai-Regular", 46, 58, 10, 10, UIColor(white: w, alpha: 0.98)); add("苏轼", "LXGWWenKaiGB-Medium", 14, 20, 34, 4, UIColor(white: w, alpha: 0.62))
             add(paras[0], "NotoSerifSC-Medium", 19, 38, 18, 3, ink); add("今晚的月亮也很好", "LXGWWenKaiGB-Medium", 21, 38, 18, 3, ink)
             for t in paras[1...] { add(t, "NotoSerifSC-Medium", 19, 38, 18, 3, ink) }
             for t in more { add(t, "NotoSerifSC-Medium", 19, 38, 18, 3, ink) }
             return out
         }
-        static let set = CTFramesetterCreateWithAttributedString(words())
+        static let sets = [CTFramesetterCreateWithAttributedString(words(false)), CTFramesetterCreateWithAttributedString(words(true))]
         static let attr = [kCTFrameProgressionAttributeName: CTFrameProgression.rightToLeft.rawValue] as CFDictionary
-        static func width(_ h: CGFloat) -> CGFloat { ceil(CTFramesetterSuggestFrameSizeWithConstraints(set, CFRange(), attr, CGSize(width: 9999, height: h), nil).width) + 4 }
+        static func width(_ h: CGFloat) -> CGFloat { ceil(CTFramesetterSuggestFrameSizeWithConstraints(sets[1], CFRange(), attr, CGSize(width: 9999, height: h), nil).width) + 4 }
         override func draw(_ r: CGRect) {
             guard let g = UIGraphicsGetCurrentContext() else { return }
             g.textMatrix = .identity; g.translateBy(x: 0, y: bounds.height); g.scaleBy(x: 1, y: -1)
-            CTFrameDraw(CTFramesetterCreateFrame(Self.set, CFRange(), CGPath(rect: bounds, transform: nil), Self.attr), g)
+            CTFrameDraw(CTFramesetterCreateFrame(Self.sets[dark ? 1 : 0], CFRange(), CGPath(rect: bounds, transform: nil), Self.attr), g)
         }
     }
 }
@@ -84,6 +86,11 @@ struct Dusk: View {
             .ignoresSafeArea()
     }
 }
+/// 底：跟着主题，或者不带一点纹理的纯白、纯黑
+struct Ground: View {
+    let base: Int
+    var body: some View { if base == 0 { Dusk() } else { (base == 1 ? Color.white : Color.black).ignoresSafeArea() } }
+}
 struct Cover: View {
     @State private var bar = Bar()
     @FocusState private var on: Bool
@@ -91,30 +98,30 @@ struct Cover: View {
     var body: some View {
         NavigationStack {
             GeometryReader { g in
-                ScrollView(.horizontal) { Upright(height: g.size.height - 74).padding(.leading, 40).padding(.trailing, 34).padding(.top, 62) }
+                ScrollView(.horizontal) { Upright(height: g.size.height - 74, dark: bar.base != 1).padding(.leading, 40).padding(.trailing, 34).padding(.top, 62) }
                     .defaultScrollAnchor(.trailing).scrollIndicators(.hidden)
             }
-            .overlay { if on || bar.write { Write(mine: $mine, on: $on) } }
-            .background { Dusk() }
+            .overlay { if on || bar.write { Write(mine: $mine, on: $on, base: bar.base) } }
+            .background { Ground(base: bar.base) }
             .toolbar(.hidden, for: .navigationBar)
             .modifier(Tools(bar: bar, typing: on) { on = false; bar.write = false })
             .onTapGesture { bar.write = true }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(bar.base == 1 ? .light : .dark)
     }
 }
 struct Write: View {
-    @Binding var mine: String; var on: FocusState<Bool>.Binding
+    @Binding var mine: String; var on: FocusState<Bool>.Binding; let base: Int
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
             Text("怀民亦未寝，相与步于中庭。").font(.custom("NotoSerifSC-Medium", size: 19)).kerning(0.6).foregroundStyle(.secondary)
             TextField("", text: $mine, axis: .vertical).font(.custom("LXGWWenKaiGB-Medium", size: 27)).kerning(1.5).lineSpacing(16).focused(on).accessibilityIdentifier("我写的")
             Spacer()
-        }.padding(.horizontal, 36).padding(.top, 120).frame(maxWidth: .infinity, maxHeight: .infinity).background { Dusk() }.onAppear { on.wrappedValue = true }
+        }.padding(.horizontal, 36).padding(.top, 120).frame(maxWidth: .infinity, maxHeight: .infinity).background { Ground(base: base) }.onAppear { on.wrappedValue = true }
     }
 }
 
-@Observable final class Bar { var face = false, calm = false, write = false, form = 1, size = 0.42, move = true, theme = 1 }
+@Observable final class Bar { var face = false, calm = false, write = false, theme = 1, base = Int(arg("base", "0")) ?? 0, move = true, text = true, stuff = true, press = true }
 
 /// 底下的工具栏：系统的工具栏，系统的玻璃，一种颜色都没加
 struct Tools: ViewModifier {
@@ -157,20 +164,21 @@ struct Face: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 26) {
                 HStack(spacing: 14) { ForEach(0 ..< 3, id: \.self) { mini($0) } }
-                Picker("排法", selection: $bar.form) { ForEach(0 ..< 4, id: \.self) { Text(["手卷", "白页", "磁青经", "线装书"][$0]).tag($0) } }.pickerStyle(.segmented)
+                Picker("底", selection: $bar.base) { ForEach(0 ..< 3, id: \.self) { Text(["跟着主题", "纯白", "纯黑"][$0]).tag($0) } }.pickerStyle(.segmented)
                 VStack(spacing: 0) {
-                    row("字体", "思源宋体"); Divider(); row("纸", "跟着主题")
+                    Toggle("动效", isOn: $bar.move.animation()).fontWeight(.semibold).frame(height: 52)
+                    if bar.move {
+                        Divider(); Toggle("正文", isOn: $bar.text).frame(height: 52)
+                        Divider(); Toggle("材质和背景", isOn: $bar.stuff).frame(height: 52)
+                        Divider(); Toggle("按钮和面板", isOn: $bar.press).frame(height: 52)
+                    }
                 }
-                HStack(spacing: 14) { Text("字").font(.system(size: 14)); Slider(value: $bar.size); Text("字").font(.system(size: 22)) }.foregroundStyle(.secondary)
             }
             .padding(.horizontal, 24).padding(.top, 6).frame(maxHeight: .infinity, alignment: .top)
             .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("收起", systemImage: "xmark") { dismiss() } } }
         }
-        .presentationDetents([.height(438)])
-    }
-    private func row(_ a: String, _ b: String) -> some View {
-        HStack { Text(a); Spacer(); Text(b).foregroundStyle(.secondary); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary) }.font(.system(size: 17)).frame(height: 50)
+        .presentationDetents([.height(496)])
     }
     private func mini(_ i: Int) -> some View {
         Button { bar.theme = i } label: {
