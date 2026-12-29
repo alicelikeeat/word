@@ -81,7 +81,7 @@ extension Gilt {
 /// 黄金里的图标：一律细线，不染金。只有「升级」是一方小金印
 struct Mark: View {
     let image: String, look: Theme.Look
-    private static let signs = ["seal-all": "square.grid.2x2", "seal-toc": "list.bullet", "seal-face": "textformat", "seal-calm": "book", "seal-tidy": "text.alignleft", "seal-draft": "square.and.arrow.up", "seal-pi": "text.bubble",
+    private static let signs = ["seal-all": "square.grid.2x2", "seal-toc": "list.bullet", "seal-face": "textformat", "seal-calm": "book", "seal-out": "arrow.down.right.and.arrow.up.left", "seal-tidy": "text.alignleft", "seal-draft": "square.and.arrow.up", "seal-pi": "text.bubble",
                                 "seal-back": "arrow.uturn.backward", "seal-new": "square.and.pencil", "seal-book": "books.vertical", "seal-across": "text.justify", "seal-down": "text.justify.leading", "seal-air": "sparkle", "seal-blank": "square.dashed"]
     var body: some View {
         if image == "seal-up" {

@@ -914,6 +914,7 @@ final class WordUITests: XCTestCase {
         don("主题-黄金", "金-su"); shot("g1-素-面板"); doff(); XCTAssertEqual(probe[3], "su"); shot("g1-素"); swipe(at(0.5, 0.7), at(0.5, 0.4)); sleep(2); shot("g1-素-滑过")
         tap(app.frame.midX, app.frame.height * 0.45); sleep(2); shot("g1-素-选中"); at(0.5, 0.1).tap(); sleep(1); pen(app.frame.midX, app.frame.height * 0.45); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); app.typeText("月光"); sleep(3); shot("g1-素-写"); at(0.5, 0.16).tap(); sleep(3)
         don("金-qi"); shot("g2-漆-面板"); doff(); XCTAssertEqual(probe[3], "qi"); shot("g2-漆"); app.buttons["目录"].tap(); sleep(2); shot("g2-漆-目录"); app.buttons["合上"].tap(); sleep(2)
+        for _ in 0..<3 { swipe(at(0.5, 0.35), at(0.5, 0.8)); sleep(1) }; sleep(4); shot("g2-漆-题目")
         app.buttons["沉浸阅读"].tap(); sleep(4); shot("g2-漆-沉浸"); app.buttons["离开沉浸阅读"].tap(); sleep(3)
         for g in ["white", "black"] { don("底-" + g); doff(); XCTAssertEqual(probe[3], g); shot("g3-漆-\(g)"); don("金-su"); doff(); shot("g3-素-\(g)"); don("金-qi"); doff() }
     }

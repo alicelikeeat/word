@@ -48,7 +48,7 @@ final class Desk: NSObject, UITextViewDelegate {
         lay()
         drawMarks()
         UserDefaults.standard.set(on, forKey: "calm")
-        if !quiet { buzz(); say(on ? "只剩这一本了，上下滑也不会换书。点右下角的「沉」出来" : "出来了，上下滑能换书") }
+        if !quiet { buzz(); say(on ? "只剩这一本了，上下滑也不会换书。点右下角\(look == nil ? "的「沉」" : "两个对着的箭头")出来" : "出来了，上下滑能换书") }
     }
     /// 沉浸时竖排的卷子横过来排，上下滑着读。选过就记住
     private(set) var across = UserDefaults.standard.bool(forKey: "across") && !ProcessInfo.processInfo.arguments.contains("-fresh")

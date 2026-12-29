@@ -99,6 +99,8 @@ struct Sheet: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         content
+            // 黄金的面板角很圆，里面的字往里让一点
+            .padding(.horizontal, Kit.look == nil ? 0 : 7).padding(.vertical, Kit.look == nil ? 0 : 3)
             .foregroundStyle(Kit.ink)
             .background {
                 if let l = Kit.look { Panel(look: l) } else { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper)))
@@ -133,7 +135,7 @@ struct Stamp: View {
     var body: some View {
         Button { Reach.pressed(); act() } label: {
             Group {
-                if let l = Kit.look { Mark(image: image, look: l) }
+                if let l = Kit.look { Mark(image: hushed && image == "seal-calm" ? "seal-out" : image, look: l) }
                 else { Image(uiImage: UIImage(named: image) ?? UIImage()).renderingMode(hushed && faint != nil ? .template : .original).resizable().foregroundStyle(faint ?? Kit.red).frame(width: size, height: size) }
             }
                 .background { if patched, !hushed, Kit.look == nil { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper))).padding(-3).shadow(color: .black.opacity(0.35), radius: 1, y: 0.5) } }
