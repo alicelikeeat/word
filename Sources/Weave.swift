@@ -406,7 +406,7 @@ struct NoteList<Fold: View>: View {
         let used = desk.paper.used, now = desk.paper.streams.firstIndex { $0.id == desk.view.current }
         VStack(spacing: 0) {
             if many {
-                TextField("", text: $word, prompt: Text("找一句，或一个词").foregroundStyle(Kit.ink.opacity(0.4))).font(Kit.font(18)).foregroundStyle(Kit.ink).tint(Kit.red).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 20).frame(height: 46).accessibilityIdentifier("找批注")
+                TextField("", text: $word, prompt: Text("找一句，或一个词").foregroundStyle(Kit.ink.opacity(0.4))).font(Kit.font(18)).foregroundStyle(Kit.ink).tint(Kit.line).autocorrectionDisabled().textInputAutocapitalization(.never).padding(.horizontal, 20).frame(height: 46).accessibilityIdentifier("找批注")
                 Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
             }
             ScrollView {

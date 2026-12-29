@@ -318,7 +318,7 @@ struct AirScreen: View {
             Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
             HStack(spacing: 0) { ForEach(Air.Way.allCases) { w in pick(w.rawValue, air.way == w, "读法-") { air.choose(w) }.opacity(w == .eyes && !Air.canSee ? 0.4 : 1) } }
             if air.way == .auto {
-                HStack(spacing: 14) { Text("慢").font(Kit.font(15)); Slider(value: $air.speed, in: 1...8).tint(Kit.red).accessibilityIdentifier("空灵快慢"); Text("快").font(Kit.font(15)) }.padding(.horizontal, 20).frame(height: 44)
+                HStack(spacing: 14) { Text("慢").font(Kit.font(15)); Slider(value: $air.speed, in: 1...8).tint(Kit.line).accessibilityIdentifier("空灵快慢"); Text("快").font(Kit.font(15)) }.padding(.horizontal, 20).frame(height: 44)
             }
             if air.way == .eyes { Text(air.off.map { "上回认眼睛，大约差 \(String(format: "%.1f", $0)) 厘米。画面不存，也不传出去" } ?? "画面不存，也不传出去").font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 16).padding(.vertical, 8) }
             Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)

@@ -404,7 +404,7 @@ struct NotePanel: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(desk.noting?.quote ?? "").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.6)).lineLimit(1).truncationMode(.tail)
                 .padding(.horizontal, 18).padding(.top, 12).accessibilityIdentifier("批的哪一句")
-            TextField("批一句", text: $text, prompt: Text("批一句").foregroundStyle(Kit.ink.opacity(0.35)), axis: .vertical).font(Kit.font(19)).foregroundStyle(Kit.red).tint(Kit.red).lineLimit(1...4).lineSpacing(4)
+            TextField("批一句", text: $text, prompt: Text("批一句").foregroundStyle(Kit.ink.opacity(0.35)), axis: .vertical).font(Kit.font(19)).foregroundStyle(Kit.red).tint(Kit.line).lineLimit(1...4).lineSpacing(4)
                 .focused($on).padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 44).accessibilityIdentifier("批注")
             HStack(spacing: 0) {
                 if desk.noting?.old == true { word("删掉", Kit.ink) { desk.endNoting(drop: true) } }

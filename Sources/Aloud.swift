@@ -123,7 +123,7 @@ struct FindList: View {
     var body: some View {
         @Bindable var desk = desk
         VStack(spacing: 0) {
-            TextField("", text: $desk.sought, prompt: Text("找哪几个字").foregroundStyle(Kit.ink.opacity(0.4))).font(Kit.font(20)).foregroundStyle(Kit.ink).tint(Kit.red).focused($typing).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
+            TextField("", text: $desk.sought, prompt: Text("找哪几个字").foregroundStyle(Kit.ink.opacity(0.4))).font(Kit.font(20)).foregroundStyle(Kit.ink).tint(Kit.line).focused($typing).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .padding(.horizontal, 20).frame(height: 50).accessibilityIdentifier("搜什么")
             Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
             ScrollView {
