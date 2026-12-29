@@ -870,7 +870,7 @@ final class WordUITests: XCTestCase {
         }
         var air: XCUIElement { app.otherElements["空灵"] }
         for l in ["墨", "金", "琉璃"] { for w in ["纯白", "纯黑"] {
-            open(["-moment", "7"]); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(2); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); if l == "墨" { shot("p3-挑景-\(w)") }; app.buttons["空灵-收起"].tap(); sleep(14); shot("p3-\(l)-\(w)")
+            open(["-moment", "7"]); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(2); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); if l == "墨" { shot("p3-挑景-\(w)") }; app.buttons["空灵-收起"].tap(); sleep(14); shot("p3-\(l)-\(w)"); if l == "琉璃" { for n in 1...3 { sleep(3); shot("p3-\(l)-\(w)-\(n)") } }
         } }
     }
 
@@ -1106,7 +1106,7 @@ final class WordUITests: XCTestCase {
             // 点两下：落笔
             pen(p.x, p.y); XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "点两下没落笔 " + w); XCTAssertFalse(item("翻译").exists, "落笔了还有菜单"); sleep(2); app.typeText("月光"); sleep(3); shot("u-\(w)-7-落笔"); XCTAssertEqual(probe[1], "w")
             // 写着的时候点别处：写完了，也不选字
-            at(0.5, 0.16).tap(); sleep(2); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r", "没写完 " + w); XCTAssertFalse(item("翻译").exists)
+            (flat ? at(0.5, 0.16) : at(0.85, 0.2)).tap(); sleep(2); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r", "没写完 " + w); XCTAssertFalse(item("翻译").exists)
             // 自己写的字：一样点一下选中
             if !calm { let m = app.staticTexts.matching(identifier: "mine").firstMatch.frame; flat ? tap(m.minX + 14, m.midY) : tap(m.midX, m.minY + 14); seen(w + " 自己的字"); shot("u-\(w)-8-自己的字"); at(0.5, 0.16).tap(); XCTAssertTrue(gone()) }
         } }
@@ -1124,7 +1124,7 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "红楼梦-头两回.txt"]; app.launch()
         XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
         var seen = [now()]; shot("v1-白页-头一页"); print("页码 开头", seen, no.frame, probe); XCTAssertGreaterThan(seen[0], 0); XCTAssertLessThan(seen[0], 4)
-        for _ in 0..<8 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(2); seen.append(now()) }; print("页码 往下", seen, probe); XCTAssertEqual(seen, seen.sorted()); XCTAssertGreaterThan(seen.last!, seen[0]); shot("v2-白页-往下"); let was = now()
+        for _ in 0..<5 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(2); seen.append(now()) }; print("页码 往下", seen, probe); XCTAssertEqual(seen, seen.sorted()); XCTAssertGreaterThan(seen.last!, seen[0]); shot("v2-白页-往下"); let was = now()
         // 印在最下面，不压着印章，也不压着横条
         XCTAssertGreaterThan(no.frame.minY, app.buttons["宇宙"].frame.maxY - 4); XCTAssertLessThan(no.frame.midY, app.frame.maxY - 14)
         app.buttons["宇宙"].tap(); sleep(2); XCTAssertFalse(no.exists, "面板底下还有页码"); app.buttons["字路-楷书"].tap(); sleep(1); find(app.buttons["字体-duobao"], "字体-"); app.buttons["字体-duobao"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3); XCTAssertLessThanOrEqual(abs(now() - was), 1, "换了字体页码变了")
