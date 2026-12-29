@@ -35,6 +35,7 @@ final class Grip: UIView {
     /// r：选中的头一块或末一块，屏幕上的位置。横排的把手立着，竖排的横着
     func put(_ r: CGRect, flat: Bool) {
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        for l in [bar, dot] { l.backgroundColor = Kit.sign(Self.red).cgColor }
         if flat {
             let x = end ? r.maxX : r.minX; frame = CGRect(x: x - 22, y: r.minY - 16, width: 44, height: r.height + 32)
             bar.frame = CGRect(x: 21, y: 16, width: 2, height: r.height); dot.frame = CGRect(x: 16, y: end ? r.height + 14 : 6, width: 12, height: 12)

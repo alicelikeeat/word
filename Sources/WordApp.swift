@@ -81,6 +81,8 @@ enum Kit {
     /// 字、要紧的字、细线和框。纸上是墨和朱砂；黄金里控件都用墨色或象牙色，只有细线是金的
     @MainActor static var ink: Color { tones.map { hex($0.ink) } ?? sumi }
     @MainActor static var red: Color { tones.map { hex($0.mine) } ?? cinnabar }
+    /// 纸上的记号：光标、把手、批注底下那一道。黄金里是金的
+    @MainActor static func sign(_ was: UIColor) -> UIColor { tones.map { UIColor(hex($0.mark)) } ?? was }
     @MainActor static var line: Color { tones.map { hex($0.mark) } ?? cinnabar }
     static let paper: UIImage = Photos.image(Library.folder.appending(path: "paper-new/base.jpg")).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
 }

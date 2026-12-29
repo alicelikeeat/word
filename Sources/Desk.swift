@@ -1016,7 +1016,7 @@ final class Desk: NSObject, UITextViewDelegate {
         if clarify() { refresh() }
         guard let b = view.board.box(seg) else { return }
         let r = pen.selectedRange, l = b.layout, c = l.carets[min(charIndex(r.location + r.length), l.carets.count - 1)]
-        view.showCaret(b.stream, CGPoint(x: b.x + c.x, y: b.y + c.y + (l.flat ? l.pitch / 2 : 0)), size: l.size, flat: l.flat, color: UIColor(red: 0.76, green: 0.29, blue: 0.22, alpha: 1))
+        view.showCaret(b.stream, CGPoint(x: b.x + c.x, y: b.y + c.y + (l.flat ? l.pitch / 2 : 0)), size: l.size, flat: l.flat, color: Kit.sign(UIColor(red: 0.76, green: 0.29, blue: 0.22, alpha: 1)))
         view.revealCaret()
     }
 

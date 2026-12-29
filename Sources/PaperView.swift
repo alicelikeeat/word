@@ -692,7 +692,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         scratch.path = p.isEmpty ? nil : p.cgPath
         scratch.lineWidth = 1.3
-        scratch.strokeColor = (marks.first?.dark == true ? UIColor(red: 0.86, green: 0.36, blue: 0.27, alpha: 0.95) : UIColor(red: 0.70, green: 0.20, blue: 0.14, alpha: 0.9)).cgColor
+        scratch.strokeColor = Kit.sign(marks.first?.dark == true ? UIColor(red: 0.86, green: 0.36, blue: 0.27, alpha: 0.95) : UIColor(red: 0.70, green: 0.20, blue: 0.14, alpha: 0.9)).cgColor
         CATransaction.commit()
     }
 
