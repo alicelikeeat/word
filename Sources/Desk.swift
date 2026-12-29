@@ -1025,6 +1025,7 @@ final class Desk: NSObject, UITextViewDelegate {
         guard let r = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
         let f = view.convert(r, from: nil)
         view.keyboard = max(0, view.bounds.height - f.minY)
+        withAnimation(Motion.ui(.easeOut(duration: n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25))) { raised = view.keyboard }
         if noting != nil { exposeNoted() } else if writing, view.keyboard > 0 { view.revealCaret() } else { view.lower() }
     }
 
@@ -1733,6 +1734,10 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var gone = 0.0
     /// 光走到金边的哪里。跟着滑动来回走；关了「材质」的动效就停在一处
     private(set) var glow = 0.12
+    /// 键盘占多高：金边收到键盘上面，还是完整一圈
+    private(set) var raised: CGFloat = 0
+    /// 有面板开着，后面的书页暗一点
+    var shaded: Bool { picking || contents || taking || noting != nil || arrival != nil }
     private func gild() {
         guard !far, let i = paper.streams.firstIndex(where: { $0.id == view.current }), let sc = view.here else { return }
         let off = Double(abs(view.off[view.current] ?? 0)), long = max(1, Double(sc.form.flat ? sc.height : sc.length)), part = min(1, off / long), st = paper.streams[i]

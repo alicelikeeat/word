@@ -4,19 +4,30 @@ import SwiftUI
 struct Panel: View {
     let look: Theme.Look
     var body: some View {
-        let t = look.tones, shape = RoundedRectangle(cornerRadius: look.su ? 26 : 24, style: .continuous)
+        let t = look.tones, shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
         shape.fill(LinearGradient(colors: [Kit.hex(t.panel), Kit.hex(t.foot)], startPoint: .top, endPoint: .bottom))
             .overlay { if !look.su { shape.strokeBorder(LinearGradient(colors: [Kit.hex(0xFFDB98).opacity(0.85), Kit.hex(0xFFDB98).opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.45)), lineWidth: 1) } }
             .shadow(color: look.dark ? .black.opacity(0.5) : Kit.hex(0x6D5A3A).opacity(0.16), radius: 18, y: 6)
     }
 }
 
+/// 面板里要按的那一下：黄金里是一颗实心的圆头按钮，纸上还是一个红字
+struct Pill: View {
+    let word: String
+    var body: some View { if let l = Kit.look, Kit.mains.contains(word) { Capsule().fill(Kit.hex(l.tones.button)).padding(.vertical, 4).padding(.horizontal, 3) } }
+}
+extension Kit {
+    static let mains: Set = ["好了", "留下", "就这样", "放进去", "排好放进去"]
+    static func on(_ word: String, _ c: Color) -> Color { if let l = look, mains.contains(word) { hex(l.tones.label) } else { c } }
+}
+
 /// 贴着屏幕的一层，不挡手：素是绕书一圈的金边，漆是左上一片很远的反光。
 /// 只在读到的地方、光的位置、键盘变了的时候画，停住就一帧都不画
-struct Gilt: View {
+struct Gilt: View, Animatable {
     let look: Theme.Look
     /// 整本书读到几成；光走到哪里；键盘占多高；屏幕的圆角
     var read: Double, light: Double, keyboard: CGFloat = 0, corner: CGFloat = 55
+    nonisolated var animatableData: CGFloat { get { keyboard } set { keyboard = newValue } }
     var body: some View {
         if look.su {
             Canvas(opaque: false, rendersAsynchronously: false) { g, size in draw(g, size) }.allowsHitTesting(false).accessibilityHidden(true)

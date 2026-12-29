@@ -36,7 +36,10 @@ struct RootView: View {
     var body: some View {
         ZStack {
             PaperHost(desk: desk).ignoresSafeArea().ignoresSafeArea(.keyboard)
-            if let l = desk.look { Gilt(look: l, read: desk.gone, light: desk.glow, corner: Gilt.corner).ignoresSafeArea().ignoresSafeArea(.keyboard) }
+            if let l = desk.look { Gilt(look: l, read: desk.gone, light: desk.glow, keyboard: desk.raised, corner: Gilt.corner).ignoresSafeArea().ignoresSafeArea(.keyboard)
+                // 面板打开时，书页和金边一起暗下去
+                Color.black.opacity(desk.shaded ? (l.dark ? 0.46 : 0.12) : 0).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true).animation(Motion.ui(.easeOut(duration: 0.3)), value: desk.shaded)
+            }
             VStack(spacing: 12) {
                 Banner(text: desk.tug ?? desk.note)
                 Spacer(minLength: 0)
@@ -311,7 +314,7 @@ struct Dock: View {
 
     private func tag(_ image: String, _ name: String) -> some View {
         HStack(spacing: 6) {
-            Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: 26, height: 26)
+            if let l = Kit.look { Mark(image: image, look: l).frame(width: 26, height: 26) } else { Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: 26, height: 26) }
             Text(name).font(Kit.font(16)).foregroundStyle(Kit.ink).fixedSize()
         }
         .padding(.horizontal, 10).frame(height: 52).contentShape(.rect)
@@ -360,7 +363,7 @@ struct Dock: View {
     private var line: some View { Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5).padding(.vertical, 12) }
 
     private func word(_ t: String, _ c: Color, _ pad: CGFloat = 20, _ act: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).lineLimit(1).fixedSize().foregroundStyle(c).padding(.horizontal, pad).frame(height: 54).contentShape(.rect) }
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).lineLimit(1).fixedSize().foregroundStyle(Kit.on(t, c)).padding(.horizontal, pad).frame(height: 54).background(Pill(word: t)).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: act))
     }
 
@@ -417,7 +420,7 @@ struct NotePanel: View {
         .onChange(of: text) { desk.noted(text) }
     }
     private func word(_ t: String, _ c: Color, _ act: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(18)).foregroundStyle(c).padding(.horizontal, 18).frame(height: 44).contentShape(.rect) }
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(18)).foregroundStyle(Kit.on(t, c)).padding(.horizontal, 18).frame(height: 44).background(Pill(word: t)).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: "批注-" + t, act: act))
     }
 }
@@ -533,7 +536,7 @@ struct UniversePanel: View {
                 Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).lineLimit(1).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityIdentifier("穿越")
                 Spacer()
-                Button { desk.picking = false } label: { Text("就这样").font(Kit.font(18)).foregroundStyle(Kit.red).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
+                Button { desk.picking = false } label: { Text("就这样").font(Kit.font(18)).foregroundStyle(Kit.on("就这样", Kit.red)).frame(height: 44).padding(.horizontal, 16).background(Pill(word: "就这样")).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityLabel("好了").accessibilityIdentifier("好了")
             }
     }
@@ -799,7 +802,7 @@ struct ArrivalPanel: View {
     static func size(_ n: Int) -> String { n < 10000 ? "\(n) 字" : String(format: "%.1f 万字", Double(n) / 10000) }
 
     private func act(_ t: String, _ c: Color, _ go: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); go() } label: { Text(t).font(Kit.font(18)).foregroundStyle(c).fixedSize().frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }
+        Button { Reach.pressed(); go() } label: { Text(t).font(Kit.font(18)).foregroundStyle(Kit.on(t, c)).fixedSize().frame(maxWidth: .infinity).frame(height: 50).background(Pill(word: t)).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: go))
     }
 }
