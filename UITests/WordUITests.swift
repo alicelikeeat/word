@@ -1112,6 +1112,32 @@ final class WordUITests: XCTestCase {
         app.buttons["看全部"].tap(); sleep(3); XCTAssertFalse(no.exists)
     }
 
+    /// 空白模式：点一个字消失，再点回来；粗细、字体、横竖、简繁换来换去还是那几个；出来字没动，再进去还空着
+    func testBlank() {
+        func words() -> [String] { app.descendants(matching: .any).matching(identifier: "print").allElementsBoundByIndex.map(\.label) }
+        func blank(_ n: Int) -> XCUIElement { app.buttons["字\(n)"] }
+        /// 点掉几个 | 算了几个字 | 平均 | 最慢 | 还等几个 | 停在第几个字 | 几兆
+        func tally() -> [String] { app.staticTexts["空白-数"].label.split(separator: "|").map(String.init) }
+        func ready(_ why: String) { let from = Date(); for _ in 0..<60 { if tally().count > 4, tally()[4] == "0" { break }; usleep(300_000) }; print("空白", why, tally(), String(format: "%.1f 秒", Date().timeIntervalSince(from))) }
+        func kind(_ k: String, _ f: String) { app.buttons["空白类-" + k].tap(); sleep(1); find(app.buttons["空白字-" + f], "空白字-"); app.buttons["空白字-" + f].tap(); sleep(2); ready(f) }
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "红楼梦-头两回.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+        let first = words().first ?? ""; app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空白模式"].tap(); XCTAssertTrue(app.buttons["空白-收起"].waitForExistence(timeout: 20)); shot("w0-刚进来"); ready("宋"); sleep(2); shot("w1-宋")
+        let n = 40, was = blank(n).label; XCTAssertTrue(blank(n).exists); let at = blank(n).frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at.midX, dy: at.midY)).tap(); usleep(250_000); shot("w2-正消失"); sleep(1); XCTAssertEqual(blank(n).label, "空", "没消失"); XCTAssertEqual(tally()[0], "1"); XCTAssertEqual(blank(n).frame, at, "位置动了")
+        blank(n + 1).tap(); blank(n + 2).tap(); sleep(1); XCTAssertEqual(tally()[0], "3"); shot("w3-空了三个"); blank(n).tap(); sleep(1); XCTAssertEqual(blank(n).label, was, "没回来"); XCTAssertEqual(tally()[0], "2")
+        // 滑一滑，一个字也不会不见；滑起来调整就收了
+        swipe(self.at(0.5, 0.6), self.at(0.5, 0.35)); sleep(2); XCTAssertEqual(tally()[0], "2", "滑的时候点掉了字"); XCTAssertFalse(app.buttons["空白-收起"].exists); shot("w4-滑过"); swipe(self.at(0.5, 0.35), self.at(0.5, 0.7)); sleep(2); app.buttons["空白-打开"].tap(); sleep(2)
+        let w = app.otherElements["空白-粗细"].firstMatch.exists ? app.otherElements["空白-粗细"].firstMatch : app.descendants(matching: .any)["空白-粗细"].firstMatch
+        w.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap(); sleep(2); shot("w5-最细"); w.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap(); sleep(2); shot("w5-最粗"); w.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.5)).tap(); sleep(1)
+        for (k, f) in [("印刷", "fang"), ("印刷", "hei"), ("楷书", "kai"), ("楷书", "duobao"), ("楷书", "sanjia"), ("行书", "lanting"), ("草书", "zhiyong"), ("美术", "kuaile")] { kind(k, f); shot("w6-\(f)"); XCTAssertEqual(tally()[0], "2", "换了字体，点掉的变了 " + f) }
+        kind("印刷", "song"); app.buttons["空白-更多"].tap(); sleep(2); shot("w7-更多"); app.buttons["空白-竖"].tap(); sleep(3); ready("竖"); shot("w8-竖"); XCTAssertEqual(tally()[0], "2"); app.buttons["空白-繁"].tap(); sleep(2); ready("繁"); shot("w9-竖繁")
+        app.buttons["空白-横"].tap(); sleep(2); app.buttons["空白-简"].tap(); sleep(2); app.buttons["空白-全部恢复"].tap(); sleep(2); XCTAssertEqual(tally()[0], "0"); app.buttons["空白-撤回"].tap(); sleep(2); XCTAssertEqual(tally()[0], "2")
+        app.buttons["空白-回到书里"].tap(); sleep(3); XCTAssertTrue(app.buttons["离开沉浸阅读"].exists); app.buttons["离开沉浸阅读"].tap(); sleep(3); XCTAssertEqual(words().first ?? "", first, "书上的字动了")
+        // 关掉再开，还空着
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空白模式"].tap(); XCTAssertTrue(app.buttons["空白-收起"].waitForExistence(timeout: 20)); ready("再进来"); XCTAssertEqual(tally()[0], "2", "关掉再开，点掉的没留住"); shot("w10-再进来")
+    }
+
     // MARK: 书里的图、注释、表格
 
     private func plate(_ label: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'plate' AND label CONTAINS %@", label)).firstMatch }

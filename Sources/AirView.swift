@@ -186,13 +186,13 @@ final class AirView: MTKView, MTKViewDelegate, UITextViewDelegate {
 
     #if DEBUG
     /// 占了多少内存，几兆。给测试看
-    private static var weight: Int {
+    static var weight: Int {
         var i = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
         let ok = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
         return ok == KERN_SUCCESS ? Int(i.phys_footprint >> 20) : 0
     }
     #else
-    private static let weight = 0
+    static let weight = 0
     #endif
 
     /// 留下的句子旁边点着朱圈

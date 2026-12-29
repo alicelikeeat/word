@@ -305,4 +305,20 @@ final class CoreTests: XCTestCase {
         var u = Universe(face: "sanjia"); XCTAssertEqual(u.at, .middle); u.spot = [10, 20, 70]
         let v = try! JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)); XCTAssertEqual(v.at.all, [10, 20, 70])
     }
+
+    /// 空白模式：点掉的字记在哪里，改过字还对得上；粗细；点一下怎么算
+    func testErase() throws {
+        let was = Array("春风又绿江南岸，明月何时照我还。"), e = Erased(text: String(was), gone: [0, 3, 9, 14])
+        XCTAssertEqual(e.fitted(to: was), [0, 3, 9, 14])
+        XCTAssertEqual(e.fitted(to: Array("春风又绿江南岸边，明月何时照我还。")), [0, 3, 10, 15])          // 中间添了一个字，后面的跟着挪
+        XCTAssertEqual(e.fitted(to: Array("春风又江南岸，明月何时照我还。")), [0, 8, 13])                   // 点掉的那个字真删了
+        XCTAssertEqual(e.fitted(to: Array("全换了")), []); XCTAssertEqual(e.fitted(to: []), [])
+        let u = Blanks.file(own: "测试-\(UUID().uuidString)"); XCTAssertEqual(Blanks.load(u, was), [])
+        Blanks.save([5, 1], was, u); XCTAssertEqual(Blanks.load(u, was), [1, 5]); Blanks.save([], was, u); XCTAssertFalse(FileManager.default.fileExists(atPath: u.path))
+        XCTAssertEqual(Hair.stem(1, size: 26, thin: 12.2, full: 61.2), 1, accuracy: 1e-9); XCTAssertEqual(Hair.stem(0, size: 40, thin: 12.2, full: 61.2), 0, accuracy: 1e-9)
+        XCTAssertEqual(Hair.stem(0, size: 17, thin: 12.2, full: 61.2), (0.30 / 17 * 1000 - 12.2) / 49, accuracy: 1e-9); XCTAssertEqual(Hair.stem(0, size: 40, thin: 12.2, full: 94, least: 0.25), 0.25)
+        XCTAssertTrue(Hair.stem(0.25, size: 26, thin: 12.2, full: 61.2) < 0.12); XCTAssertEqual(Hair.stem(0.3, size: 26, thin: 12, full: 12), 1)
+        XCTAssertTrue(Touch.counts(moved: 8, held: 0.8, rolled: 2)); XCTAssertFalse(Touch.counts(moved: 9.5, held: 0.1, rolled: 0)); XCTAssertFalse(Touch.counts(moved: 0, held: 1, rolled: 0)); XCTAssertFalse(Touch.counts(moved: 0, held: 0.1, rolled: 4))
+        XCTAssertEqual(Touch.nearest([30, 4, 9], size: 26), 1); XCTAssertNil(Touch.nearest([30, 17], size: 26)); XCTAssertNil(Touch.nearest([], size: 26))
+    }
 }

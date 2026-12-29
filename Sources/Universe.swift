@@ -215,6 +215,7 @@ enum Multiverse {
         Face(id: "zhiyong", name: "智永集草", ps: "ZhiyongCao-Regular", scale: 1.2, plain: true, kind: .cursive),
         Face(id: "liujian", name: "流江毛草", ps: "LiuJianMaoCao-Regular", scale: 1.16, kind: .cursive, body: "chun", brush: 0.38, cursive: true),
         Face(id: "song", name: "宋体", ps: "NotoSerifSC-Medium", scale: 1, plain: true),
+        Face(id: "fang", name: "仿宋", ps: "ZhuqueFangsong-Regular", scale: 1, plain: true),
         Face(id: "hei", name: "苹方", ps: "", scale: 0.95, plain: true),
         Face(id: "round", name: "圆体", ps: "rounded", scale: 0.95, plain: true),
         Face(id: "xiaowei", name: "小薇体", ps: "ZCOOLXiaoWei-Regular", scale: 1.02, kind: .fun),
@@ -235,7 +236,7 @@ enum Multiverse {
     private static let build: [String: (face: CGFloat, stroke: CGFloat)] = [
         "ChillCalligraphyChunQiu_QiuHong": (76.9, 7.4), "LingfeiQingkai-Bold": (79.8, 4.3), "LXGWWenKaiGB-Medium": (88.2, 7.5), "XuanZongTi-Regular": (92, 9.4), "MaShanZheng-Regular": (82.1, 7.8),
         "ChillCalligraphyChunQiu_ChenFeng": (67, 5.7), "Slidexiaxing-Regular": (66.9, 6.5), "slideyouran-Regular": (57.5, 5.2), "DongpoXingshu-Regular": (74.1, 6.3), "LantingXing-Regular": (76, 6.6), "ZhiMangXing-Regular": (70.7, 7.2),
-        "LongCang-Regular": (75.4, 5.4), "DuobaoKai-Regular": (87, 6.4), "DuobaoKaiExtra-Regular": (87, 6.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "ZhiyongCao-Regular": (64, 4.1), "NotoSerifSC-Medium": (91, 6.1), Spot.ps: (76.5, 4.6)]
+        "LongCang-Regular": (75.4, 5.4), "DuobaoKai-Regular": (87, 6.4), "DuobaoKaiExtra-Regular": (87, 6.4), "LiuJianMaoCao-Regular": (73.3, 5.8), "ZhiyongCao-Regular": (64, 4.1), "NotoSerifSC-Medium": (91, 6.1), "ZhuqueFangsong-Regular": (91, 4.9), Spot.ps: (76.5, 4.6)]
     private static func gauge(_ ps: String) -> (face: CGFloat, stroke: CGFloat)? { build[ps.hasPrefix(Spot.ps) ? Spot.ps : ps] ?? Foundry.cards.first { $0.ps == ps }.map { ($0.face, $0.stroke) } }
     /// 中文字面有多大，字号按 100 算。英文照着它配
     static func breadth(_ ps: String) -> CGFloat { gauge(ps)?.face ?? 91 }

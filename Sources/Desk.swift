@@ -817,6 +817,53 @@ final class Desk: NSObject, UITextViewDelegate {
         _ = i; save(); say("写下的存成新的一卷了，在最下面")
     }
 
+    // MARK: 空白模式
+
+    var blank: Blank?
+    /// 空白里第几个字，是书上哪一段的第几个；在里面翻到了别的章，是第几页
+    @ObservationIgnored private var blanked: (page: Int, at: [(seg: Int, at: Int)]) = (0, [])
+
+    /// 这一章的字，照书上本来的写法。批注、译文不进来
+    func openBlank() {
+        endNoting(); stopWriting(); clearChoice(); footnote = nil; aloud.stop()
+        guard let s = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
+        if paper.streams[s].book == nil, paper.streams[s].key == nil { paper.streams[s].key = Paper.fresh(); save() }
+        let st = paper.streams[s], from = word(st.id).flatMap { paper.whereIs($0) }, page = from.flatMap { f in st.segs.first { $0.id == f.seg }?.page } ?? st.page, twice = st.twice
+        var parts: [[Character]] = [], map: [(seg: Int, at: Int)] = [], start = 0
+        let title = leafTitle(st, page); map += title.map { _ in (seg: -1, at: 0) }
+        for g in st.segs where g.page == page && (g.ink == .print || g.ink == .mine) && !twice.contains(g.id) {
+            var one: [Character] = []
+            for (i, c) in g.chars.enumerated() {
+                if from?.seg == g.id, from?.index == i { start = map.count }
+                if c.isNewline { if !one.isEmpty { parts.append(one); one = [] } } else { one.append(c); map.append((g.id, i)) }
+            }
+            if !one.isEmpty { parts.append(one) }
+        }
+        guard parts.contains(where: { $0.contains { $0.isLetter || $0.isNumber } }) else { return say("这里没有字可读了") }
+        let file = st.book.map { Blanks.file(book: $0, page) } ?? Blanks.file(own: st.key ?? "\(st.id)")
+        blanked = (page, map)
+        let old = Han.old(parts.joined().prefix(3000)), id = st.book, count = st.pages
+        blank = Blank(Blank.Leaf(title: title, parts: parts, file: file, more: id != nil && page + 1 < count), at: start, old: old, face: st.universe.face) { [weak self] in
+            guard let self, let id else { return nil }
+            let n = self.blanked.page + 1; guard n < count, let l = Shelf.leaf(id, n) else { return nil }
+            self.blanked = (n, [])
+            let body = l.segs.filter { $0.ink == .print || $0.ink == .mine }.flatMap { $0.text.split(whereSeparator: \.isNewline).map(Array.init) }
+            return Blank.Leaf(title: self.leafTitle(st, n), parts: body, file: Blanks.file(book: id, n), more: n + 1 < count)
+        }
+        buzz()
+    }
+    /// 出来：停在刚才读到的地方。书上的字一个没动
+    func closeBlank(_ b: Blank) {
+        let n = b.view?.here ?? 0; blank = nil
+        if blanked.at.isEmpty { turn(to: blanked.page) }
+        else if blanked.at.indices.contains(n), blanked.at[n].seg >= 0, let x = view.board.box(blanked.at[n].seg) { view.show(view.board.rects(x, blanked.at[n].at..<blanked.at[n].at + 1), in: x.stream) }
+        blanked = (0, [])
+    }
+    private func leafTitle(_ st: Stream, _ n: Int) -> [Character] {
+        guard let id = st.book, let c = book?.id == id ? book : Shelf.card(id), c.pages.indices.contains(n) else { return Array(st.title) }
+        return Array(c.pages[n].title.isEmpty ? c.title : c.pages[n].title)
+    }
+
     // MARK: 查字
 
     /// 圈着的这几个字能不能查：圈得短才查

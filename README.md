@@ -12,6 +12,7 @@
 - **左右滑是读，点两下就写**，再一划键盘自己退下。上下滑换一篇，捏拢看全部。白页是上下滑着读，翻到头再拉一下换篇。
 - **点一下是选字**：两头有把手能拖，菜单里翻译、拷贝、查字、朗读、请 AI 升级，也能一步扩到整句、整段。**长按是批注**这一句，按着拖就圈一截再批。
 - 最下面印着**页码**：按纸书一页的字数折算，全书连着编，换字体、换字号都不变；EPUB 自己带纸书页码的用它的。横排印数字，竖排印汉字。
+- **空白模式**：沉浸里点「白」。纯白的底，很细的字，点一个字它就消失、位置空着，再点又回来，书上的字不动。哪款字体都行，粗细能拖；细字是手机当场从那款字体上削出来的（`Sources/Thin.c`）。
 - 在书的一句话上连点两下，字就写进书的行间。没写字就走开，书会自己合回原样。
 - 写在卷尾的字落在画的水面上，写长了，画自己往左让。
 - **AI 升级**每一段，或选中的几个字。自己写的字逐处改动、逐处可退；书上的字原文永远不动，白话和解释用朱笔写在旁边。
@@ -124,7 +125,7 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 
 ## 许可
 
-随 App 附带的中文字体二十种、英文字体十一种，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
+随 App 附带的中文字体二十三种、英文字体十一种，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
 
 | 字体 | 来源 | 许可 | 改动 |
 | --- | --- | --- | --- |
@@ -141,6 +142,7 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 | 马善政毛笔、志莽行书、流江毛草、龙藏体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 无 |
 | 站酷小薇体 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 去掉了九个写坏的字：回圃圄圊崮徊痼蛔庭 |
 | 霞鹜文楷 GB | [lxgw/LxgwWenKaiGB](https://github.com/lxgw/LxgwWenKaiGB) | OFL 1.1 | 无 |
+| 朱雀仿宋 0.212 | [TrionesType/zhuque](https://github.com/TrionesType/zhuque) | OFL 1.1 | 原样 |
 | 思源宋体（Noto Serif SC） | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 中等字重，只留常用的一万多个字 |
 | EB Garamond（正、斜）、Italianno、Pinyon Script、Caveat、Cinzel、Courier Prime | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 只留拉丁字母，粗细定成一种 |
 | IM Fell English、Uncial Antiqua、UnifrakturMaguntia | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 无 |
