@@ -44,6 +44,7 @@ jobs:
             {"part": "switch", "only": "-only-testing:WordUITests/WordUITests/testSwitches"},
             {"part": "pure", "only": "-only-testing:WordUITests/WordUITests/testPure"},
             {"part": "sanjia", "only": "-only-testing:WordUITests/WordUITests/testSanjia"},
+            {"part": "clear", "only": "-only-testing:WordUITests/WordUITests/testClear"},
             {"part": "hands", "only": "-only-testing:WordUITests/WordUITests/testHands"},
             {"part": "folio", "only": "-only-testing:WordUITests/WordUITests/testFolio"},
             {"part": "blank", "only": "-only-testing:WordUITests/WordUITests/testBlank"},

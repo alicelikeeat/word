@@ -874,6 +874,14 @@ final class WordUITests: XCTestCase {
         } }
     }
 
+    func testClear() {
+        let air = app.otherElements["空灵"]
+        for w in ["纯白", "纯黑"] { for m in ["2.2", "4.5", "6"] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-moment", m]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3)
+            app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(1); app.buttons["空灵-收起"].tap(); sleep(15); shot("c-\(w)-\(m)")
+        } }
+    }
+
     /// 三家体：选了就出三角形，拖着红点纸上的字跟着变；三个角、正中、四种样子、金的墨的都看一眼；重开还记得
     func testSanjia() {
         let tri = app.descendants(matching: .any).matching(identifier: "三角").firstMatch
