@@ -1107,6 +1107,7 @@ final class WordUITests: XCTestCase {
         pen(app.frame.midX, app.frame.height * 0.4); _ = app.keyboards.firstMatch.waitForExistence(timeout: 15); sleep(2); XCTAssertFalse(no.exists, "写字时还有页码"); swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3); XCTAssertTrue(no.exists)
         for (f, m) in [("scroll", "molten"), ("sutra", "plain"), ("bound", "plain"), ("page", "leaf")] {
             app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(f)"].tap(); sleep(2); if m != "plain" { find(app.buttons["字材-\(m)"], "字材-"); app.buttons["字材-\(m)"].tap(); sleep(1) }; app.buttons["好了"].tap(); sleep(6); if f != "page" { swipe(at(0.2, 0.4), at(0.85, 0.4)); sleep(3) }; print("页码", f, now()); XCTAssertGreaterThan(now(), 0); shot("v4-\(f)")
+            if f == "bound" || f == "scroll" { app.buttons["沉浸阅读"].tap(); sleep(4); print("页码 竖排沉浸", now(), no.frame, probe); XCTAssertGreaterThan(now(), 0); shot("v5-沉浸-\(f)"); app.buttons["离开沉浸阅读"].tap(); sleep(3) }
         }
         app.buttons["看全部"].tap(); sleep(3); XCTAssertFalse(no.exists)
     }
