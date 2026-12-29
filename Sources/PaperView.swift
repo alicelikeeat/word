@@ -122,6 +122,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 印章跟着键盘抬高了多少
     private var lifted: CGFloat = 0
     private var dragging = false
+    /// 选着字的时候划走了：停下来再把菜单摆回来
+    private var awaiting = false
 
     var now: Float { Float(CACurrentMediaTime() - epoch) }
 
@@ -472,7 +474,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         wake()
     }
-    override func touchesBegan(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesBegan(ts, with: e); if ts.count == 1, let t = ts.first, Reach.under(t.location(in: nil)) == nil { touch(t.location(in: self)) } }
+    override func touchesBegan(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesBegan(ts, with: e); if let t = ts.first { beganAt = (t.timestamp, t.location(in: self)) }; if ts.count == 1, let t = ts.first, Reach.under(t.location(in: nil)) == nil { touch(t.location(in: self)) } }
     override func touchesMoved(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesMoved(ts, with: e); if finger != nil, let t = ts.first { touch(t.location(in: self)) } }
     override func touchesCancelled(_ ts: Set<UITouch>, with e: UIEvent?) { super.touchesCancelled(ts, with: e); touch(nil) }
 
@@ -935,6 +937,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         busy = busy || slow || stirring
 
         if !busy {
+            if awaiting { awaiting = false; desk?.offer(after: 0.2) }
             settle()
             let s = window?.screen.scale ?? 3     // 停在整像素上，字最清楚
             camY = (camY * s).rounded() / s
@@ -942,7 +945,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if let d = down[current] { down[current] = (d * k * s).rounded() / s / k }
         }
         brighten(hot)
-        placeCaret(); placeSlips(); placePlates(); placeCovers(); placeMarks(); placeEmpty()
+        placeCaret(); placeSlips(); placePlates(); placeCovers(); placeMarks(); placeEmpty(); placeGrips()
         // 最后这一张没画上去就不能停，不然屏幕会停在半路上
         let drawn = render(t: busy ? t : 0)
         if !busy, drawn { isPaused = true }
@@ -1061,12 +1064,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(onPinch))
         let tap = UITapGestureRecognizer(target: self, action: #selector(onTap))
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(onHold))
-        hold.minimumPressDuration = 0.32; self.hold = hold
+        hold.minimumPressDuration = 0.5
         let two = UITapGestureRecognizer(target: self, action: #selector(onTwo)); two.numberOfTouchesRequired = 2
         for g in [pan, pinch, tap, hold, two] as [UIGestureRecognizer] {
             g.cancelsTouchesInView = false; g.delaysTouchesEnded = false; g.delegate = self
             addGestureRecognizer(g)
         }
+        wireChoice()
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool {
@@ -1074,7 +1078,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     /// 手指其实按在印章上，SwiftUI 没接住才漏到这里的：不当成点纸，替印章按下去
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool { Reach.under(t.location(in: nil)) == nil }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool { !(t.view is Grip) && Reach.under(t.location(in: nil)) == nil }
     override func touchesEnded(_ ts: Set<UITouch>, with e: UIEvent?) {
         if let t = ts.first, ts.count == 1, let s = Reach.under(t.location(in: nil)) { Reach.leaked(s) }
         super.touchesEnded(ts, with: e); touch(nil)
@@ -1083,8 +1087,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private enum Axis { case along, across, free, roll }
     private var axis = Axis.along
     /// 沉浸着读：眼前只有这一卷。上下滑也是顺着往下读，滑到头就停住，不会换到别的卷
-    var calm = false { didSet { hold?.minimumPressDuration = calm ? 0.5 : 0.32 } }          // 沉浸时点一下是批注、长按是改字：点得慢一点还算点
-    private weak var hold: UILongPressGestureRecognizer?
+    var calm = false
     /// 沉浸时在直排的卷子上往上划，等于往后读
     private var upright = false
     /// 手放下来时，白页已经在头上或底下了：只有这样再拉才换一篇，顺势甩过头的不算
@@ -1178,7 +1181,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             flight = nil; inertia = .zero
             dragging = true; pulled = 0
             undecided = true; armed = false
-            desk?.startedReading()
+            desk?.startedReading(); if desk?.gripped == true { hideMenu(); awaiting = true }
             if Skin.find(here?.universe.skin)?.craft != 19 { touch(nil) }
         case .changed: brisk(v); move(g)
         case .ended, .cancelled, .failed:
@@ -1213,7 +1216,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             flight = nil; inertia = .zero; pinching = true
             let c = g.location(in: self)
             if g.state == .began {
-                desk?.startedReading()
+                desk?.startedReading(); if desk?.gripped == true { hideMenu(); awaiting = true }
                 if isFar, let s = place(c)?.scroll { current = s.id }
             }
             let n = min(baseK * 2.2, max(calm ? baseK * 0.94 : farK * 0.92, k * g.scale)), r = n / k
@@ -1237,8 +1240,17 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if at.scroll.index == board.scrolls.count - 1, at.point.y > Layout.height + 60 { desk?.newScroll() } else { desk?.open(at.scroll.id) }
             return
         }
-        desk?.tapped(at.point, in: at.scroll.id)
+        // 头一下马上就选，不等第二下；第二下来了再改成落笔
+        let two = again && beganAt.t - tapAt.t < 0.45 && hypot(p.x - tapAt.p.x, p.y - tapAt.p.y) < 36
+        tapAt = (beganAt.t, p); again = false
+        if two { desk?.doubled(at.point, in: at.scroll.id) } else { again = desk?.tapped(at.point, in: at.scroll.id) == true }
     }
+    /// 上一下点在哪里、什么时候，算不算两下里的头一下
+    private var tapAt = (t: TimeInterval(-9), p: CGPoint.zero), beganAt = (t: TimeInterval(0), p: CGPoint.zero), again = false
+    // 选区：两个把手，和系统的菜单，见 Choose
+    lazy var menu = UIEditMenuInteraction(delegate: self)
+    let grips = [Grip(end: false), Grip(end: true)]
+    var held = CGPoint.zero
 
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
         if let f = desk?.folding {
@@ -1249,7 +1261,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         switch g.state {
         case .began: replay(at.point, in: at.scroll); desk?.held(at.point, in: at.scroll.id)
         case .changed: desk?.circled(to: at.point)
-        case .ended, .cancelled: desk?.released()
+        case .ended: desk?.released()
+        case .cancelled, .failed: desk?.released(true)
         default: break
         }
     }
@@ -1320,9 +1333,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 e.accessibilityTraits = b.ink == .title ? .header : .staticText
                 e.accessibilityIdentifier = switch b.ink { case .print: "print"; case .mine: "mine"; case .title: "title"; case .ai: "ai"; case .twin: "twin" }
                 e.open = { [weak self] in self?.desk?.tapped(b.slip == nil ? CGPoint(x: b.rect.minX + 4, y: b.rect.maxY - 6) : CGPoint(x: b.rect.maxX - 12, y: b.rect.minY + 14), in: b.stream) }
+                func act(_ n: String, _ go: @escaping (Desk) -> Void) -> UIAccessibilityCustomAction { UIAccessibilityCustomAction(name: n) { [weak self] _ in if let d = self?.desk { go(d) }; return true } }
+                e.accessibilityCustomActions = b.ink == .twin ? [] : [act("在这里写字") { $0.doubled(CGPoint(x: b.rect.minX + 4, y: b.rect.maxY - 6), in: b.stream) }, act("批注") { $0.annotate(b.seg, at: 0) }]
                 if b.slip != nil {
                     e.accessibilityIdentifier = "原句"
-                    func act(_ n: String, _ go: @escaping (Desk) -> Void) -> UIAccessibilityCustomAction { UIAccessibilityCustomAction(name: n) { [weak self] _ in if let d = self?.desk { go(d) }; return true } }
                     e.accessibilityCustomActions = [act("往前挪") { $0.shift(b.seg, by: -1) }, act("往后挪") { $0.shift(b.seg, by: 1) }, act("揭下来") { $0.peelOff(b.seg) }]
                 }
                 return e

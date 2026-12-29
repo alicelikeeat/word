@@ -226,7 +226,8 @@ final class Desk: NSObject, UITextViewDelegate {
     struct Looking: Identifiable { let id: Int, thing: Thing, folder: URL, face: String }
     var hint = !UserDefaults.standard.bool(forKey: "hintSeen")
 
-    struct Choice: Equatable { var seg: Int; var range: Range<Int>; var whole: Bool; var own: Bool; var done = false }
+    /// done：下面摆出请 AI 改的那一排。tap：轻点选中的，旁边是系统的菜单
+    struct Choice: Equatable { var seg: Int; var range: Range<Int>; var whole: Bool; var own: Bool; var done = false; var tap = false }
     enum Arrival {
         case reading(String)
         /// 正在写进手机，不能半路停
@@ -337,24 +338,36 @@ final class Desk: NSObject, UITextViewDelegate {
         follow = false
     }
 
+    /// 0.21 换了手势：用过旧版的，头一回打开说一声
+    func greet() {
+        let d = UserDefaults.standard, args = ProcessInfo.processInfo.arguments; defer { d.set(true, forKey: "gestures") }
+        guard !hint, !args.contains("-fresh"), !d.bool(forKey: "gestures") || args.contains("-greet") else { return }
+        say("手势换了：点一下选字，长按批注，点两下写字")
+    }
     private func seen() { if hint { hint = false; UserDefaults.standard.set(true, forKey: "hintSeen") } }
 
-    func tapped(_ p: CGPoint, in id: Int) {
-        if taking { return closeTaking() }
-        if picking || contents || tidied != nil { picking = false; contents = false; tidied = nil; return }
-        guard arrival == nil else { return }
-        if aloud.on { return aloud.pause() }                                    // 念着的时候点一下纸，停一停、接着念
-        if noting != nil { endNoting(); return }
-        if choice != nil, working == nil { clearChoice(); return }
-        if footnote != nil { footnote = nil; return }
+    /// 点一下：选中点到的那个词。回答紧接着再点一下算不算落笔：只是收起了什么、打开了什么的，不算
+    @discardableResult func tapped(_ p: CGPoint, in id: Int) -> Bool {
+        if taking { closeTaking(); return false }
+        if picking || contents || tidied != nil { picking = false; contents = false; tidied = nil; return false }
+        guard arrival == nil else { return false }
+        if aloud.on { aloud.pause(); return false }                             // 念着的时候点一下纸，停一停、接着念
+        if noting != nil { endNoting(); return false }
+        if working != nil { return false }
+        if let c = choice {
+            // 点在选中的字上，菜单再出来一回；点别处收起来
+            if c.tap, !c.done, view.selection.id == id, view.selection.rects.contains(where: { $0.insetBy(dx: -4, dy: -4).contains(p) }) { offer(after: 0.3) } else { clearChoice() }
+            return true
+        }
+        if footnote != nil { footnote = nil; return false }
         seen()
         // 注释在旁边弹出来，图和表格点开细看；写着字的时候也一样
         if let n = view.board.note(at: p, in: id), let s = view.board.scroll(id), let (a, g) = paper.find(n.box.seg), let b = paper.streams[a].bag, let i = Things.index(paper.streams[a].segs[g].chars[n.char]) {
             stopWriting()
             footnote = Footnote(text: b.list[i].text, at: view.screen(n.at, in: s)); buzz()
-            return
+            return false
         }
-        if let l = view.board.plate(at: p, in: id) { return look(at: l) }
+        if let l = view.board.plate(at: p, in: id) { look(at: l); return false }
         var hit = view.board.hit(p, in: id)
         // 点到 AI 改过的地方：退回这一处，再点又换回来
         if case .rewrite(let seg, var rev) = pending, case .char(seg, _) = hit, let b = view.board.box(seg) {
@@ -364,25 +377,114 @@ final class Desk: NSObject, UITextViewDelegate {
                 pending = .rewrite(seg: seg, rev: rev)
                 paper.show(rev, in: seg)
                 refresh(); buzz()
-                return
+                return false
             }
         }
         if pending != nil { keep(); hit = view.board.hit(p, in: id) }
-        if calm, !essay {
-            // 沉浸时点一下是批注，不碰原文。正在改字的时候，点这一段是挪光标，点别处是写完了
-            if let pen = penSeg {
-                if case .char(pen, let i) = hit { write(in: pen, at: i) } else { stopWriting() }
-            } else if case .char(let seg, _) = hit, let b = view.board.box(seg) {
-                let i = min(view.board.index(in: b, at: p, caret: false), b.count - 1)
-                if let (s, g) = paper.find(seg), paper.streams[s].twinned, !paper.streams[s].universe.shape.flat, let sc = view.board.scroll(id), let t = paper.streams[s].echo(of: seg),
-                   !paper.glossed(s).contains(where: { $0.spans.contains { $0.seg == seg && $0.range.contains(i) } }) {
-                    // 竖排的不打断：译文写在纸条上翻出来
-                    _ = g; footnote = Footnote(text: t, at: view.screen(p, in: sc), seg: seg, index: i); buzz()
-                } else { annotate(seg, at: i) }
-            }
-            return
+        // 正写着字：点这一段是挪光标，点别处是写完了
+        if let pen = penSeg {
+            if case .char(pen, let i) = hit { write(in: pen, at: i) } else { stopWriting() }
+            return true
         }
-        reach(hit)
+        if case .source(let seg) = hit { visit(seg); return false }
+        choose(hit, at: p); return true
+    }
+
+    /// 连着点两下：在这里落笔。沉浸着读的时候，书上的字也能改；平时自己的字写在书的行间，原文不动
+    func doubled(_ p: CGPoint, in id: Int) {
+        guard arrival == nil, working == nil else { return }
+        clearChoice(); footnote = nil
+        if calm, !essay { press(p, in: id) } else { if pending != nil { keep() }; reach(view.board.hit(p, in: id)) }
+    }
+
+    // MARK: 轻点选中
+
+    @ObservationIgnored private var offering: Task<Void, Never>?
+    @ObservationIgnored private var told = false
+    /// 把手摆不摆出来
+    var gripped: Bool { choice.map { $0.tap || $0.done } == true && working == nil }
+
+    private func choose(_ hit: Board.Hit, at p: CGPoint) {
+        guard case .char(let seg, _) = hit, let b = view.board.box(seg), let (s, g) = paper.find(seg), !paper.streams[s].segs[g].chars.isEmpty else { return tell() }
+        let sg = paper.streams[s].segs[g], i = max(0, min(view.board.index(in: b, at: p, caret: false), sg.chars.count - 1)), r = Words.at(sg.chars, i)
+        // 离字远着呢，是点在空白上
+        guard view.board.rects(b, i..<i + 1).contains(where: { $0.insetBy(dx: -26, dy: -26).contains(p) }) else { return tell() }
+        choice = Choice(seg: seg, range: r, whole: false, own: sg.ink != .print, tap: true)
+        showChoice(); buzz(); offer(after: 0.32)
+    }
+    private func tell() { if !told { told = true; say("点两下，在这里写字") } }
+
+    /// 菜单等一小会儿再出来：万一接着还有第二下，那是要写字
+    func offer(after t: Double = 0.05) {
+        offering?.cancel()
+        guard choice?.tap == true, choice?.done == false else { return }
+        offering = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(t)); guard !Task.isCancelled, let self, self.choice?.tap == true, self.choice?.done == false else { return }
+            self.view.showMenu()
+        }
+    }
+
+    /// 选中的往外扩：一句、一段、全部
+    private func widen(_ r: Range<Int>, whole: Bool = false) {
+        guard var c = choice else { return }
+        c.range = r; c.whole = whole; choice = c; showChoice(); offer(after: 0.25)
+    }
+    /// 拖把手。哪一头都不越过另一头，至少留一个字
+    func stretch(end: Bool, to p: CGPoint) {
+        guard let c = choice, let b = view.board.box(c.seg) else { return }
+        stretch(end, view.board.index(in: b, at: p))
+    }
+    func stretch(end: Bool, by n: Int) { if let c = choice { stretch(end, (end ? c.range.upperBound : c.range.lowerBound) + n) } }
+    private func stretch(_ end: Bool, _ i: Int) {
+        guard var c = choice, let (s, g) = paper.find(c.seg) else { return }
+        let n = paper.streams[s].segs[g].chars.count
+        c.range = end ? c.range.lowerBound..<min(n, max(i, c.range.lowerBound + 1)) : max(0, min(i, c.range.upperBound - 1))..<c.range.upperBound
+        c.whole = false
+        if c != choice { choice = c; showChoice(); UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    /// 菜单里有什么：最常用的排前面，用不上的不摆
+    var menu: [UIMenuElement] {
+        guard let c = choice, c.tap, let (s, g) = paper.find(c.seg) else { return [] }
+        let sg = paper.streams[s].segs[g], t = sg.chars, at = min(c.range.lowerBound, max(0, t.count - 1)), line = trimmed(t, Sentence.whole(t, at: at)), para = Board.paragraph(t, at: at)
+        func item(_ n: String, _ go: @escaping () -> Void) -> UIAction { UIAction(title: n, identifier: .init("选-" + n)) { _ in go() } }
+        var m = [item("翻译") { [weak self] in self?.translateChoice() }, item("拷贝") { [weak self] in self?.copyChoice() }]
+        if sg.ink != .title { m.append(item("升级") { [weak self] in self?.choice?.done = true }) }
+        if !line.isEmpty, c.range != line, c.range.count < line.count { m.append(item("整句") { [weak self] in self?.widen(line) }) }
+        if c.range != para, c.range.count < para.count, para != line { m.append(item("整段") { [weak self] in self?.widen(para, whole: true) }) }
+        let old = paper.glossed(s).contains { $0.spans.contains { $0.seg == c.seg && $0.range.overlaps(c.range) } }
+        m.append(item(old ? "看批注" : "批注") { [weak self] in guard let c = self?.choice else { return }; self?.clearChoice(); self?.annotate(c.seg, at: c.range.lowerBound, range: old ? nil : c.range) })
+        if choiceWord != nil { m.append(item("查字") { [weak self] in self?.lookUp() }) }
+        m.append(item("朗读") { [weak self] in self?.readChoice() })
+        if choiceEcho != nil { m.append(item("译文") { [weak self] in self?.showEcho() }) }
+        if let k = choiceTuck { m.append(item(k ? "摊开" : "夹注") { [weak self] in self?.tuckChoice() }) }
+        m.append(item("分享") { [weak self] in self?.shareChoice() })
+        if c.range.count < t.count, para.count < t.count { m.append(item("全选") { [weak self] in self?.widen(0..<t.count) }) }
+        return m
+    }
+    private func trimmed(_ c: [Character], _ r: Range<Int>) -> Range<Int> {
+        var r = r
+        while let f = r.first, c[f].isWhitespace || c[f].isNewline { r = f + 1..<r.upperBound }
+        while let l = r.last, c[l].isWhitespace || c[l].isNewline { r = r.lowerBound..<l }
+        return r
+    }
+    /// 选中的字，照纸上看到的
+    private var choiceText: String? {
+        guard let c = choice, let (s, g) = paper.find(c.seg) else { return nil }
+        let t = spoken(s, paper.streams[s].shown(paper.streams[s].segs[g])[c.range]); return Tidy.blank(t) ? nil : t
+    }
+    /// 系统的翻译，不用先给书配译文
+    var foreign = ""
+    var translating = false
+    func translateChoice() {
+        guard let t = choiceText else { clearChoice(); return say("这里是图，没有字") }
+        foreign = t; clearChoice(); translating = true
+    }
+    func shareChoice() {
+        guard let t = choiceText else { clearChoice(); return say("这里是图，点一下能放大看") }
+        let v = UIActivityViewController(activityItems: [t], applicationActivities: nil), r = view.chosen.reduce(CGRect.null) { $0.union($1) }
+        v.popoverPresentationController?.sourceView = view; v.popoverPresentationController?.sourceRect = r.isNull ? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1) : r
+        clearChoice(); view.window?.rootViewController?.present(v, animated: true)
     }
 
     /// 在这里落笔：自己的字接着写，书里的句子后面另起一行，空处接在最后
@@ -423,17 +525,15 @@ final class Desk: NSObject, UITextViewDelegate {
     // MARK: 批注
 
     /// 批这一句；批过了就翻出原来写的
-    func annotate(_ seg: Int, at i: Int) {
-        guard calm, noting == nil, let (s, g) = paper.find(seg) else { return }
+    func annotate(_ seg: Int, at i: Int, range: Range<Int>? = nil) {
+        guard noting == nil, let (s, g) = paper.find(seg) else { return }
         stopWriting(); footnote = nil
         let c = paper.streams[s].segs[g].chars
         guard c.indices.contains(i) else { return }
-        if let old = paper.glossed(s).last(where: { $0.spans.contains { $0.seg == seg && $0.range.contains(i) } })?.gloss {
+        if range == nil, let old = paper.glossed(s).last(where: { $0.spans.contains { $0.seg == seg && $0.range.contains(i) } })?.gloss {
             noting = Noting(id: old.id, quote: seen(s, spoken(s, Array(paper.quote(old.id)), aloud: true)), old: true, text: old.text)
         } else {
-            var r = Sentence.whole(c, at: i)
-            while let f = r.first, c[f].isWhitespace || c[f].isNewline { r = f + 1..<r.upperBound }
-            while let l = r.last, c[l].isWhitespace || c[l].isNewline { r = r.lowerBound..<l }
+            let r = trimmed(c, range ?? Sentence.whole(c, at: i))
             guard !r.isEmpty, !Tidy.blank(spoken(s, c[r])), let n = paper.gloss(seg, r, "") else { return }
             noting = Noting(id: n, quote: seen(s, spoken(s, c[r])), old: false, text: "")
         }
@@ -463,9 +563,8 @@ final class Desk: NSObject, UITextViewDelegate {
         view.expose(r, in: paper.streams[s].id, under: noteHigh)
     }
 
-    /// 批过的句子旁边画一道线。平时不画
+    /// 批过的句子旁边画一道线
     private func drawMarks() {
-        guard calm else { view.marks = []; return }
         view.marks = paper.streams.indices.flatMap { s in paper.glossed(s).compactMap { (g, spans) -> PaperView.Mark? in
             guard g.id != noting?.id, let f = spans.first else { return nil }
             let l = spans.flatMap { p in view.board.box(p.seg).map { view.board.lines($0, p.range) } ?? [] }
@@ -495,26 +594,28 @@ final class Desk: NSObject, UITextViewDelegate {
         write(in: seg.id, at: 0)
     }
 
-    /// 长按：先圈住整段，手指再走就圈一截
+    /// 长按是批注：先圈住这一句，手指再走就圈一截，松手就写。批过的，松手翻出原来写的
     func held(_ p: CGPoint, in id: Int) {
         aloud.stop()
         if let c = strip(view.board.hit(p, in: id)), let s = view.board.scroll(id) { return foldUp(c, at: view.screen(p, in: s)) }
-        if calm { return press(p, in: id) }
-        guard working == nil, case .char(let hitSeg, let hitIndex) = view.board.hit(p, in: id), let at = paper.find(hitSeg) else { return }
-        let ids = paper.streams[at.s].segs[at.g].ids
-        guard !ids.isEmpty else { return }
-        let id = ids[min(hitIndex, ids.count - 1)]
+        guard working == nil, arrival == nil, case .char(let hitSeg, _) = view.board.hit(p, in: id), let b = view.board.box(hitSeg), let at = paper.find(hitSeg) else { return }
+        let ids = paper.streams[at.s].segs[at.g].ids, ink = paper.streams[at.s].segs[at.g].ink
+        // 题目有自己的材质：按着它是看它再做一遍，不批
+        guard !ids.isEmpty, ink != .title || Skin.find(paper.streams[at.s].universe.skin) == nil else { return }
+        let key = ids[max(0, min(view.board.index(in: b, at: p, caret: false), ids.count - 1))]
+        endNoting(); clearChoice(); footnote = nil
         if pending != nil { keep() }
         stopWriting()
-        guard let (seg, i) = paper.whereIs(id), let (s, g) = paper.find(seg) else { return }
-        let sg = paper.streams[s].segs[g]
-        guard sg.ink != .title, !sg.chars.isEmpty else { return }
+        // 收口之后这一段可能并回去了，按那个字重新找位置
+        guard let (seg, i) = paper.whereIs(key), let (s, g) = paper.find(seg) else { return }
+        let sg = paper.streams[s].segs[g], r = trimmed(sg.chars, Sentence.whole(sg.chars, at: i))
+        guard !r.isEmpty else { return }
         holdStart = min(i, sg.chars.count - 1)
-        choice = Choice(seg: seg, range: Board.paragraph(sg.chars, at: i), whole: true, own: sg.ink != .print)
+        choice = Choice(seg: seg, range: r, whole: true, own: sg.ink != .print)
         showChoice(); buzz()
     }
 
-    /// 沉浸时长按才动字：光标落进手指按着的地方，书里的字也能改、能添
+    /// 沉浸着读的时候点两下：光标落进手指点的地方，书里的字也能改、能添
     private func press(_ p: CGPoint, in id: Int) {
         guard working == nil, arrival == nil else { return }
         endNoting(); clearChoice(); footnote = nil
@@ -534,12 +635,6 @@ final class Desk: NSObject, UITextViewDelegate {
     }
 
     func circled(to p: CGPoint) {
-        // 沉浸时按着走，光标跟着手指
-        if calm, let seg = penSeg, let b = view.board.box(seg), let (s, g) = paper.find(seg), pen.markedTextRange == nil {
-            let c = paper.streams[s].segs[g].chars, at = min(view.board.index(in: b, at: p), c.count)
-            pen.selectedRange = NSRange(location: String(c[..<at]).utf16.count, length: 0)
-            return
-        }
         guard var c = choice, let a = holdStart, let b = view.board.box(c.seg) else { return }
         let i = min(view.board.index(in: b, at: p, caret: false), b.count - 1)
         guard !c.whole || abs(i - a) > 0 else { return }
@@ -548,9 +643,10 @@ final class Desk: NSObject, UITextViewDelegate {
         if c != choice { choice = c; showChoice() }
     }
 
-    func released() {
-        holdStart = nil
-        choice?.done = true
+    func released(_ stop: Bool = false) {
+        guard let i = holdStart, let c = choice else { return }
+        holdStart = nil; clearChoice()
+        if !stop { annotate(c.seg, at: i, range: c.whole ? nil : c.range) }
     }
 
     /// 不用长按也行：升级正在写的、或者屏幕中间的那一段
@@ -752,7 +848,7 @@ final class Desk: NSObject, UITextViewDelegate {
         annotate(seg, at: n.index)
     }
 
-    func clearChoice() { choice = nil; view.selection = (0, []); job?.cancel(); job = nil; working = nil }
+    func clearChoice() { offering?.cancel(); if choice?.tap == true { view.hideMenu() }; choice = nil; view.selection = (0, []); job?.cancel(); job = nil; working = nil }
 
     func copyChoice() {
         guard let c = choice, let (s, g) = paper.find(c.seg) else { return }
@@ -1240,7 +1336,7 @@ final class Desk: NSObject, UITextViewDelegate {
         do { try Shelf.save(c) } catch { return say("没存上，看看手机还有没有空间") }
         book = c
         hold(paper.streams[s].id) { paper.streams[s].twinned = !on }
-        if !on, !paper.streams[s].universe.shape.flat { say(calm ? "点一段，看它的译文" : "长按一段，再点「译文」") }
+        if !on, !paper.streams[s].universe.shape.flat { say("点一下字，再点「译文」") }
         buzz(); save(); translateHere()
     }
 
@@ -1290,7 +1386,7 @@ final class Desk: NSObject, UITextViewDelegate {
             }
         }
     }
-    private var howTo: String { universe.shape.flat ? "" : calm ? "。点一段就看" : "。长按一段，再点「译文」" }
+    private var howTo: String { universe.shape.flat ? "" : "。点一下字，再点「译文」" }
 
     /// 译文换过了：重新挂到眼前这一页上
     private func echo(_ id: String, animated: Bool = false) {

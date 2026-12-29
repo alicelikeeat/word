@@ -31,6 +31,19 @@ final class WordUITests: XCTestCase {
     /// 题目在系统眼里是「标题」，不算普通文字
     private func title(_ s: String = "") -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: s.isEmpty ? "identifier == 'title'" : "identifier == 'title' AND label CONTAINS %@", s)).firstMatch }
     private func tap(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap() }
+    /// 点两下：在那里落笔
+    private func pen(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).doubleTap() }
+    /// 长按：批那一句
+    private func hold(_ x: CGFloat, _ y: CGFloat, _ t: TimeInterval = 0.9) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).press(forDuration: t) }
+    /// 系统弹出来的菜单里的一项。一排放不下的在后面几页
+    private func item(_ n: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d) AND identifier != %@", n, Int(XCUIElement.ElementType.menuItem.rawValue), Int(XCUIElement.ElementType.button.rawValue), n)).firstMatch }
+    @discardableResult private func choose(_ n: String) -> Bool {
+        for _ in 0..<6 {
+            let i = item(n); if i.waitForExistence(timeout: 3), i.isHittable { i.tap(); sleep(1); return true }
+            let more = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Forward', 'Show more items', '显示更多项目', '前进', '向前'}")).firstMatch; guard more.exists else { break }; more.tap(); sleep(1)
+        }
+        print("菜单里没有", n, app.menuItems.allElementsBoundByIndex.map(\.label)); shot("98-菜单里没有-" + n); return false
+    }
     private func swipe(_ a: XCUICoordinate, _ b: XCUICoordinate) { a.press(forDuration: 0.02, thenDragTo: b) }
     /// 等键盘真的起来了再打字，等字真的到了纸上再往下走
     private func write(_ s: String, rest: UInt32 = 2) {
@@ -72,8 +85,8 @@ final class WordUITests: XCTestCase {
         for (i, n, first, words) in [(0, "scroll", "元丰六年", "月色入户"), (1, "sutra", "以无所得", "今天只想安静地坐一会儿"), (2, "page", "崇祯五年", "痴人都在下雪天出门。"), (3, "bound", "王子猷", "乘兴而行，何必见戴")] {
             go(i); XCTAssertEqual(probe[8], n)
             shot("50-\(n)-读")
-            if i == 1 { swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(1); swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(2); tap(24, 300) }
-            else { let f = book(first).frame; if i == 2 { tap(f.midX, f.minY + 30) } else { tap(f.maxX - 18, f.minY + 50) } }
+            if i == 1 { swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(1); swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(2); pen(24, 300) }
+            else { let f = book(first).frame; if i == 2 { pen(f.midX, f.minY + 30) } else { pen(f.maxX - 18, f.minY + 50) } }
             if app.keyboards.firstMatch.waitForExistence(timeout: 20) { sleep(2); app.typeText(words); sleep(4) }
             shot("51-\(n)-写")
             swipe(at(0.5, 0.3), i == 2 ? at(0.5, 0.24) : at(0.4, 0.3)); sleep(2)
@@ -84,7 +97,7 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "liujian", "paper-new", "page"]; app.launch()
         XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(3)
         let f = book("元丰六年").frame
-        tap(f.midX, f.minY + 30)
+        pen(f.midX, f.minY + 30)
         if app.keyboards.firstMatch.waitForExistence(timeout: 20) { sleep(2); app.typeText("雪停了。天地都很安静"); sleep(4) }
         shot("53-草书-写")
         swipe(at(0.6, 0.3), at(0.4, 0.3)); sleep(3)
@@ -109,7 +122,7 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(p.exists)
         let right = p.frame.maxX
         // 点书里第一句：在原地落笔，右边的字不动
-        tap(right - 18, p.frame.minY + 40)
+        pen(right - 18, p.frame.minY + 40)
         sleep(2)
         until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w")
         write("I could not sleep either.")
@@ -152,7 +165,7 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(book("崇祯五年").exists)
         // 自己的字：改写，单独退回，再整体退回
         let end = book("（测试）天冷").frame
-        tap(end.maxX - 4, end.maxY - 8)
+        pen(end.maxX - 4, end.maxY - 8)
         sleep(2)
         write("非常冷，非常静。")
         app.buttons["升级"].tap(); sleep(2)
@@ -167,7 +180,7 @@ final class WordUITests: XCTestCase {
         // 往右拨，把画展开，点空水面就写
         swipe(at(0.15, 0.6), at(0.95, 0.6)); sleep(3)
         shot("09-展开到画")
-        tap(24, 300); sleep(2)
+        pen(24, 300); sleep(2)
         until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w")
         write("今晚也有月亮，\n楼下的树影\n落在车顶上，\n没有人抬头")
         shot("10-写在画里")
@@ -234,7 +247,7 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(twin("Zhang Huaimin").exists); XCTAssertFalse(book("寻张怀民").label.contains("Zhang")); shot("91-逐段对照")
         // 点译文就是在这一段后面写
         let f = twin("Zhang Huaimin").frame
-        tap(f.midX, f.midY); until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w"); write("我也去过"); seenAboveKeyboard("我也去过"); shot("92-在译文旁边写")
+        pen(f.midX, f.midY); until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w"); write("我也去过"); seenAboveKeyboard("我也去过"); shot("92-在译文旁边写")
         swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(2)
         menu("收起译文"); XCTAssertFalse(twin("Zhang Huaimin").exists); XCTAssertTrue(book("寻张怀民").exists); shot("93-收起译文")
         menu("对照"); XCTAssertTrue(twin("Zhang Huaimin").waitForExistence(timeout: 5))
@@ -242,7 +255,7 @@ final class WordUITests: XCTestCase {
         app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-scroll"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(2)
         XCTAssertFalse(twin("Zhang Huaimin").exists)
         app.buttons["沉浸阅读"].tap(); sleep(5)
-        let g = book("解衣欲睡").frame; tap(g.maxX - 14, g.minY + 60)
+        let g = book("解衣欲睡").frame; tap(g.maxX - 14, g.minY + 60); sleep(1); XCTAssertTrue(choose("译文"))
         XCTAssertTrue(app.staticTexts["译文纸条"].waitForExistence(timeout: 5)); sleep(1); shot("94-竖排点了看译文")
         app.buttons["批一句"].tap(); sleep(2)
         XCTAssertTrue(app.textViews["批注"].exists || app.textFields["批注"].exists); shot("95-看着译文批一句")
@@ -278,7 +291,7 @@ final class WordUITests: XCTestCase {
         for (i, w) in [["song", "paper-new", "page"], ["xuan", "indigo-gold", "sutra"], ["xia", "paper-old", "scroll"]].enumerated() {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world"] + w; app.launch()
             XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6)
-            tap(app.frame.midX, app.frame.height * 0.42); write("夜游 Moonlight 1083"); shot("79-\(i)-\(w[0])-写")
+            pen(app.frame.midX, app.frame.height * 0.42); write("夜游 Moonlight 1083"); shot("79-\(i)-\(w[0])-写")
             swipe(at(0.5, 0.3), at(w[2] == "page" ? 0.5 : 0.6, 0.27)); sleep(4)
             shot("80-\(i)-\(w[0])")
         }
@@ -325,7 +338,7 @@ final class WordUITests: XCTestCase {
             app.launchArguments = ["-fresh", "-fakeAI", "-plain"] + a
             app.launch(); sleep(3)
             let p = book("元丰六年").frame
-            tap(p.maxX - 18, p.minY + 40); sleep(2)
+            pen(p.maxX - 18, p.minY + 40); sleep(2)
             write("月色入户。", rest: 0)
             shot("16-湿-" + n)
             sleep(9)
@@ -344,7 +357,7 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(probe[8], "sutra")
         shot("20-磁青经")
         swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(1); swipe(at(0.1, 0.4), at(0.9, 0.4)); sleep(2)
-        tap(24, 300); sleep(2)
+        pen(24, 300); sleep(2)
         until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w")
         write("今天只想安静地坐一会儿")
         seenAboveKeyboard("今天只想")
@@ -358,7 +371,7 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(probe[5], "2"); XCTAssertGreaterThan(Int(probe[9]) ?? 0, 80)
         shot("23-白页往下读")
         let p = book("到亭上").frame
-        tap(p.midX, p.maxY - 8); sleep(2)
+        pen(p.midX, p.maxY - 8); sleep(2)
         until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w")
         write("痴人都在下雪天出门。")
         seenAboveKeyboard("痴人都在")
@@ -368,7 +381,7 @@ final class WordUITests: XCTestCase {
         go(3); XCTAssertEqual(probe[8], "bound")
         shot("25-线装书")
         let b = book("王子猷").frame
-        tap(b.maxX - 18, b.minY + 60); sleep(2)
+        pen(b.maxX - 18, b.minY + 60); sleep(2)
         until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w")
         write("乘兴而行，何必见戴")
         seenAboveKeyboard("乘兴而行，何")
@@ -446,7 +459,7 @@ final class WordUITests: XCTestCase {
         shot("84-第二回")
         // 书里照样点一下就写
         let f = book("晋太元中").frame
-        tap(f.midX, f.minY + 30); write("我也想去看看")
+        pen(f.midX, f.minY + 30); write("我也想去看看")
         seenAboveKeyboard("我也想去"); shot("85-在书里写")
         swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(2)
         // 一直往下滑，接着就是下一回，不用再拉
@@ -491,11 +504,11 @@ final class WordUITests: XCTestCase {
         }
     }
 
-    /// 沉浸时点一句是批注，原文一字不动；长按才改字
+    /// 沉浸时长按一句是批注，原文一字不动；点两下才改字
     private func annotate(_ n: Int, _ f: String) {
         let words = n == 0 ? "元丰六年" : "崇祯五年", b = book(words); XCTAssertTrue(b.waitForExistence(timeout: 10))
         let r = b.frame, old = b.label, p = n == 0 ? CGPoint(x: r.maxX - 18, y: r.minY + 50) : CGPoint(x: r.midX, y: r.minY + 30)
-        tap(p.x, p.y)
+        hold(p.x, p.y)
         XCTAssertTrue(slip.waitForExistence(timeout: 10), "没有批注的纸条 \(probe)"); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r")
         _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2)
         for _ in 0..<3 where !((slip.value as? String)?.contains("此处甚好") ?? false) { app.typeText("此处甚好"); sleep(3) }
@@ -503,23 +516,23 @@ final class WordUITests: XCTestCase {
         if app.keyboards.firstMatch.exists { XCTAssertLessThanOrEqual(app.buttons["好了"].frame.maxY, app.keyboards.firstMatch.frame.minY + 2) }
         app.buttons["好了"].tap(); sleep(3)
         XCTAssertFalse(slip.exists); XCTAssertFalse(app.keyboards.firstMatch.exists); XCTAssertTrue(mark("此处甚好").exists, "没有批注的记号"); shot("67-批注-\(f)-记号")
-        // 再点这一句，翻出来看，键盘不起；点纸面收起
-        let m = mark("此处甚好").frame; tap(m.midX, m.midY); sleep(2)
+        // 再按这一句，翻出来看，键盘不起；点纸面收起
+        hold(p.x, p.y); sleep(2)
         XCTAssertTrue(slip.exists); XCTAssertFalse(app.keyboards.firstMatch.exists); XCTAssertTrue(app.buttons["删掉"].exists); XCTAssertEqual(slip.value as? String, "此处甚好"); shot("68-批注-\(f)-翻看")
         tap(app.frame.midX, app.frame.height * 0.3); sleep(2); XCTAssertFalse(slip.exists)
         // 空着走开的不留
-        tap(p.x, app.frame.height * 0.5); sleep(2); if slip.exists, app.buttons["删掉"].exists == false { app.buttons["好了"].tap(); sleep(2) } else if slip.exists { app.buttons["好了"].tap(); sleep(2) }
+        hold(p.x, app.frame.height * 0.5); sleep(2); if slip.exists, app.buttons["删掉"].exists == false { app.buttons["好了"].tap(); sleep(2) } else if slip.exists { app.buttons["好了"].tap(); sleep(2) }
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "批注记号").count, 1)
-        // 长按：光标落进原文，就地添字
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).press(forDuration: 1); sleep(1)
-        until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w", "长按没有落笔"); let add = n == 0 ? "新添" : "又添"; write(add); shot("63-沉浸里长按改字-\(f)")
+        // 点两下：光标落进原文，就地添字
+        pen(p.x, p.y); sleep(1)
+        until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w", "点两下没有落笔"); let add = n == 0 ? "新添" : "又添"; write(add); shot("63-沉浸里改字-\(f)")
         let now = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", add)).firstMatch.label
         XCTAssertEqual(now.replacingOccurrences(of: add, with: ""), old, "没有添在原文里")
         swipe(at(0.5, 0.4), at(0.5, 0.25)); sleep(3); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r"); XCTAssertEqual(probe[5], "\(n)"); XCTAssertTrue(book(add).exists)
         XCTAssertTrue(app.buttons["离开沉浸阅读"].exists); XCTAssertFalse(app.buttons["看全部"].exists)
     }
 
-    /// 四种样子里都试：上下怎么滑都还在这一本，点一下是批注、长按才改字，点角上的印才出来，出来以后点一下照样写
+    /// 四种样子里都试：上下怎么滑都还在这一本，长按是批注、点两下才改字，点角上的印才出来，出来以后点两下照样写
     func testCalm() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(5)
         // 平时：斜着划还是在读，不换卷；明明白白往上拉才换
@@ -557,8 +570,8 @@ final class WordUITests: XCTestCase {
             app.buttons["离开沉浸阅读"].tap(); sleep(2); if n == 0 { shot("65-写过字再离开") }
             XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 5), "没出来 \(probe)")
             if n == 0 {
-                // 出来以后和原来一样：看不见批注的记号，点一下就写
-                XCTAssertFalse(mark("此处甚好").exists); tap(app.frame.midX, app.frame.height * 0.4); write("出来写一句"); until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w"); XCTAssertFalse(slip.exists)
+                // 出来以后批注的记号还在，点两下就写
+                XCTAssertTrue(mark("此处甚好").exists); pen(app.frame.midX, app.frame.height * 0.4); write("出来写一句"); until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w"); XCTAssertFalse(slip.exists)
                 swipe(at(0.4, 0.4), at(0.6, 0.4)); sleep(3); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r"); XCTAssertTrue(book("出来写").exists)
             }
         }
@@ -632,7 +645,7 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["目录"].waitForExistence(timeout: 60)); sleep(3); XCTAssertEqual(probe[13], "160", "没记住字号")
         // 大字号里照样写
         app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-page"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(3)
-        tap(app.frame.midX, app.frame.height * 0.5); write("字大了好写"); seenAboveKeyboard("字大了好写"); shot("b7-大字里写")
+        pen(app.frame.midX, app.frame.height * 0.5); write("字大了好写"); seenAboveKeyboard("字大了好写"); shot("b7-大字里写")
         swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(2); size(0.25)
         app.buttons["目录"].tap(); sleep(1); app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
     }
@@ -669,7 +682,7 @@ final class WordUITests: XCTestCase {
         app.terminate(); app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(3)
         app.buttons["宇宙"].tap(); sleep(2); XCTAssertEqual(app.buttons["动效"].value as? String, "关", "没记住"); app.buttons["动效"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(1)
         // 写题目：写下的那几个字自己烧一遍
-        open([], ["mashan", "paper-new", "page", "molten"]); p.tap(); write("火"); print("动 写了", probe); shot("c9-写下"); XCTAssertTrue(rest(), "写完没静下来 \(probe)")
+        open([], ["mashan", "paper-new", "page", "molten"]); p.doubleTap(); write("火"); print("动 写了", probe); shot("c9-写下"); XCTAssertTrue(rest(), "写完没静下来 \(probe)")
     }
 
     /// 正文也动：滑到眼前动一遍就静，来回滑不再动；两指点一下，那一段再来一遍。顺便量一量显卡多干多少活
@@ -705,11 +718,11 @@ final class WordUITests: XCTestCase {
         for f in ["scroll", "page", "sutra", "bound"] {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "xia", f == "sutra" ? "indigo-gold" : "paper-old", f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4)
             let b = app.staticTexts.matching(identifier: "print").firstMatch.frame
-            tap(f == "page" ? b.midX : b.maxX - 20, f == "page" ? b.minY + 20 : b.minY + 120); write("这一句我读了三遍，还是喜欢")
+            pen(f == "page" ? b.midX : b.maxX - 20, f == "page" ? b.minY + 20 : b.minY + 120); write("这一句我读了三遍，还是喜欢")
             XCTAssertTrue(book("这一句我读").exists); swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
             XCTAssertEqual(probe[1], "r"); shot("d-\(f)-0-没收"); let was = book("这一句我读").frame
-            let o = app.coordinate(withNormalizedOffset: .zero); func hold() { let r = book("这一句我读").frame; o.withOffset(CGVector(dx: f == "page" ? r.minX + min(60, r.width / 2) : r.maxX - 14, dy: f == "page" ? r.minY + 14 : r.minY + 30)).press(forDuration: 0.8); sleep(1) }
-            hold(); XCTAssertTrue(app.buttons["夹注"].waitForExistence(timeout: 5), "没有夹注 \(f)"); shot("d-\(f)-1-菜单"); app.buttons["夹注"].tap(); sleep(3)
+            let o = app.coordinate(withNormalizedOffset: .zero); func point() { let r = book("这一句我读").frame; o.withOffset(CGVector(dx: f == "page" ? r.minX + min(60, r.width / 2) : r.maxX - 14, dy: f == "page" ? r.minY + 14 : r.minY + 30)).tap(); sleep(2) }
+            point(); shot("d-\(f)-1-菜单"); XCTAssertTrue(choose("夹注"), "没有夹注 \(f)"); sleep(3)
             shot("d-\(f)-2-夹注"); let now = book("这一句我读").frame; print("夹注", f, was, now, probe)
             // 关掉再开，还收着
             app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4); shot("d-\(f)-3-再开")
@@ -724,7 +737,7 @@ final class WordUITests: XCTestCase {
         // 第一章写一句，第六回再写一句
         for (i, t) in ["读到这里笑了", "刘姥姥来了"].enumerated() {
             if i == 1 { app.buttons["目录"].tap(); sleep(2); app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH '章-' AND label CONTAINS '第六回'")).firstMatch.tap(); sleep(4) }
-            tap(app.frame.midX, app.frame.height * 0.5); write(t); swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(3)
+            pen(app.frame.midX, app.frame.height * 0.5); write(t); swipe(at(0.5, 0.3), at(0.5, 0.26)); sleep(3)
         }
         app.buttons["目录"].tap(); sleep(2); app.buttons["分页-收拢"].tap(); sleep(3); shot("e0-收拢")
         let all = app.buttons.matching(identifier: "写过的"); print("找 写过的", all.count, probe); XCTAssertEqual(all.count, 2)
@@ -738,8 +751,7 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(app.buttons["不念了"].waitForExistence(timeout: 5)); shot("e5-正在念"); let y = probe[9]; app.buttons["语速-快"].tap(); sleep(40); print("找 念了一阵", y, probe); shot("e6-念了一阵")
         app.buttons["停一停"].tap(); sleep(1); app.buttons["不念了"].tap(); sleep(2); XCTAssertFalse(app.buttons["不念了"].exists)
         // 圈两个字，查
-        let o = at(0.3, 0.4); o.press(forDuration: 0.8, thenDragTo: o.withOffset(CGVector(dx: 40, dy: 0))); sleep(1); shot("e7-圈两个字")
-        XCTAssertTrue(app.buttons["查字"].waitForExistence(timeout: 5)); app.buttons["查字"].tap(); sleep(4); shot("e8-查字")
+        at(0.3, 0.4).tap(); sleep(2); shot("e7-选一个词"); XCTAssertTrue(choose("查字")); sleep(4); shot("e8-查字")
     }
 
     /// 繁体的书看成简体：放进来的时候选，或者在目录里点；批注、搜索、横竖排都对得上；看得回去
@@ -795,7 +807,7 @@ final class WordUITests: XCTestCase {
             app.buttons["好了"].tap(); sleep(4); shot("l1-\(f)"); XCTAssertTrue(trad(), "没看成繁体 " + seen().prefix(40)); print("兰亭", f, seen().prefix(60), probe)
             guard i == 0 else { continue }
             // 写：打的是简体，看到的是繁体，删一个字不乱
-            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; tap(b.midX, b.minY + 12); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("头发干了，后来发现云"); sleep(4)
+            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; pen(b.midX, b.minY + 12); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("头发干了，后来发现云"); sleep(4)
             let m = app.staticTexts.matching(identifier: "mine").firstMatch; print("兰亭 写", m.label); XCTAssertTrue(m.label.contains("頭髮乾了，後來發現雲"), m.label)
             app.typeText(XCUIKeyboardKey.delete.rawValue); sleep(2); XCTAssertTrue(m.label.contains("後來發現"), m.label); XCTAssertFalse(m.label.contains("雲")); shot("l2-写")
             swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
@@ -814,7 +826,7 @@ final class WordUITests: XCTestCase {
             app.buttons["好了"].tap(); sleep(6); shot("z1-\(f)"); print("智永", f, seen().prefix(60), probe); XCTAssertTrue(seen().contains("舊傘") || seen().contains("贏了"), "没看成繁体 " + seen().prefix(40))
             if f == "scroll" { swipe(at(0.25, 0.4), at(0.75, 0.4)); sleep(6); shot("z1-scroll-往左") }
             guard i == 0 else { continue }
-            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; tap(b.midX, b.minY + 12); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("后来雨停了"); sleep(4)
+            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; pen(b.midX, b.minY + 12); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("后来雨停了"); sleep(4)
             let m = app.staticTexts.matching(identifier: "mine").firstMatch; print("智永 写", m.label); XCTAssertTrue(m.label.contains("後來雨停了"), m.label); shot("z2-写"); swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
             app.buttons["宇宙"].tap(); sleep(2); find(app.buttons["字材-leaf"], "字材-"); app.buttons["字材-leaf"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(7); shot("z3-金箔")
             app.buttons["宇宙"].tap(); sleep(2); app.buttons["看成繁体"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3); XCTAssertTrue(seen().contains("旧伞"), "没看回简体 " + seen().prefix(40)); XCTAssertTrue(book("后来雨停了").exists); shot("z4-看回简体")
@@ -889,9 +901,9 @@ final class WordUITests: XCTestCase {
     private var quotes: [XCUIElement] { app.descendants(matching: .any).matching(identifier: "原句").allElementsBoundByIndex }
     /// 纸上几张纸条，照先后
     private var order: [String] { quotes.map { String($0.label.filter { $0.isLetter }.prefix(8)) } }
-    /// 沉浸着，点第 y 处的一句，批一句
+    /// 按住第 y 处的一句，批一句
     private func gloss(_ x: CGFloat, _ y: CGFloat, _ t: String) {
-        tap(x, y); XCTAssertTrue(slip.waitForExistence(timeout: 10), "没有批注的纸条 \(probe)"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2)
+        hold(x, y); XCTAssertTrue(slip.waitForExistence(timeout: 10), "没有批注的纸条 \(probe)"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2)
         for _ in 0..<3 where !((slip.value as? String)?.contains(t) ?? false) { app.typeText(t); sleep(2) }
     }
 
@@ -906,7 +918,7 @@ final class WordUITests: XCTestCase {
         until(1) { $0 == "w" }; XCTAssertEqual(probe[1], "w", "没有接着写 \(probe)"); XCTAssertEqual(quotes.count, 1); XCTAssertNotEqual(probe[5], home); let first = order.first ?? ""
         app.typeText("，再想一想"); sleep(2); XCTAssertTrue(book("这句好，再想一想").exists, "没接在批注后面"); shot("s2-写着"); XCTAssertTrue(app.buttons["再取一条"].exists)
         // 点原句是写在它下面，不是走
-        let q = quotes[0].frame; tap(q.midX, q.minY + 10); sleep(2); XCTAssertEqual(quotes.count, 1); XCTAssertEqual(probe[1], "w")
+        let q = quotes[0].frame; pen(q.midX, q.minY + 10); sleep(2); XCTAssertEqual(quotes.count, 1); XCTAssertEqual(probe[1], "w")
         // 点出处回原处；回文章还在老地方
         let was = probe[5]; app.descendants(matching: .any).matching(identifier: "出处").firstMatch.tap(); sleep(3); shot("s3-原处"); XCTAssertEqual(probe[5], home, "没回到书里 \(probe)"); XCTAssertTrue(app.buttons["回文章"].exists)
         app.buttons["回文章"].tap(); sleep(3); XCTAssertEqual(probe[5], was); XCTAssertEqual(order.first, first); print("文章 一条", order, probe)
@@ -936,7 +948,7 @@ final class WordUITests: XCTestCase {
         swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
         // 题目：点了就写，回车到正文
         for _ in 0..<4 where Int(probe[9]) ?? 0 > 0 { swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2) }
-        let t = title().frame; tap(t.midX, t.midY); sleep(2); app.typeText("蚊子和鹤"); sleep(2); XCTAssertTrue(title("蚊子和鹤").exists); app.typeText("\n"); sleep(2); app.typeText("开头"); sleep(2); XCTAssertTrue(book("开头").exists); XCTAssertFalse(title("开头").exists)
+        let t = title().frame; pen(t.midX, t.midY); sleep(2); app.typeText("蚊子和鹤"); sleep(2); XCTAssertTrue(title("蚊子和鹤").exists); app.typeText("\n"); sleep(2); app.typeText("开头"); sleep(2); XCTAssertTrue(book("开头").exists); XCTAssertFalse(title("开头").exists)
         swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
         // 四种样子各拍一张；静着不画
         for f in ["scroll", "sutra", "bound", "page"] {
@@ -1013,16 +1025,16 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(bad, [])
     }
 
-    /// 沉浸里点一下就出批注：屏幕上中下、横排竖排、点得快点得慢、切过繁简、连着滑过两章、重开以后，都一样
+    /// 长按就出批注：屏幕上中下、横排竖排、按得长按得短、切过繁简、连着滑过两章、重开以后，都一样
     func testTap() {
         var bad: [String] = []
         // 点这里，纸条该出来；出来就收掉
-        func poke(_ w: String, _ y: CGFloat, _ hold: TimeInterval = 0) {
-            let c = at(0.5, y), was = probe; hold == 0 ? c.tap() : c.press(forDuration: hold); let ok = slip.waitForExistence(timeout: 6)
+        func poke(_ w: String, _ y: CGFloat, _ hold: TimeInterval = 0.8) {
+            let c = at(0.5, y), was = probe; c.press(forDuration: hold); let ok = slip.waitForExistence(timeout: 6)
             if !ok { bad.append(w + " 点 \(y) 按 \(hold)"); print("没出批注", w, y, hold, was, probe); shot("t-没出-\(bad.count)"); if probe[1] == "w" { swipe(at(0.5, 0.35), at(0.5, 0.3)); sleep(3) }; return }
             if app.buttons["好了"].exists { app.buttons["好了"].tap() } else { at(0.5, 0.2).tap() }; sleep(2); if slip.exists { at(0.5, 0.2).tap(); sleep(2) }
         }
-        func all(_ w: String) { for y in [0.22, 0.5, 0.78] { poke(w, y) }; for d in [0.2, 0.28, 0.4] { poke(w, 0.5, d) } }
+        func all(_ w: String) { for y in [0.22, 0.5, 0.78] { poke(w, y) }; for d in [0.6, 1.4] { poke(w, 0.5, d) } }
         func enter() { app.buttons["沉浸阅读"].tap(); sleep(3); XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 10)) }
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "x-连着读.txt"]; app.launch()
         XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4)
@@ -1042,6 +1054,41 @@ final class WordUITests: XCTestCase {
             enter(); for y in [0.22, 0.5, 0.78] { poke("切繁简 \(n)", y) }; app.buttons["离开沉浸阅读"].tap(); sleep(2)
         }
         XCTAssertEqual(bad, [])
+    }
+
+    /// 手势：点一下选中一个词，两头有把手，菜单能扩到整句整段；长按批注，按着拖圈一截；点两下落笔。
+    /// 横排竖排、平时和沉浸，各走一遍；再加自己写的字
+    func testHands() {
+        func seen(_ w: String) { XCTAssertTrue(item("翻译").waitForExistence(timeout: 6), "没出菜单 " + w); XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "把手-头").firstMatch.exists, "没有把手 " + w) }
+        func gone() -> Bool { for _ in 0..<6 { if !item("翻译").exists, !app.descendants(matching: .any).matching(identifier: "把手-头").firstMatch.exists { return true }; sleep(1) }; return false }
+        func grip(_ e: Bool) -> XCUICoordinate { app.descendants(matching: .any).matching(identifier: e ? "把手-尾" : "把手-头").firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+        for f in ["page", "scroll"] { for calm in [false, true] {
+            let w = (f == "page" ? "横排" : "竖排") + (calm ? "-沉浸" : "-平时"), flat = f == "page"
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "duobao", "paper-new", f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6)
+            if calm { app.buttons["沉浸阅读"].tap(); sleep(4) }
+            let b = book("元丰六年").frame, p = flat ? CGPoint(x: b.minX + 150, y: b.minY + 20) : CGPoint(x: b.maxX - 18, y: b.minY + 90), old = book("元丰六年").label
+            // 点一下：选中，不起键盘；点别处收起
+            tap(p.x, p.y); seen(w); shot("u-\(w)-1-选中"); XCTAssertFalse(app.keyboards.firstMatch.exists); XCTAssertEqual(probe[1], "r")
+            at(0.5, 0.16).tap(); XCTAssertTrue(gone(), "没收起来 " + w)
+            // 整句、拖把手、拷贝
+            tap(p.x, p.y); seen(w); XCTAssertTrue(choose("整句"), w); sleep(1); shot("u-\(w)-2-整句"); grip(true).press(forDuration: 0.1, thenDragTo: grip(true).withOffset(flat ? CGVector(dx: -60, dy: 0) : CGVector(dx: 0, dy: -60)), withVelocity: 120, thenHoldForDuration: 0.2); sleep(2); shot("u-\(w)-3-拖过把手"); XCTAssertTrue(choose("拷贝"), w); XCTAssertTrue(gone())
+            // 请 AI 改的那一排还在
+            tap(p.x, p.y); seen(w); XCTAssertTrue(choose("升级"), w); XCTAssertTrue(app.buttons["白话"].waitForExistence(timeout: 5), "没有升级的那一排 " + w); shot("u-\(w)-4-升级"); at(0.5, 0.16).tap(); XCTAssertTrue(gone())
+            // 长按：批这一句；按着拖，圈一截再批
+            hold(p.x, p.y); XCTAssertTrue(slip.waitForExistence(timeout: 8), "长按没出批注 " + w); _ = app.keyboards.firstMatch.waitForExistence(timeout: 15); sleep(1); app.typeText("记一笔"); sleep(2); shot("u-\(w)-5-批注"); app.buttons["好了"].tap(); sleep(2); XCTAssertTrue(mark("记一笔").exists, "没有记号 " + w); XCTAssertEqual(book("元丰六年").label, old, "批注动了原文")
+            hold(p.x, p.y); XCTAssertTrue(slip.waitForExistence(timeout: 8)); XCTAssertTrue(app.buttons["删掉"].exists, "没翻出原来写的"); app.buttons["删掉"].tap(); sleep(2)
+            let o = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)); o.press(forDuration: 0.8, thenDragTo: o.withOffset(flat ? CGVector(dx: 70, dy: 0) : CGVector(dx: 0, dy: 70)), withVelocity: 120, thenHoldForDuration: 0.3); XCTAssertTrue(slip.waitForExistence(timeout: 8)); sleep(1); shot("u-\(w)-6-圈一截"); print("手势 圈的", w, app.staticTexts["批的哪一句"].label); XCTAssertLessThan(app.staticTexts["批的哪一句"].label.count, 9); app.buttons["好了"].tap(); sleep(2)
+            // 点两下：落笔
+            pen(p.x, p.y); XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "点两下没落笔 " + w); XCTAssertFalse(item("翻译").exists, "落笔了还有菜单"); sleep(2); app.typeText("月光"); sleep(3); shot("u-\(w)-7-落笔"); XCTAssertEqual(probe[1], "w")
+            // 写着的时候点别处：写完了，也不选字
+            at(0.5, 0.16).tap(); sleep(2); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r", "没写完 " + w); XCTAssertFalse(item("翻译").exists)
+            // 自己写的字：一样点一下选中
+            if !calm { let m = app.staticTexts.matching(identifier: "mine").firstMatch.frame; tap(m.midX, m.midY); seen(w + " 自己的字"); shot("u-\(w)-8-自己的字"); at(0.5, 0.16).tap(); XCTAssertTrue(gone()) }
+        } }
+        // 翻译、分享各开一次
+        let b = book("元丰六年").frame; tap(b.maxX - 18, b.minY + 90); XCTAssertTrue(choose("翻译")); sleep(5); shot("u-翻译")
+        // 用过旧版的，头一回打开说一声
+        app.terminate(); app.launchArguments = ["-fakeAI", "-greet"]; app.launch(); sleep(5); shot("u-换了手势"); XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '手势换了'")).firstMatch.exists)
     }
 
     // MARK: 书里的图、注释、表格
@@ -1087,7 +1134,7 @@ final class WordUITests: XCTestCase {
         app.scrollViews["细看"].doubleTap(); sleep(2); shot("77-放大")
         app.buttons["回到书里"].tap(); sleep(2)
         // 图后面照样写字
-        let c = book("图一").frame; tap(c.midX, c.midY); sleep(1); write("图也看见了"); shot("78-图下面写字")
+        let c = book("图一").frame; pen(c.midX, c.midY); sleep(1); write("图也看见了"); shot("78-图下面写字")
         swipe(at(0.5, 0.3), at(0.5, 0.2)); sleep(2)
         // 第二回：表格、长图、矢量图
         chapter(2); shot("80-表格-page")

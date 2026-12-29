@@ -39,13 +39,13 @@ struct RootView: View {
                 Banner(text: desk.tug ?? desk.note)
                 Spacer(minLength: 0)
                 // 第一次的提示放在下面，不压住题目
-                Banner(text: desk.hint && desk.note == nil && !desk.picking && !desk.writing ? "左右滑是读，点一下就写，上下滑换一篇" : nil).padding(.bottom, 12)
+                Banner(text: desk.hint && desk.note == nil && !desk.picking && !desk.writing ? "左右滑是读，点两下就写，长按批注，上下滑换一篇" : nil).padding(.bottom, 12)
                 Dock(desk: desk).environment(\.patched, Multiverse.material(desk.universe.material).dim)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }
-        .statusBarHidden()
+        .statusBarHidden().task { desk.greet() }
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
         .animation(Motion.ui(.easeOut(duration: 0.18)), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
@@ -54,6 +54,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $desk.rubbing) { RubberView(into: desk.rubInto) { desk.gotRubbing($0) } }
         .onOpenURL { desk.open(file: $0) }
         .translationTask(desk.asking) { await desk.translate($0) }
+        .translationPresentation(isPresented: $desk.translating, text: desk.foreign)
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
