@@ -346,7 +346,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func greet() {
         let d = UserDefaults.standard, args = ProcessInfo.processInfo.arguments; defer { d.set(true, forKey: "gestures") }
         guard !hint, !args.contains("-fresh"), !d.bool(forKey: "gestures") || args.contains("-greet") else { return }
-        say("手势换了：点一下选字，长按批注，点两下写字")
+        say("手势换了：点一下选字，长按批注，点两下写字", 10)
     }
     private func seen() { if hint { hint = false; UserDefaults.standard.set(true, forKey: "hintSeen") } }
 
@@ -1859,11 +1859,11 @@ final class Desk: NSObject, UITextViewDelegate {
         placePen()
     }
 
-    func say(_ s: String) {
+    func say(_ s: String, _ t: Double? = nil) {
         note = s
         noteTimer?.cancel()
         noteTimer = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(max(3.5, 1.5 + Double(s.count) * 0.2)))      // 长的多留一会儿，读得完
+            try? await Task.sleep(for: .seconds(t ?? max(3.5, 1.5 + Double(s.count) * 0.2)))      // 长的多留一会儿，读得完
             if !Task.isCancelled { self?.note = nil }
         }
     }
