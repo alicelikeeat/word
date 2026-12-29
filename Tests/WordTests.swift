@@ -15,7 +15,7 @@ final class WordTests: XCTestCase {
     func testEveryFaceIsInstalledAndDraws() {
         for f in Multiverse.faces {
             let font = f.font(20)
-            if !["", "rounded"].contains(f.ps) { XCTAssertEqual(font.fontName, f.ps, f.name) }
+            if !["", "rounded"].contains(f.ps) { XCTAssertTrue(font.fontName.hasPrefix(f.ps), "\(f.name) \(font.fontName)") }          // 三家体的名字后面还带着三个角的取值
             let c = Array("天地玄黄，abc 123。\n第二行")
             let l = Layout.seg(c, face: f, style: .print)
             XCTAssertEqual(l.carets.count, c.count + 1, f.name)
@@ -845,7 +845,7 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(s.cells.count, 15); XCTAssertEqual(s.along, 1)
         XCTAssertGreaterThan(zip(want, got).filter { a, b in a == b || a.applyingTransform(StringTransform("Hant-Hans"), reverse: false) == b }.count, 9)
         let near = s.near(want); print("最像的", near)
-        XCTAssertEqual(near.count, 15); XCTAssertEqual(near.first, "DuobaoKai-Regular")      // 同是颜真卿写的，头一个就该认出多宝颜楷
+        XCTAssertEqual(near.count, 16); XCTAssertEqual(near.first, "DuobaoKai-Regular")      // 同是颜真卿写的，头一个就该认出多宝颜楷
         let id = try Foundry.keep(s.cells.indices.compactMap { s.mark($0, want[$0]) }, near: near, name: "颜勤礼碑", into: nil), f = Multiverse.face(id)
         XCTAssertEqual(f.name, "颜勤礼碑"); XCTAssertEqual(Foundry.rubbed(id)?.marks.count, 15)
         let l = Layout.seg(Array("積德，今天有風"), face: f, style: .mine)
