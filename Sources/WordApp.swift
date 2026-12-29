@@ -75,21 +75,21 @@ struct RootView: View {
 enum Kit {
     static func font(_ size: CGFloat) -> Font { .custom(Face.kai, size: size) }
     /// 穿着哪一身主题；纸就是空的
-    @MainActor static var look: Theme.Look? { get { Wardrobe.shared.look } set { Wardrobe.shared.look = newValue } }
-    @MainActor private static var tones: Theme.Look.Tones? { look?.tones }
+    static var look: Theme.Look? { get { Wardrobe.shared.look } set { Wardrobe.shared.look = newValue } }
+    private static var tones: Theme.Look.Tones? { look?.tones }
     static func hex(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
     static let sumi = Color(red: 0.17, green: 0.16, blue: 0.15), cinnabar = Color(red: 0.66, green: 0.20, blue: 0.14)
     /// 字、要紧的字、细线和框。纸上是墨和朱砂；黄金里控件都用墨色或象牙色，只有细线是金的
-    @MainActor static var ink: Color { tones.map { hex($0.ink) } ?? sumi }
-    @MainActor static var red: Color { tones.map { hex($0.mine) } ?? cinnabar }
+    static var ink: Color { tones.map { hex($0.ink) } ?? sumi }
+    static var red: Color { tones.map { hex($0.mine) } ?? cinnabar }
     /// 纸上的记号：光标、把手、批注底下那一道。黄金里是金的
-    @MainActor static func sign(_ was: UIColor) -> UIColor { tones.map { UIColor(hex($0.mark)) } ?? was }
-    @MainActor static var line: Color { tones.map { hex($0.mark) } ?? cinnabar }
+    static func sign(_ was: UIColor) -> UIColor { tones.map { UIColor(hex($0.mark)) } ?? was }
+    static var line: Color { tones.map { hex($0.mark) } ?? cinnabar }
     static let paper: UIImage = Photos.image(Library.folder.appending(path: "paper-new/base.jpg")).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
 }
 
 /// 眼前这一身。放在一处，界面上哪里用到颜色，换主题时哪里就跟着换
-@MainActor @Observable final class Wardrobe { static let shared = Wardrobe(); var look: Theme.Look? }
+@Observable final class Wardrobe { static let shared = Wardrobe(); var look: Theme.Look? }
 
 /// 一张裁好的新纸，放在卷子上面。黄金里是一块素净的面板：漆只有上沿一线金，素没有边
 struct Sheet: ViewModifier {
