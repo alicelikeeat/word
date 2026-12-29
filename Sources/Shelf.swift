@@ -12,6 +12,8 @@ struct BookCard: Codable, Equatable, Identifiable {
         var mine = 0
         /// 这一页批了几处；空的是还没数过
         var glosses: Int?
+        /// EPUB 自己带着的纸书页码
+        var folios: [Folio.Mark]?
     }
     var id: String
     var title: String, author: String, kind: String
@@ -150,9 +152,10 @@ enum Shelf {
             var c = BookCard(id: id, title: d.title, author: d.author, kind: d.kind, pages: [], tidied: tidy, things: d.things.count, cover: d.cover)
             try carry(d, to: id)
             for (k, ch) in d.chapters.enumerated() {
-                let first = c.pages.count
+                let first = c.pages.count, parts = cut(ch.lines, shape)
+                let folios = ch.folios.isEmpty || woven[k] != nil ? [] : Folio.share(ch.folios, parts.map { $0.reduce(0) { $0 + Folio.weigh($1) } })
                 var made: [[SavedSeg]] = []
-                for (i, lines) in cut(ch.lines, shape).enumerated() {
+                for (i, lines) in parts.enumerated() {
                     // 书前面没有题目的那一页，写书名
                     let title = i > 0 ? "" : ch.title.isEmpty ? c.name : ch.title.replacingOccurrences(of: "·", with: "・")       // 题目里的 · 留给作者
                     var raw = Leaf(segs: segs(lines))
@@ -161,7 +164,7 @@ enum Shelf {
                     var good = raw, count = Tidy.Count()
                     if tidy { good.segs = self.tidy(raw.segs, shape, &count); try write(raw, file(id, n, before: true)) }
                     try write(good, file(id, n)); made.append(good.segs)
-                    c.pages.append(.init(title: ch.title.isEmpty ? "书前" : ch.title, part: ch.part, more: i > 0, count: lines.reduce(0) { $0 + $1.filter { !$0.isWhitespace && !Things.special($0) }.count }))
+                    c.pages.append(.init(title: ch.title.isEmpty ? "书前" : ch.title, part: ch.part, more: i > 0, count: lines.reduce(0) { $0 + Folio.weigh($1) }, folios: folios.isEmpty ? nil : folios[i]))
                 }
                 if let w = woven[k] {
                     c.twins = true

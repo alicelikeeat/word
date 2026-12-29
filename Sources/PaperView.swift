@@ -698,6 +698,33 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     // 文章还空着的地方：题目，和末尾接着写的地方。淡淡两个字，不是纸上的字
     private var blanks: [UILabel] = []
+    // MARK: 页码
+
+    /// 印在纸的最下面：小、淡，用书里的字，墨色跟着字的材质走。白页是数字，经折和线装是汉字，手卷本来没有页，更淡
+    private let folio = UILabel()
+    private var printed: (text: String, look: String)?
+    func imprint(_ t: String?) {
+        guard let s = here, let t else {
+            if folio.superview != nil, folio.alpha > 0, !folio.isHidden { UIView.animate(withDuration: Motion.fade(0.2)) { self.folio.alpha = 0 } completion: { _ in if self.folio.alpha == 0 { self.folio.isHidden = true } } }
+            printed = nil; return
+        }
+        let u = s.universe, look = "\(u.face)\(u.material)\(u.skin ?? "")\(u.at.name)\(s.form.rawValue)\(u.latin ?? "")\(bounds.size)"
+        guard printed?.text != t || printed?.look != look else { return }
+        let first = printed == nil || printed?.look != look; printed = (t, look)
+        if folio.superview == nil { folio.isUserInteractionEnabled = false; folio.textAlignment = .center; folio.isAccessibilityElement = true; folio.accessibilityIdentifier = "页码"; folio.accessibilityTraits = .staticText; insertSubview(folio, at: 0) }
+        let m = Multiverse.material(u.material), k = Skin.find(u.skin), chalk = m.pure && m.dark && k.map { [3, 20, 22].contains($0.craft) } == true
+        let c = Maker.deep(chalk ? m.text : k?.text ?? m.text, on: m.base, 7, depth: m.depth), han = s.form == .sutra || s.form == .bound
+        var f = Multiverse.body(Multiverse.face(u.face)); f.spot = u.at
+        let size: CGFloat = han ? 12 : 12.5, latin = Latin.find(u.latin ?? Latin.pairs[f.id]).flatMap { l in UIFont(name: Latin.find(l.body)?.ps ?? l.ps, size: size * CGFloat(l.k)) }
+        let words = han ? Int(t).map(Folio.chinese) ?? t : t, ink = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: s.form == .scroll ? 0.42 : 0.62)
+        let text = NSAttributedString(string: s.form == .page ? "·  \(words)  ·" : words, attributes: [.font: han ? f.font(size) : latin ?? f.font(size), .foregroundColor: ink, .kern: han ? 3 : 0.6])
+        // 停在印章和横条中间
+        folio.frame = CGRect(x: bounds.midX - 80, y: bounds.height - max(9, safeAreaInsets.bottom * 0.74) - 10, width: 160, height: 20)
+        folio.accessibilityLabel = "第 \(t) 页"
+        if first || folio.isHidden { folio.attributedText = text; folio.isHidden = false; UIView.animate(withDuration: Motion.fade(0.25)) { self.folio.alpha = 1 } }
+        else { folio.alpha = 1; UIView.transition(with: folio, duration: Motion.fade(0.3), options: [.transitionCrossDissolve, .beginFromCurrentState]) { self.folio.attributedText = text } }
+    }
+
     private func placeEmpty() {
         var want: [(String, CGRect, CGFloat, Bool, UIColor, Int)] = []
         for s in board.scrolls where !isFar && (s.index == here?.index) {
@@ -1340,7 +1367,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     e.accessibilityCustomActions = [act("往前挪") { $0.shift(b.seg, by: -1) }, act("往后挪") { $0.shift(b.seg, by: 1) }, act("揭下来") { $0.peelOff(b.seg) }]
                 }
                 return e
-            } + extras + (desk?.penElement.map { [$0 as Any] } ?? []) + grips.filter { !$0.isHidden }
+            } + extras + (desk?.penElement.map { [$0 as Any] } ?? []) + (grips + [folio]).filter { !$0.isHidden && $0.superview != nil }
         }
         set {}
     }

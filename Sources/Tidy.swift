@@ -312,4 +312,6 @@ struct Chapter: Equatable, Codable {
     var title: String
     var part: String? = nil
     var lines: [String] = []
+    /// 纸书的页码从这一章的第几个字开始
+    var folios: [Folio.Mark] = []
 }

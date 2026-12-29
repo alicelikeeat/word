@@ -1669,7 +1669,44 @@ final class Desk: NSObject, UITextViewDelegate {
         if writing { placePen() }
         syncUniverse()
         if moving != view.moving { moving = view.moving }
+        turnFolio(still)
         if still { frames = view.frames; save() }
+    }
+
+    // MARK: 页码
+
+    /// 眼前这一页在纸书上是第几页；短稿、远看、写着字、下面开着纸条的时候没有
+    private(set) var folio: String?
+    @ObservationIgnored private var paces: [String: Int] = [:]
+    @ObservationIgnored private var looked: CFTimeInterval = 0
+    private func turnFolio(_ still: Bool) {
+        // 滑着的时候一秒看十回就够了
+        let t = CACurrentMediaTime(); guard still || t - looked > 0.1 else { return }
+        looked = t
+        let n = pageNow(); if n != folio { folio = n }
+        let busy = far || writing || picking || contents || taking || tidied != nil || noting != nil || arrival != nil || choice?.done == true || folding != nil
+        view.imprint( busy ? nil : n)
+    }
+    private func pageNow() -> String? {
+        guard !view.isFar, let i = paper.streams.firstIndex(where: { $0.id == view.current }), let sc = view.board.scroll(view.current) else { return nil }
+        let st = paper.streams[i], flat = sc.form.flat
+        guard let at = view.place(CGPoint(x: view.bounds.midX, y: view.bounds.height * (flat ? 0.45 : 0.4)))?.point, case let hit = view.board.hit(at, in: st.id) else { return nil }
+        var seg = st.segs.last?.id ?? 0, k = Int.max
+        if case .char(let s, let n) = hit { seg = s; k = n } else if case .source(let s) = hit { seg = s; k = 0 }
+        guard let g = st.segs.firstIndex(where: { $0.id == seg }) else { return nil }
+        let own = st.book == nil, page = st.segs[g].page
+        // 书里只数书上的字：自己写在行间的不占页
+        func count(_ s: Seg) -> Bool { own || s.page == page && s.ink == .print }
+        let here = count(st.segs[g]) ? Folio.weigh(st.segs[g].chars.prefix(k)) : 0, before = st.segs[..<g].reduce(0) { $0 + (count($1) ? Folio.weigh($1.chars) : 0) }
+        if let id = st.book {
+            guard let c = book?.id == id ? book : Shelf.card(id) else { return nil }
+            let pace = paces[id] ?? { let p = Folio.pace(Shelf.leaf(id, min(1, c.pages.count - 1))?.segs.map(\.text).joined() ?? ""); paces[id] = p; return p }()
+            guard c.pages.count > 1 || c.count > pace else { return nil }
+            return Folio.label(c.pages, page, before + here, pace: pace)
+        }
+        // 自己写的：够得上一页多，才有页码
+        let all = st.segs.reduce(0) { $0 + Folio.weigh($1.chars) }, pace = Folio.pace(st.segs.flatMap(\.chars))
+        return all > pace ? String((before + here) / pace + 1) : nil
     }
 
     // MARK: 成稿

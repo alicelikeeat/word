@@ -312,6 +312,9 @@ enum Reader {
         var marks: [Mark] = []
         if let nav = items.values.first(where: { $0.props.split(separator: " ").contains("nav") })?.href, let d = try? z.read(nav) { marks = navigation(d, nav) }
         if marks.isEmpty, let n = ncx.flatMap({ items[$0]?.href }) ?? items.values.first(where: { $0.kind == "application/x-dtbncx+xml" })?.href, let d = try? z.read(n) { marks = contents(d, n) }
+        // 纸书的页码：EPUB 3 写在 nav 里，EPUB 2 写在 toc.ncx 里
+        var leaves: [Mark] = []
+        for h in [items.values.first(where: { $0.props.split(separator: " ").contains("nav") })?.href, ncx.flatMap({ items[$0]?.href })] where leaves.isEmpty { if let h, let d = try? z.read(h) { leaves = paper(d, h) } }
         // 先把每个文件拆成一段段，图和注释占着位置；spine 里标了 linear=no 的多半是注释，正文读完了再说
         var pages: [Page] = [], at: [String: Int] = [:]
         func add(_ href: String, _ main: Bool) {
@@ -332,10 +335,11 @@ enum Reader {
             if b.cover == b.things.count { b.things.append(Thing(kind: .figure, file: n, w: s.w, h: s.h)); b.source = Source { try z.read($0) } }
         }
         // 目录里有子目的那一条，是下面几章的卷名
-        var all: [Markup.Block] = [], heads: [Int: Mark] = [:]
+        var all: [Markup.Block] = [], heads: [Int: Mark] = [:], sheets: [Int: String] = [:]
         for p in pages where p.main {
             let bs = p.blocks.map { x -> Markup.Block in var x = x; if x.quote, !Things.only(x.text) { x.text = String(Things.quote) + x.text }; return x }, from = all.count
             all += bs
+            for m in leaves where m.file == p.href { if let a = m.anchor, let at = bs.firstIndex(where: { $0.mark == a }) ?? bs.firstIndex(where: { $0.ids.contains(a) }) { sheets[from + at] = m.title } else if m.anchor == nil, !bs.isEmpty { sheets[from] = m.title } }
             for m in marks where m.file == p.href {
                 let at = m.anchor.flatMap { a in bs.firstIndex { $0.mark == a } ?? bs.firstIndex { $0.ids.contains(a) } } ?? 0
                 if heads[from + at] == nil || heads[from + at]!.part == nil && m.part != nil { heads[from + at] = m }      // 卷名和头一章在同一处，听那一章的
@@ -349,10 +353,12 @@ enum Reader {
             let d = divide(all.map { Markup.Block(level: $0.level, text: $0.text) }, stem, rich: true)
             if d.chapters.count > heads.count || heads.isEmpty { b.chapters = d.chapters; if b.title.isEmpty { b.title = d.title }; return b }
         }
-        var cur = Chapter(title: ""), left = ""
+        var cur = Chapter(title: ""), left = "", weight = 0, counted = 0
         func push() { if !cur.lines.allSatisfy(Tidy.blank) { b.chapters.append(cur) } }
         for (i, x) in all.enumerated() {
-            if let m = heads[i] { push(); cur = Chapter(title: m.title, part: m.part); left = key(m.title) }
+            if let m = heads[i] { push(); cur = Chapter(title: m.title, part: m.part); left = key(m.title); weight = 0; counted = 0 }
+            while counted < cur.lines.count { weight += Folio.weigh(cur.lines[counted]); counted += 1 }
+            if let l = sheets[i] { cur.folios.removeAll { $0.at == weight }; cur.folios.append(.init(at: weight, label: l)) }
             // 正文开头又写了一遍题目，可能分成两行写。题目上带着的图和注释留下来，放到正文头上
             let t = key(x.text), keep = String(x.text.filter { Things.index($0) != nil })
             func rest() { if !keep.isEmpty { cur.lines.append(keep) } }
@@ -497,6 +503,33 @@ enum Reader {
             }
         }
         return out
+    }
+
+    /// 纸书的页码：nav 里的 page-list，或者 toc.ncx 里的 pageList
+    private static func paper(_ d: [UInt8], _ from: String) -> [Mark] {
+        var out: [Mark] = [], on = false, href: String?, text = "", inText = false
+        func add() {
+            let t = Tidy.trim(text), p = (href ?? "").split(separator: "#", maxSplits: 1).map(String.init)
+            if let f = p.first, !t.isEmpty, t.count <= 8 { out.append(Mark(title: t, part: nil, file: resolve(f, from: from), anchor: p.count > 1 ? p[1].removingPercentEncoding ?? p[1] : nil)) }
+            href = nil; text = ""
+        }
+        Markup.scan(d) { e in
+            switch e {
+            case .open(let n, let a):
+                if n == "nav" { on = (a["epub:type"] ?? "").contains("page-list") || (a["role"] ?? "").contains("doc-pagelist") }
+                if n == "pagelist" { on = true }
+                guard on else { return }
+                if n == "a" { href = a["href"]; text = ""; inText = true }
+                if n == "text" { text = ""; inText = true }
+                if n == "content" { href = a["src"] }
+            case .close(let n):
+                if on, n == "a" || n == "pagetarget" { add(); inText = false }
+                if n == "text" { inText = false }
+                if n == "nav" || n == "pagelist" { on = false }
+            case .text(let t): if on, inText { text += t }
+            }
+        }
+        return out.count >= 3 ? out : []
     }
 
     /// EPUB 2 的目录：toc.ncx
