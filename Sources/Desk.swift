@@ -266,7 +266,7 @@ final class Desk: NSObject, UITextViewDelegate {
             paper.load(p)
             if p.version > 1, let y = p.lastY { start = Int(y) }
         } else { Texts.fill(paper) }
-        if args.contains("-fresh") { hint = true }
+        if args.contains("-fresh") { hint = true; for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("spot") { UserDefaults.standard.removeObject(forKey: k) } }
         #if DEBUG
         // 测试用：把样书放进 Word 文件夹
         if let i = args.firstIndex(of: "-samples"), i + 1 < args.count { FilePicker.samples(from: URL(fileURLWithPath: args[i + 1])) }
