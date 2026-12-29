@@ -23,18 +23,31 @@ extension Kit {
 
 /// 贴着屏幕的一层，不挡手：素是绕书一圈的金边，漆是左上一片很远的反光。
 /// 只在读到的地方、光的位置、键盘变了的时候画，停住就一帧都不画
-struct Gilt: View, Animatable {
-    let look: Theme.Look
-    /// 整本书读到几成；光走到哪里；键盘占多高；屏幕的圆角
-    var read: Double, light: Double, keyboard: CGFloat = 0, corner: CGFloat = 55
-    nonisolated var animatableData: CGFloat { get { keyboard } set { keyboard = newValue } }
+struct Gilt: View {
+    let desk: Desk, look: Theme.Look
     var body: some View {
         if look.su {
-            Canvas(opaque: false, rendersAsynchronously: false) { g, size in draw(g, size) }.allowsHitTesting(false).accessibilityHidden(true)
+            // 滑的时候只有那道光在走，所以光单独一层，金边和影子不跟着重画
+            let q = Self.corner, r = desk.gone, up = desk.raised
+            ZStack {
+                GiltEdge(part: .band, dark: look.dark, read: r, light: 0, keyboard: up, corner: q)
+                GiltEdge(part: .beam, dark: look.dark, read: r, light: desk.glow, keyboard: up, corner: q)
+                GiltEdge(part: .lines, dark: look.dark, read: r, light: 0, keyboard: up, corner: q)
+            }.allowsHitTesting(false).accessibilityHidden(true)
         } else if look.ground == .theme {
             RadialGradient(colors: [Color(red: 0.075, green: 0.062, blue: 0.055), .clear], center: UnitPoint(x: 0.12, y: 0.02), startRadius: 0, endRadius: 520).blendMode(.plusLighter).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
+}
+
+/// 金边的一层：金和影子，走着的那道光，一叠纸的细线
+struct GiltEdge: View, Animatable {
+    enum Part { case band, beam, lines }
+    let part: Part, dark: Bool
+    /// 整本书读到几成；光走到哪里；键盘占多高；屏幕的圆角
+    var read: Double, light: Double, keyboard: CGFloat = 0, corner: CGFloat = 55
+    nonisolated var animatableData: CGFloat { get { keyboard } set { keyboard = newValue } }
+    var body: some View { Canvas(opaque: false, rendersAsynchronously: false) { g, size in draw(g, size) } }
 
     /// 金边里外两条线：k 是 0 在外、1 在里，中间是一叠纸的一道道细线
     private func ring(_ k: CGFloat, _ size: CGSize) -> Path {
@@ -45,28 +58,32 @@ struct Gilt: View, Animatable {
         return Path(roundedRect: box, cornerRadii: RectangleCornerRadii(topLeading: top, bottomLeading: low, bottomTrailing: low, topTrailing: top), style: .continuous)
     }
     private func draw(_ g: GraphicsContext, _ size: CGSize) {
-        let page = ring(1, size), high = size.height - keyboard, heart = CGPoint(x: size.width / 2, y: high / 2)
+        let page = ring(1, size), high = size.height - keyboard, heart = CGPoint(x: size.width / 2, y: high / 2), whole = Path(CGRect(origin: .zero, size: size))
+        var r = g, band = ring(0, size); band.addPath(page); r.clip(to: band, style: FillStyle(eoFill: true))
+        let a = Double(atan2(high / 2, size.width / 2)) / .pi / 2, k = 0.25 - a
+        switch part {
+        case .band:
         // 书页压在金边上的一点影子，只往里落，右边和下边深一点
-        if !look.dark {
+        if !dark {
             var s = g; s.clip(to: page); s.addFilter(.shadow(color: Color(red: 0.36, green: 0.25, blue: 0.10).opacity(0.20), radius: 7, x: -2, y: -1))
             var frame = Path(CGRect(x: -60, y: -60, width: size.width + 120, height: high + 120)); frame.addPath(page); s.fill(frame, with: .color(Kit.hex(0x8A6A34)), style: FillStyle(eoFill: true))
         }
-        var r = g, band = ring(0, size); band.addPath(page); r.clip(to: band, style: FillStyle(eoFill: true))
         // 四边明暗不一样，转角处连着过渡
-        let a = Double(atan2(high / 2, size.width / 2)) / .pi / 2, k = 0.25 - a
         let c = [0xE0B264, 0xC99A50, 0xB98A45, 0xD2A458].map(Kit.hex)
         let stops: [(Color, Double)] = [(c[0], 0), (c[0], k - 0.02), (c[1], k + 0.045), (c[1], 0.5 - k - 0.05), (c[2], 0.5 - k + 0.02), (c[2], 0.5 + k - 0.02), (c[3], 0.5 + k + 0.05), (c[3], 1 - k - 0.05), (c[0], 1 - k + 0.02), (c[0], 1)]
-        let whole = Path(CGRect(origin: .zero, size: size))
         r.fill(whole, with: .conicGradient(Gradient(stops: stops.map { .init(color: $0.0, location: min(1, max(0, $0.1))) }), center: heart, angle: .degrees(-90)))
+        case .beam:
         // 一道光，从上面拐过圆角往下走
         let at = k * 0.55 + (0.5 - k * 1.2) * min(1, max(0, light)), glow = Kit.hex(0xFFDB98), peak = Kit.hex(0xFFF7E2)
         let beam: [Gradient.Stop] = [.init(color: glow.opacity(0), location: 0), .init(color: glow.opacity(0.75), location: 0.07), .init(color: peak, location: 0.12), .init(color: glow.opacity(0.75), location: 0.17), .init(color: glow.opacity(0), location: 0.24), .init(color: glow.opacity(0), location: 1)]
         r.fill(whole, with: .conicGradient(Gradient(stops: beam), center: heart, angle: .radians(-.pi / 2 + at * 2 * .pi - 0.75)))
+        case .lines:
         // 一叠纸
         for (t, o, bright) in [(0.18, 0.30, false), (0.36, 0.20, true), (0.52, 0.26, false), (0.70, 0.22, true), (0.86, 0.26, false)] {
             r.stroke(ring(CGFloat(t), size), with: .color((bright ? Kit.hex(0xFFECBE) : Kit.hex(0x5C3A10)).opacity(o)), lineWidth: 0.5)
         }
-        g.stroke(page, with: .color(look.dark ? .black.opacity(0.55) : Kit.hex(0x54360E).opacity(0.42)), lineWidth: 0.6)
+        g.stroke(page, with: .color(dark ? .black.opacity(0.55) : Kit.hex(0x54360E).opacity(0.42)), lineWidth: 0.6)
+        }
     }
 }
 

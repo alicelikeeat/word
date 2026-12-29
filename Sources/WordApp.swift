@@ -36,7 +36,7 @@ struct RootView: View {
     var body: some View {
         ZStack {
             PaperHost(desk: desk).ignoresSafeArea().ignoresSafeArea(.keyboard)
-            if let l = desk.look { Gilt(look: l, read: desk.gone, light: desk.glow, keyboard: desk.raised, corner: Gilt.corner).ignoresSafeArea().ignoresSafeArea(.keyboard)
+            if let l = desk.look { Gilt(desk: desk, look: l).ignoresSafeArea().ignoresSafeArea(.keyboard)
                 // 面板打开时，书页和金边一起暗下去
                 Color.black.opacity(desk.shaded ? (l.dark ? 0.46 : 0.12) : 0).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true).animation(Motion.ui(.easeOut(duration: 0.3)), value: desk.shaded)
             }
