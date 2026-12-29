@@ -64,6 +64,6 @@ struct Skin: Identifiable, Hashable {
         // quiet：主题里只有题目是金的，正文和自己写的照底子的墨色或象牙色
         let small = quiet ? nil : s
         return [SIMD4(s?.c1 ?? .zero, s.map { Float($0.craft) } ?? -1), SIMD4(s?.c2 ?? .zero, g.map { Float($0.kind) } ?? (m.pure ? -2 : -1)), g?.look ?? SIMD4(0, 1, 0, 0), g?.temper ?? m.temper,
-                SIMD4(ink(chalk ? m.text : small?.text ?? m.text), Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(ink(chalk ? m.note : small?.mine ?? m.mine), s?.stone == true ? blaze : 0)]
+                SIMD4(ink(chalk ? m.text : small?.text ?? m.text), Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(ink(chalk ? m.note : small?.mine ?? m.mine), quiet && s?.stone != true ? -1 : s?.stone == true ? blaze : 0)]
     }
 }

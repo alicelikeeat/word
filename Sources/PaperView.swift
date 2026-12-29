@@ -209,7 +209,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func material(of c: Clip, _ st: Stream) -> String { Self.material(of: c, st.universe.shape) }
     private func slice(_ id: String) -> Int { stocked.firstIndex(of: Multiverse.moved[id] ?? id) ?? 0 }
 
-    private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
+    private var dark: Bool { Kit.look?.dark ?? (traitCollection.userInterfaceStyle == .dark) }          // 穿着黄金就看是素还是漆
 
     // MARK: 排字
 

@@ -55,6 +55,9 @@ static float3 floorColor(float3 pic, float look) { return gam(lin(pic) * (look >
 static bool pure(constant float4 *q) { return q[2].w > .5; }
 static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 || pure(q) ? 1. : mix(1., .74, u[2].z); }
 
+// 黄金主题里的记号：批注、AI 写的
+static float3 gilt(bool dark) { return dark ? float3(.890, .682, .353) : float3(.612, .427, .137); }
+
 // ---- 小字动的时候 ----
 // 正文滑进来，照它自己那门手艺做一遍，两秒多就静了。大字是一笔一笔做，小字只取那个意思：不离开自己那一格，字影一直在，动着也读得下去
 constant float BODY = 2.4;
@@ -160,7 +163,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     if (h[1].w > -.5 && i.ink != 2 && i.slip < .5) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
     if (pure(q)) rel = float3(1.);
     bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
-    float3 tone = ai ? q[3].rgb : i.slip < .5 && (worn || kind != 1 && kind != 3) ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
+    float3 tone = ai ? (h[5].w < -.5 ? gilt(q[3].w > .5) : q[3].rgb) : i.slip < .5 && (worn || kind != 1 && kind != 3) ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
 
     if (kind == 1 && !ai) {                                             // 泥金：厚处亮，薄处透出纸色；自己写的用泥银
         float e = saturate((a - .5 + .14 * fb * a * (1 - a) * 4.) / .44 + .5);
@@ -356,8 +359,9 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
             float a = saturate(.5 - d * px * .5), w = 1., t = u[1].y;
             if (t >= 0) { float g = (x1 - p.x + p.y * .15) / max(x1 - x0, 60.) - mix(-.3, 1.6, t); w += 1.6 * exp(-g * g * 22.); }
             float3 z = dark ? v + float3(.075, .070, .055) * w : v * (1 - float3(.075, .115, .160) * w);
+            bool gold = h[5].w < -.5; if (gold) z = mix(v, dark ? float3(1., .859, .596) : float3(.937, .851, .659), saturate((dark ? .19 : .60) * w));      // 黄金主题：圈起来的一句垫一层淡金
             v = mix(v, z, a);
-            float ln = saturate(1. - abs(d) * px * .6); v = mix(v, float3(.66, .27, .20), ln * .55 * (t >= 0 ? .4 : 1.));
+            float ln = saturate(1. - abs(d) * px * .6); if (!gold) v = mix(v, float3(.66, .27, .20), ln * .55 * (t >= 0 ? .4 : 1.));
         }
         col = mix(col, v * night(u, q), in); if (pure(q)) rough = 1. - in;
     }
