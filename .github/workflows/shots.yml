@@ -2,7 +2,6 @@ name: Theme shots
 # 只在这个试验分支上跑：真玻璃的小样，拍图和录像，不发布任何东西
 on: { push: { branches: [try/themes] } }
 permissions: { contents: read }
-concurrency: { group: themes, cancel-in-progress: true }
 jobs:
   shots:
     runs-on: macos-26
