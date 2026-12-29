@@ -1,7 +1,7 @@
 import XCTest
 /// 真的用手指去点，外面同时在录像
 final class Play: XCTestCase {
-    func shot(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/shots/\(n).png")) }
+    func shot(_ n: String) { print("@@T \(n) \(Date().timeIntervalSince1970)"); try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/shots/\(n).png")) }
     func run(_ d: String) {
         let app = XCUIApplication(); app.launchArguments = ["-dir", d, "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]; app.launch(); sleep(3); shot("\(d)-read")
         let s = app.scrollViews.firstMatch, p = s.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
