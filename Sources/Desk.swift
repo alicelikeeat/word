@@ -1744,22 +1744,25 @@ final class Desk: NSObject, UITextViewDelegate {
     private func pageNow() -> String? {
         guard !view.isFar, let i = paper.streams.firstIndex(where: { $0.id == view.current }), let sc = view.board.scroll(view.current) else { return nil }
         let st = paper.streams[i], flat = sc.form.flat
-        guard let at = view.place(CGPoint(x: view.bounds.midX, y: view.bounds.height * (flat ? 0.45 : 0.4)))?.point, case let hit = view.board.hit(at, in: st.id) else { return nil }
-        var seg = st.segs.last?.id ?? 0, k = Int.max
+        guard let at = view.place(CGPoint(x: view.bounds.midX, y: view.bounds.height * (flat ? 0.45 : 0.4)))?.point else { return nil }
+        let hit = view.board.hit(at, in: st.id); var seg = st.segs.last?.id ?? 0, k = Int.max
         if case .char(let s, let n) = hit { seg = s; k = n } else if case .source(let s) = hit { seg = s; k = 0 }
         guard let g = st.segs.firstIndex(where: { $0.id == seg }) else { return nil }
         let own = st.book == nil, page = st.segs[g].page
         // 书里只数书上的字：自己写在行间的不占页
         func count(_ s: Seg) -> Bool { own || s.page == page && s.ink == .print }
-        let here = count(st.segs[g]) ? Folio.weigh(st.segs[g].chars.prefix(k)) : 0, before = st.segs[..<g].reduce(0) { $0 + (count($1) ? weigh($1) : 0) }
+        let here = count(st.segs[g]) ? Folio.weigh(st.segs[g].chars.prefix(k)) : 0; var before = 0
+        for s in st.segs[..<g] where count(s) { before += weigh(s) }
         if let id = st.book {
             guard let c = book?.id == id ? book : Shelf.card(id) else { return nil }
-            let pace = paces[id] ?? { let p = Folio.pace(Shelf.leaf(id, min(1, c.pages.count - 1))?.segs.map(\.text).joined() ?? ""); paces[id] = p; return p }()
+            if paces[id] == nil { let text: String = Shelf.leaf(id, min(1, c.pages.count - 1))?.segs.map(\.text).joined() ?? ""; paces[id] = Folio.pace(text) }
+            let pace = paces[id] ?? 500
             guard c.pages.count > 1 || c.count > pace else { return nil }
             return Folio.label(c.pages, page, before + here, pace: pace)
         }
         // 自己写的：够得上一页多，才有页码
-        let all = st.segs.reduce(0) { $0 + weigh($1) }, pace = Folio.pace(st.segs.lazy.flatMap(\.chars))
+        var all = 0; for s in st.segs { all += weigh(s) }
+        let pace = Folio.pace(st.segs.lazy.flatMap(\.chars))
         return all > pace ? String((before + here) / pace + 1) : nil
     }
 

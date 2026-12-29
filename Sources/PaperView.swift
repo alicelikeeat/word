@@ -721,7 +721,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let stand = calm && s.form == .scroll && Int(t) != nil, para = NSMutableParagraphStyle(); para.alignment = .center; if stand { para.minimumLineHeight = 14.5; para.maximumLineHeight = 14.5 }
         let text = NSAttributedString(string: stand ? Folio.chinese(Int(t)!).map(String.init).joined(separator: "\n") : words, attributes: [.font: han || stand ? f.font(size) : latin ?? f.font(size), .foregroundColor: ink, .kern: han && !stand ? 3 : 0.6, .paragraphStyle: para])
         folio.numberOfLines = 0
-        let high = stand ? CGFloat(Folio.chinese(Int(t)!).count) * 14.5 + 6 : 20, foot = calm ? safeAreaInsets.bottom + 14 : max(0, safeAreaInsets.bottom * 0.74 - 10)
+        let rows = stand ? Folio.chinese(Int(t)!).count : 1, high: CGFloat = stand ? CGFloat(rows) * 14.5 + 6 : 20, low: CGFloat = safeAreaInsets.bottom, foot: CGFloat = calm ? low + 14 : max(0, low * 0.74 - 10)
         folio.frame = CGRect(x: bounds.midX - 80, y: bounds.height - foot - high, width: 160, height: high)
         folio.accessibilityLabel = "第 \(t) 页"
         if first || folio.isHidden { folio.attributedText = text; folio.isHidden = false; UIView.animate(withDuration: Motion.fade(0.25)) { self.folio.alpha = 1 } }
