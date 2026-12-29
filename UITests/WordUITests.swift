@@ -953,7 +953,7 @@ final class WordUITests: XCTestCase {
         swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
         // 题目：点了就写，回车到正文
         for _ in 0..<4 where Int(probe[9]) ?? 0 > 0 { swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2) }
-        let t = title().frame; pen(t.midX, t.midY); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("蚊子和鹤"); let named = title("蚊子和鹤").waitForExistence(timeout: 15); if !named { shot("s10-题目没写上") }; XCTAssertTrue(named, "题目没写上 \(t) \(probe)")
+        let t = title().frame; print("文章 题目在", t, probe); pen(t.midX, t.midY); usleep(600_000); shot("s10-点了题目"); XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "点两下题目没起键盘 \(t) \(probe)"); sleep(2); app.typeText("蚊子和鹤"); let named = title("蚊子和鹤").waitForExistence(timeout: 15); if !named { shot("s10-题目没写上") }; XCTAssertTrue(named, "题目没写上 \(t) \(probe)")
         app.typeText("\n"); sleep(2); app.typeText("开头"); let begun = book("开头").waitForExistence(timeout: 15); if !begun { shot("s10-开头没写上") }; XCTAssertTrue(begun, "回车没到正文 \(probe)"); XCTAssertFalse(title("开头").exists)
         swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
         // 四种样子各拍一张；静着不画
@@ -1096,7 +1096,7 @@ final class WordUITests: XCTestCase {
         // 翻译、分享各开一次
         let b = book("元丰六年").frame; tap(b.maxX - 18, b.minY + 90); XCTAssertTrue(choose("翻译")); sleep(5); shot("u-翻译")
         // 用过旧版的，头一回打开说一声
-        // 话只停五秒半，打开就盯着看；测试机慢，没赶上就再开一次
+        // 话只停十秒，打开就盯着看；测试机慢，没赶上就再开一次
         let told = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '手势换了'")).firstMatch
         func greeted(_ w: String) -> Bool {
             for k in 0..<4 {
@@ -1107,7 +1107,7 @@ final class WordUITests: XCTestCase {
         }
         app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); sleep(6); let out = app.buttons["离开沉浸阅读"]
         if !out.exists { app.buttons["沉浸阅读"].tap(); sleep(3) }; XCTAssertTrue(out.exists); XCTAssertTrue(greeted("沉浸"))
-        sleep(7); XCTAssertFalse(told.exists, "说完了还留着"); out.tap(); sleep(3); XCTAssertTrue(greeted("平时"))
+        sleep(12); XCTAssertFalse(told.exists, "说完了还留着"); out.tap(); sleep(3); XCTAssertTrue(greeted("平时"))
     }
 
     /// 页码：四种样子都印在最下面；往下读跟着变，换字体换字号、横竖排都不变；写字时收起，沉浸里也有，短稿没有
