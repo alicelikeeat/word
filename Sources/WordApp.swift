@@ -31,10 +31,12 @@ struct PaperHost: UIViewRepresentable {
 
 struct RootView: View {
     @State private var desk = Desk()
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ZStack {
             PaperHost(desk: desk).ignoresSafeArea().ignoresSafeArea(.keyboard)
+            if let l = desk.look { Gilt(look: l, read: desk.gone, light: desk.glow, corner: Gilt.corner).ignoresSafeArea().ignoresSafeArea(.keyboard) }
             VStack(spacing: 12) {
                 Banner(text: desk.tug ?? desk.note)
                 Spacer(minLength: 0)
@@ -46,6 +48,7 @@ struct RootView: View {
             .padding(.bottom, 8)
         }
         .statusBarHidden().task { desk.greet() }
+        .onChange(of: scheme, initial: true) { desk.dusk(scheme == .dark) }
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
         .animation(Motion.ui(.easeOut(duration: 0.18)), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
@@ -113,13 +116,15 @@ struct Stamp: View {
     let act: () -> Void
     var body: some View {
         Button { Reach.pressed(); act() } label: {
-            Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: size, height: size)
-                .background { if patched { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper))).padding(-3).shadow(color: .black.opacity(0.35), radius: 1, y: 0.5) } }
+            Group {
+                if let l = Kit.look { Mark(image: image, look: l) } else { Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: size, height: size) }
+            }
+                .background { if patched, Kit.look == nil { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper))).padding(-3).shadow(color: .black.opacity(0.35), radius: 1, y: 0.5) } }
                 .frame(width: max(46, size + 4), height: 48).contentShape(.rect)
         }
         .buttonStyle(Press())
         .overlay(alignment: .top) {
-            if caption { Text(name).font(Kit.font(12)).foregroundStyle(patched ? Color(white: 0.96) : Kit.red).shadow(color: .black.opacity(patched ? 0.9 : 0), radius: 1.5).fixedSize().offset(y: patched ? -15 : -13).transition(.opacity).accessibilityHidden(true) }
+            if caption { Text(name).font(Kit.font(12)).foregroundStyle(Kit.look.map { Kit.hex($0.tones.dim) } ?? (patched ? Color(white: 0.96) : Kit.red)).shadow(color: .black.opacity(patched && Kit.look == nil ? 0.9 : 0), radius: 1.5).fixedSize().offset(y: patched ? -15 : -13).transition(.opacity).accessibilityHidden(true) }
         }
         .accessibilityLabel(name).accessibilityIdentifier(id ?? name)
         .modifier(Reachable(id: id ?? name, act: act))

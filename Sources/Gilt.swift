@@ -58,3 +58,28 @@ struct Gilt: View {
         g.stroke(page, with: .color(look.dark ? .black.opacity(0.55) : Kit.hex(0x54360E).opacity(0.42)), lineWidth: 0.6)
     }
 }
+
+extension Gilt {
+    /// 屏幕的圆角。系统没有公开的数，照安全区推：有灵动岛、有刘海的是圆的，有主屏幕按钮的是方的
+    @MainActor static var corner: CGFloat {
+        let top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.top }.max() ?? 59
+        return top >= 59 ? 55 : top >= 44 ? 47 : 6
+    }
+}
+
+/// 黄金里的图标：一律细线，不染金。只有「升级」是一方小金印
+struct Mark: View {
+    let image: String, look: Theme.Look
+    private static let signs = ["seal-all": "square.grid.2x2", "seal-toc": "list.bullet", "seal-face": "textformat", "seal-calm": "book", "seal-tidy": "text.alignleft", "seal-draft": "square.and.arrow.up", "seal-pi": "text.bubble",
+                                "seal-back": "arrow.uturn.backward", "seal-new": "square.and.pencil", "seal-book": "books.vertical", "seal-across": "text.justify", "seal-down": "text.justify.leading", "seal-air": "sparkle", "seal-blank": "square.dashed"]
+    var body: some View {
+        if image == "seal-up" {
+            let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+            Image(uiImage: UIImage(named: "foil.jpg") ?? UIImage()).resizable().scaledToFill().frame(width: 36, height: 36).clipShape(shape)
+                .overlay { Text("升").font(.custom("DuobaoKai-Regular", size: 24)).foregroundStyle(Kit.hex(0x2A1806)).shadow(color: Kit.hex(0xFFF2CF).opacity(0.75), radius: 0, x: 0.5, y: 0.6) }
+                .overlay { shape.strokeBorder(Kit.hex(0x6B4210).opacity(0.35), lineWidth: 0.5) }
+        } else {
+            Image(systemName: Self.signs[image] ?? "circle").font(.system(size: 21, weight: .light)).foregroundStyle(Kit.hex(look.tones.icon)).frame(width: 36, height: 36)
+        }
+    }
+}

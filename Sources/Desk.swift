@@ -1722,7 +1722,25 @@ final class Desk: NSObject, UITextViewDelegate {
         syncUniverse()
         if moving != view.moving { moving = view.moving }
         turnFolio(still)
+        if look?.su == true { gild() }
         if still { frames = view.frames; save() }
+    }
+
+    // MARK: 金边
+
+    /// 整本书读到几成：右边的金边慢慢薄下去，左边厚起来
+    private(set) var gone = 0.0
+    /// 光走到金边的哪里。跟着滑动来回走；关了「材质」的动效就停在一处
+    private(set) var glow = 0.12
+    private func gild() {
+        guard !far, let i = paper.streams.firstIndex(where: { $0.id == view.current }), let sc = view.here else { return }
+        let off = Double(abs(view.off[view.current] ?? 0)), long = max(1, Double(sc.form.flat ? sc.height : sc.width)), part = min(1, off / long), st = paper.streams[i]
+        var g = part
+        if let b = book, st.book == b.id, b.pages.count > 1 { g = (Double(st.page ?? 0) + part) / Double(b.pages.count) }
+        if abs(g - gone) > 0.004 { gone = g }
+        var l = 0.12
+        if Motion.shared.on(.matter) { let t = (off / 700 + 0.12).truncatingRemainder(dividingBy: 2); l = t > 1 ? 2 - t : t }
+        if abs(l - glow) > 0.003 { glow = l }
     }
 
     // MARK: 页码
