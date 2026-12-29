@@ -517,7 +517,7 @@ final class WordUITests: XCTestCase {
         app.buttons["好了"].tap(); sleep(3)
         XCTAssertFalse(slip.exists); XCTAssertFalse(app.keyboards.firstMatch.exists); XCTAssertTrue(mark("此处甚好").exists, "没有批注的记号"); shot("67-批注-\(f)-记号")
         // 再按这一句，翻出来看，键盘不起；点纸面收起
-        hold(p.x, p.y); sleep(2); print("再按批过的", f, p, r, slip.value ?? "", app.staticTexts["批的哪一句"].label, "删掉", app.buttons["删掉"].exists, "键盘", app.keyboards.firstMatch.exists, probe)
+        hold(p.x, p.y); sleep(2); print("沉浸 再按批过的", f, p, r, slip.value ?? "", app.staticTexts["批的哪一句"].label, "删掉", app.buttons["删掉"].exists, "键盘", app.keyboards.firstMatch.exists, probe)
         XCTAssertTrue(slip.exists); XCTAssertFalse(app.keyboards.firstMatch.exists); XCTAssertTrue(app.buttons["删掉"].exists); XCTAssertEqual(slip.value as? String, "此处甚好"); shot("68-批注-\(f)-翻看")
         tap(app.frame.midX, app.frame.height * 0.3); sleep(2); XCTAssertFalse(slip.exists)
         // 空着走开的不留
