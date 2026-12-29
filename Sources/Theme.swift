@@ -25,7 +25,7 @@ extension Theme.Look {
     /// 底在材质库里的名字
     var material: String { switch ground { case .theme: su ? "su" : "qi"; case .white: "white"; case .black: "black" } }
     /// 书上的字、自己写的字
-    var picks: Universe.Picks { Universe.Picks(face: su ? "song" : "duobao", material: material, hand: "kai") }
+    var picks: Universe.Picks { Universe.Picks(face: su ? "song" : "duobao", material: material, hand: "kai", skin: su ? nil : "gold") }
     /// 漆的题目用多宝颜楷，正文还是宋体；素从头到尾是宋体
     var body: String? { su ? nil : "song" }
 

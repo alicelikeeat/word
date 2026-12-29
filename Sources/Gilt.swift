@@ -83,3 +83,33 @@ struct Mark: View {
         }
     }
 }
+
+/// 挑主题：纸是原来的样子；黄金有浅的素、深的漆，默认跟着系统的深浅换。底也能单挑纯白纯黑
+struct ThemeRow: View {
+    let desk: Desk
+    var body: some View {
+        let t = desk.theme
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 0) {
+                Text("主题").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.7)).padding(.horizontal, 16)
+                pick("纸", t.kind == .paper, "主题-纸") { var n = t; n.kind = .paper; desk.wear(theme: n) }
+                pick("黄金", t.kind == .gold, "主题-黄金") { var n = t; n.kind = .gold; desk.wear(theme: n) }
+                Spacer(minLength: 0)
+            }
+            if t.kind == .gold {
+                HStack(spacing: 0) {
+                    ForEach(Theme.Side.allCases, id: \.self) { s in pick(s == .auto ? "跟着系统" : s == .su ? "素" : "漆", t.side == s, "金-\(s.rawValue)") { var n = t; n.side = s; desk.wear(theme: n) } }
+                    Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5, height: 20).padding(.horizontal, 4)
+                    ForEach(Theme.Ground.allCases, id: \.self) { g in pick(g == .theme ? "原底" : g == .white ? "纯白" : "纯黑", t.ground == g, "底-\(g.rawValue)") { var n = t; n.ground = g; desk.wear(theme: n) } }
+                    Spacer(minLength: 0)
+                }.padding(.leading, 6)
+            }
+        }
+    }
+    private func pick(_ s: String, _ on: Bool, _ id: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) {
+            Text(s).font(Kit.font(16)).lineLimit(1).fixedSize().foregroundStyle(on ? Kit.red : Kit.ink.opacity(0.75)).padding(.horizontal, 9).frame(height: 40)
+                .overlay(alignment: .bottom) { Rectangle().fill(Kit.line.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 9).padding(.bottom, 5) }.contentShape(.rect)
+        }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier(id)
+    }
+}

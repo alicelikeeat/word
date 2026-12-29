@@ -457,10 +457,11 @@ struct UniversePanel: View {
     }
     private func middle(_ now: Material) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            ThemeRow(desk: desk)
             Text(desk.universe.shape.hint).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
-                    ForEach(desk.materials.filter { !$0.own }) { piece($0, now) }
+                    ForEach(desk.materials.filter { !$0.own && (!$0.themed || $0.id == now.id) }) { piece($0, now) }
                     ForEach(desk.materials.filter(\.own)) { m in
                         piece(m, now).contextMenu {
                             Button("分享这份材质") { desk.give(m) }
