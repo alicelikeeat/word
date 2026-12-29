@@ -121,6 +121,20 @@
       "name": "孔雀羽",
       "path": "peacock/material.json",
       "license": "CC0-1.0"
+    },
+    {
+      "id": "su",
+      "name": "素纸",
+      "path": "su/material.json",
+      "license": "CC0-1.0",
+      "theme": true
+    },
+    {
+      "id": "qi",
+      "name": "黑漆",
+      "path": "qi/material.json",
+      "license": "CC0-1.0",
+      "theme": true
     }
   ]
 }

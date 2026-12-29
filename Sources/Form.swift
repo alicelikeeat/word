@@ -80,6 +80,14 @@ struct Universe: Codable, Hashable {
         }
         picks = p
     }
+    /// 在主题里自己换了字或纸：和主题不一样的记下来，换回和主题一样就不记
+    mutating func claim(_ g: Picks, body: String?) {
+        guard own != nil else { return dress(g, body: body) }
+        var m = Picks()
+        if face != g.face || hand != g.hand || latin != g.latin || plain != g.plain || spot != g.spot { m.face = face; m.hand = hand; m.latin = latin; m.plain = plain; m.spot = spot }
+        if material != g.material || skin != g.skin { m.material = material; m.skin = skin }
+        gold = m == Picks() ? nil : m; dress(g, body: body)
+    }
     /// 换回纸：原来是什么样，还是什么样
     mutating func undress() { if let o = own { picks = o }; own = nil; plainFace = nil }
     func encode(to e: Encoder) throws {

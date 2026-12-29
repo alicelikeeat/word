@@ -330,6 +330,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)), was); XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: bare), was)
         u.gold = Universe.Picks(material: "white"); u.dress(g, body: "song"); XCTAssertEqual(u.material, "white"); XCTAssertNil(u.skin); XCTAssertEqual(u.face, "duobao")
         u.gold = Universe.Picks(face: "chun"); u.dress(g, body: "song"); XCTAssertEqual(u.face, "chun"); XCTAssertNil(u.plainFace); XCTAssertEqual(u.material, "qi"); XCTAssertEqual(u.skin, "gold")
+        // 在主题里自己挑
+        u.gold = nil; u.dress(g, body: "song"); u.face = "chun"; u.hand = nil; u.claim(g, body: "song"); XCTAssertEqual(u.gold?.face, "chun"); XCTAssertNil(u.gold?.material); XCTAssertNil(u.plainFace); XCTAssertNil(u.hand)
+        let back = try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)); XCTAssertEqual(back.face, "xia"); XCTAssertEqual(back.gold?.face, "chun")
+        u.face = "duobao"; u.hand = "kai"; u.claim(g, body: "song"); XCTAssertNil(u.gold); XCTAssertEqual(u.plainFace, "song")
         u.undress(); u.gold = nil; XCTAssertEqual(u, was); u.undress(); XCTAssertEqual(u, was)
     }
 

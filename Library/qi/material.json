@@ -1,0 +1,80 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "qi",
+  "name": "黑漆",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "computed",
+      "note": "静静的黑漆，远处的反光由主题画"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "computed",
+      "note": "平的"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        13,
+        12,
+        11
+      ],
+      "evidence": "computed"
+    },
+    "pure": {
+      "value": false,
+      "evidence": "computed"
+    },
+    "write_style": "ink",
+    "text": {
+      "value": [
+        236,
+        227,
+        210
+      ],
+      "evidence": "computed"
+    },
+    "mine": {
+      "value": [
+        255,
+        246,
+        228
+      ],
+      "evidence": "computed"
+    },
+    "note": {
+      "value": [
+        227,
+        174,
+        90
+      ],
+      "evidence": "computed"
+    },
+    "depth": {
+      "value": 1.0,
+      "evidence": "computed"
+    },
+    "painting": {
+      "value": [
+        120,
+        118,
+        114
+      ],
+      "evidence": "computed"
+    },
+    "painting_strength": {
+      "value": 0.0,
+      "evidence": "computed"
+    }
+  },
+  "source": {
+    "name": "Word",
+    "license": "CC0-1.0",
+    "work": "算出来的黑漆，没有照片",
+    "number": "",
+    "url": ""
+  }
+}

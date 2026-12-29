@@ -1,0 +1,80 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "su",
+  "name": "素纸",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "computed",
+      "note": "几乎看不见的帘纹"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "computed",
+      "note": "平的"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        250,
+        247,
+        241
+      ],
+      "evidence": "computed"
+    },
+    "pure": {
+      "value": false,
+      "evidence": "computed"
+    },
+    "write_style": "press",
+    "text": {
+      "value": [
+        38,
+        34,
+        30
+      ],
+      "evidence": "computed"
+    },
+    "mine": {
+      "value": [
+        15,
+        13,
+        11
+      ],
+      "evidence": "computed"
+    },
+    "note": {
+      "value": [
+        168,
+        119,
+        44
+      ],
+      "evidence": "computed"
+    },
+    "depth": {
+      "value": 1.0,
+      "evidence": "computed"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "computed"
+    },
+    "painting_strength": {
+      "value": 0.0,
+      "evidence": "computed"
+    }
+  },
+  "source": {
+    "name": "Word",
+    "license": "CC0-1.0",
+    "work": "算出来的素纸，没有照片",
+    "number": "",
+    "url": ""
+  }
+}
