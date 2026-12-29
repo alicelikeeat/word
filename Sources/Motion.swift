@@ -19,6 +19,9 @@ final class Motion {
 
     private init() {
         let d = UserDefaults.standard
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-wasstill") { for k in ["motion"] + Part.allCases.map(\.key) { d.removeObject(forKey: k) }; d.set(false, forKey: "lively") }          // 当作旧版里关过「会动」
+        #endif
         // 0.20 以前只有一个「会动」：关过的，正文和材质还是关着
         let old = d.object(forKey: "lively") as? Bool ?? true
         all = d.object(forKey: "motion") as? Bool ?? true

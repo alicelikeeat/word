@@ -852,6 +852,8 @@ final class WordUITests: XCTestCase {
         XCTAssertEqual(app.buttons["动效"].value as? String, "关", "没记住"); set("动效", true); XCTAssertEqual(app.buttons["动效-正文"].value as? String, "关", "没记住"); XCTAssertEqual(app.buttons["动效-材质"].value as? String, "开"); set("动效-正文", true)
         // 系统要求少动：先都静着，写明缘故
         open(["-quiet"]); XCTAssertEqual(probe[15], "0"); app.buttons["宇宙"].tap(); sleep(2); XCTAssertTrue(app.staticTexts["动效说明"].label.contains("减弱动态效果"), app.staticTexts["动效说明"].label); shot("s3-系统让静着"); app.buttons["好了"].tap(); m = fling(); XCTAssertEqual(m, 0, "该静着的还动")
+        // 旧版里关过「会动」的，换上来正文和材质还是关着，总开关和按钮开着
+        open(["-wasstill"]); XCTAssertEqual(probe[15], "0"); app.buttons["宇宙"].tap(); sleep(2); for (n, v) in [("动效", "开"), ("动效-正文", "关"), ("动效-材质", "关"), ("动效-按钮", "开")] { XCTAssertEqual(app.buttons[n].value as? String, v, "旧版的选择没带过来 " + n) }
     }
 
     /// 纯白和纯黑：没有纹理；字的每一种材质都看得清，四种样子、按钮、空灵模式都看一眼
