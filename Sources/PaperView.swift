@@ -367,7 +367,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 动过的小字。快快划一次，就都能再来一遍
     private var stirred: Set<UInt64> = []
     /// 小字动多久，和着色器里的 BODY 一样；一屏从第一行到末一行要多久，一行里从头到尾又多久
-    private static let body: Float = 2.4, spread: Float = 1.3, run: Float = 0.3
+    private nonisolated static let body: Float = 2.4, spread: Float = 1.3, run: Float = 0.3
     /// 划得比这快才算快，一秒多少点；慢下来到多慢才开始动
     private static let brisk: Float = 800, calmed: Float = 160
     private var seenAt = SIMD3<Float>(repeating: -1e9), wasAt = SIMD3<Float>(repeating: -1e9), hurried = false

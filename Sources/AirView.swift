@@ -265,7 +265,7 @@ struct AirScreen: View {
         let key = n == "photo" ? "photo\(turn)" : n
         if let i = photos.first(where: { $0.name == key }) { return i.image }
         let i = Photos.image(file(n)).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
-        photos = [(key, i)] + photos.prefix(1); return i
+        photos = [(name: key, image: i)] + Array(photos.prefix(1)); return i
     }
     /// 小样
     private static func thumb(_ n: String, _ turn: Int) -> UIImage? {
