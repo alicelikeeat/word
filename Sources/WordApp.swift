@@ -192,6 +192,7 @@ struct Banner: View {
         }
         .animation(Motion.ui(.easeOut(duration: 0.28)), value: text)
         .padding(.top, 4)
+        .allowsHitTesting(false)          // 只是一句话，不挡手：底下就是题目，点两下的第二下得落到纸上
     }
 }
 
