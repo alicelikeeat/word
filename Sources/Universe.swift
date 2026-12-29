@@ -96,6 +96,9 @@ struct Material: Identifiable {
     /// 朱砂印直接盖上去看不清的底。原来那六种照旧
     var dim: Bool { (ground != nil || pure) && Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 3.2 }
 
+    /// 沉浸时角上的印换成什么颜色；空的就是红印，看得清
+    var faint: Color? { dark ? Color(white: 0.95) : Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 2.9 ? Color(red: 0.15, green: 0.13, blue: 0.12) : nil }
+
     /// 面板里的一句出处
     var credit: String {
         if own { return "\(work.isEmpty ? "自己的材质" : work)，\(holder.isEmpty ? "只在这部手机里" : holder)" }
