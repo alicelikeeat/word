@@ -13,7 +13,7 @@ struct Para: View {
     let text: String
     var body: some View { Text(Self.make(text)).frame(maxWidth: .infinity, alignment: .leading) }
     static func make(_ s: String) -> AttributedString {
-        var a = AttributedString(s); a.font = .custom("NotoSerifSC-Medium", size: 19); a.kern = 0.6; return a
+        var a = AttributedString(s); a.swiftUI.font = .custom("NotoSerifSC-Medium", size: 19); a.swiftUI.kern = 0.6; return a
     }
 }
 
