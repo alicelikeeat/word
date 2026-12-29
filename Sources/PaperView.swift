@@ -1278,6 +1278,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     lazy var menu = UIEditMenuInteraction(delegate: self)
     let grips = [Grip(end: false), Grip(end: true)]
     var held = CGPoint.zero
+    private var heldAt = CGPoint.zero, slid = false
 
     @objc private func onHold(_ g: UILongPressGestureRecognizer) {
         if let f = desk?.folding {
@@ -1286,8 +1287,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         guard !isFar, let at = place(g.location(in: self)), !calm || g.state != .began || at.scroll.id == current else { return }
         switch g.state {
-        case .began: replay(at.point, in: at.scroll); desk?.held(at.point, in: at.scroll.id)
-        case .changed: desk?.circled(to: at.point)
+        case .began: heldAt = g.location(in: self); slid = false; replay(at.point, in: at.scroll); desk?.held(at.point, in: at.scroll.id)
+        case .changed:
+            // 按着的手指总会抖一抖，挪开了才算在圈字
+            if !slid { let p = g.location(in: self); slid = hypot(p.x - heldAt.x, p.y - heldAt.y) > 10 }
+            if slid { desk?.circled(to: at.point) }
         case .ended: desk?.released()
         case .cancelled, .failed: desk?.released(true)
         default: break
