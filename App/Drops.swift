@@ -2,7 +2,7 @@
 import SwiftUI
 import CoreText
 
-enum Kind: Int, CaseIterable { case now, standard, clear, bigStandard, bigClear, plate }
+enum Kind: Int, CaseIterable { case now, standard, bright, clear, bigBright, bigClear, plate }
 
 /// 几个字拼成一条轮廓，交给一整块系统玻璃。fat 是把笔画加粗多少个字身
 struct Words: Shape {
@@ -49,7 +49,8 @@ struct DropsScreen: View {
         case .now: Rectangle().fill(.clear).glassEffect(.clear.tint(.white.opacity(tint)), in: small)
         case .standard: Rectangle().fill(.clear).glassEffect(.regular, in: small)
         case .clear: Rectangle().fill(.clear).glassEffect(.clear, in: small)
-        case .bigStandard: Rectangle().fill(.clear).glassEffect(.regular, in: big)
+        case .bright: Rectangle().fill(.clear).glassEffect(.regular, in: small).environment(\.colorScheme, .light)
+        case .bigBright: Rectangle().fill(.clear).glassEffect(.regular, in: big).environment(\.colorScheme, .light)
         case .bigClear: Rectangle().fill(.clear).glassEffect(.clear, in: big)
         case .plate:
             HStack(spacing: 34) { ForEach(["欣然起行", "月色入户"], id: \.self) { s in VStack(spacing: 6) { ForEach(Array(s), id: \.self) { Text(String($0)).font(.custom("MaShanZheng-Regular", size: 74)) } } } }

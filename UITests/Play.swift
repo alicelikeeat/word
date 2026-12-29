@@ -12,7 +12,7 @@ final class Play: XCTestCase {
         app.buttons["更多"].firstMatch.tap(); sleep(1); shot("\(d)-menu"); app.buttons["沉浸阅读"].firstMatch.tap(); sleep(2); shot("\(d)-calm"); app.buttons["离开沉浸"].firstMatch.tap(); sleep(2)
         app.buttons["换字换纸"].firstMatch.tap(); sleep(2); shot("\(d)-panel")
         app.switches["材质和背景"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1); shot("\(d)-switch"); app.buttons["收起"].firstMatch.tap(); sleep(2)
-        if d == "a" { app.descendants(matching: .any)["我写的"].firstMatch.tap() } else { s.tap() }
+        if d == "a" { app.descendants(matching: .any)["我写的"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.7)).tap() } else { s.tap() }
         sleep(2); shot("\(d)-write0"); app.typeText("，睡不着的人都看过它"); sleep(1); shot("\(d)-write")
         app.buttons["写好了"].firstMatch.tap(); sleep(1)
     }
@@ -21,9 +21,9 @@ final class Play: XCTestCase {
     /// 琉璃：三处景，六种样子，先拍静的，再让景慢慢移
     func testR() {
         for scene in 0 ..< 3 {
-            let app = XCUIApplication(); app.launchArguments = ["-dir", "r", "-move", "1", "-n", "\(scene * 6)"]; app.launch(); sleep(3)
+            let app = XCUIApplication(); app.launchArguments = ["-dir", "r", "-move", "1", "-n", "\(scene * 7)"]; app.launch(); sleep(3)
             let c = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
-            for i in 0 ..< 6 { print("@@T r-\(scene)-\(i) \(Date().timeIntervalSince1970)"); sleep(4); if i < 5 { c.tap() } }
+            for i in 0 ..< 7 { print("@@T r-\(scene)-\(i) \(Date().timeIntervalSince1970)"); sleep(4); if i < 6 { c.tap() } }
             print("@@T r-\(scene)-end \(Date().timeIntervalSince1970)"); app.terminate()
         }
     }

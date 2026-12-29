@@ -18,6 +18,8 @@ struct Para: View {
 }
 
 struct Page: View {
+    /// 页码印在每一页的最下面，跟着纸走，从玻璃底下过
+    private func foot(_ n: String) -> some View { Text(n).font(.custom("NotoSerifSC-Medium", size: 15)).foregroundStyle(.secondary).frame(maxWidth: .infinity) }
     @State private var bar = Bar()
     @FocusState private var on: Bool
     @State private var mine = "今晚的月亮也很好"
@@ -30,15 +32,16 @@ struct Page: View {
                     Para(text: paras[0]).padding(.bottom, 24)
                     TextField("", text: $mine, axis: .vertical).font(.custom("LXGWWenKaiGB-Medium", size: 21)).kerning(1).focused($on).padding(.bottom, 24).accessibilityIdentifier("我写的")
                     Para(text: paras[1]).padding(.bottom, 24)
-                    Para(text: paras[2]).padding(.bottom, 96)
+                    Para(text: paras[2])
+                    foot("36").padding(.top, 74).padding(.bottom, 132)
                     Text("前赤壁赋").font(.custom("NotoSerifSC-Medium", size: 34)).kerning(3)
                     Text("苏轼").font(.system(size: 14)).foregroundStyle(.secondary).kerning(2).padding(.top, 14).padding(.bottom, 44)
                     ForEach(more, id: \.self) { Para(text: $0).padding(.bottom, 24) }
+                    foot("37").padding(.top, 50)
                 }
                 .lineSpacing(17).padding(.horizontal, 32).padding(.bottom, 60)
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) { if !on { Text("36").font(.custom("NotoSerifSC-Medium", size: 15)).foregroundStyle(.secondary).padding(.bottom, 6) } }
             .toolbar(.hidden, for: .navigationBar)
             .modifier(Tools(bar: bar, typing: on) { on = false })
         }
@@ -58,7 +61,7 @@ struct Upright: UIViewRepresentable {
         static func words(_ dark: Bool) -> NSAttributedString {
             let out = NSMutableAttributedString(), w: CGFloat = dark ? 1 : 0, ink = UIColor(white: w, alpha: 0.92)
             func add(_ s: String, _ f: String, _ z: CGFloat, _ gap: CGFloat, _ after: CGFloat, _ k: CGFloat, _ c: UIColor) {
-                let p = NSMutableParagraphStyle(); p.minimumLineHeight = gap; p.maximumLineHeight = gap; p.paragraphSpacing = after
+                let p = NSMutableParagraphStyle(); p.minimumLineHeight = gap; p.maximumLineHeight = gap; p.paragraphSpacing = after; p.lineBreakMode = .byCharWrapping
                 out.append(NSAttributedString(string: s + "\n", attributes: [.font: UIFont(name: f, size: z) ?? .systemFont(ofSize: z), NSAttributedString.Key(kCTForegroundColorAttributeName as String): c.cgColor, .paragraphStyle: p, .kern: k, NSAttributedString.Key(kCTVerticalFormsAttributeName as String): true]))
             }
             add("记承天寺夜游", "DuobaoKai-Regular", 46, 58, 10, 10, UIColor(white: w, alpha: 0.98)); add("苏轼", "LXGWWenKaiGB-Medium", 14, 20, 34, 4, UIColor(white: w, alpha: 0.62))
@@ -100,7 +103,7 @@ struct Cover: View {
     var body: some View {
         NavigationStack {
             GeometryReader { g in
-                ScrollView(.horizontal) { Upright(height: g.size.height - 74, dark: bar.base != 1).padding(.leading, 40).padding(.trailing, 34).padding(.top, 62) }
+                ScrollView(.horizontal) { Upright(height: g.size.height - 190, dark: bar.base != 1).padding(.leading, 40).padding(.trailing, 34).padding(.top, 62) }
                     .defaultScrollAnchor(.trailing).scrollIndicators(.hidden)
             }
             .overlay(alignment: .bottom) { VStack(spacing: 3) { ForEach(["三", "十", "六"], id: \.self) { Text($0) } }.font(.custom("NotoSerifSC-Medium", size: 14)).foregroundStyle(.secondary).padding(.bottom, 4) }

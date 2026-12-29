@@ -32,13 +32,13 @@ jobs:
           mkdir -p /tmp/shots; defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           up() { for n in 1 2 3; do perl -e 'alarm 360; exec @ARGV' xcrun simctl bootstatus "$U" -b | tail -1 && return; xcrun simctl shutdown "$U" || true; sleep 5; done; }
           up; xcrun simctl spawn "$U" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
-          xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl status_bar "$U" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           # 先不靠点按，一屏一屏直接打开来拍：这些一定要有
           xcrun simctl install "$U" $(ls -d out/Build/Products/*-iphonesimulator/Themes.app | head -1)
           one() { f=$1; shift; xcrun simctl launch --terminate-running-process "$U" dev.sample.themes "$@" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN > /dev/null || return 0; sleep ${S:-5}; xcrun simctl io "$U" screenshot "/tmp/shots/$f.png" > /dev/null 2>&1 || true; }
-          S=12 one a-read -dir a -base 1
+          S=25 one warm -dir a -base 1
           for d in a b; do for b in 0 1 2; do for w in read panel write calm; do one s-$d$b-$w -dir $d -base $b -show $w; done; done; done
-          for i in $(seq 0 17); do one r-$((i/6))-$((i%6)) -dir r -n $i; done
+          for i in $(seq 0 20); do one r-$((i/7))-$((i%7)) -dir r -n $i; done
           ls /tmp/shots | wc -l
           for t in A B C R; do for n in 1 2; do
             xcrun simctl io "$U" recordVideo --codec h264 --force "/tmp/shots/$t.mp4" & R=$!; sleep 2; date +%s.%N > /tmp/shots/$t.t0
