@@ -43,6 +43,7 @@ struct Page: View {
             .modifier(Tools(bar: bar, typing: on) { on = false })
         }
         .preferredColorScheme(bar.base == 2 ? .dark : bar.base == 1 ? .light : nil)
+        .onAppear { if bar.write { on = true } }
     }
 }
 
@@ -124,9 +125,9 @@ struct Write: View {
 }
 
 @Observable final class Bar {
-    var face = false
-    var calm = false
-    var write = false
+    var face = arg("show", "") == "panel"
+    var calm = arg("show", "") == "calm"
+    var write = arg("show", "") == "write"
     var theme = 1
     var base = Int(arg("base", "0")) ?? 0
     var move = true

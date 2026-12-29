@@ -27,7 +27,7 @@ struct Words: Shape {
 
 struct DropsScreen: View {
     static let scenes: [(String, Bool, Double)] = [("scene-yue", true, 0.24), ("scene-shan", false, 0.34), ("scene-xia", true, 0.28)]
-    @State private var n = 0
+    @State private var n = Int(arg("n", "0")) ?? 0
     @State private var far = false
     var body: some View {
         let s = Self.scenes[(n / Kind.allCases.count) % 3], k = Kind(rawValue: n % Kind.allCases.count)!

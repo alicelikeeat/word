@@ -20,11 +20,11 @@ final class Play: XCTestCase {
     func testB() { run("b") }
     /// 琉璃：三处景，六种样子，先拍静的，再让景慢慢移
     func testR() {
-        for move in ["0", "1"] {
-            let app = XCUIApplication(); app.launchArguments = ["-dir", "r", "-move", move]; app.launch(); sleep(3)
+        for scene in 0 ..< 3 {
+            let app = XCUIApplication(); app.launchArguments = ["-dir", "r", "-move", "1", "-n", "\(scene * 6)"]; app.launch(); sleep(3)
             let c = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
-            for i in 0 ..< 18 { if move == "0" { usleep(700_000); shot("r-\(i / 6)-\(i % 6)") } else { sleep(3) }; c.tap() }
-            app.terminate()
+            for i in 0 ..< 6 { print("@@T r-\(scene)-\(i) \(Date().timeIntervalSince1970)"); sleep(4); if i < 5 { c.tap() } }
+            print("@@T r-\(scene)-end \(Date().timeIntervalSince1970)"); app.terminate()
         }
     }
     func testC() {

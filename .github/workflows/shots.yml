@@ -24,14 +24,22 @@ jobs:
           import json,sys
           d=json.load(sys.stdin)['devices']; c=[x for k,v in sorted(d.items()) if 'iOS-2' in k for x in v if x['name'].startswith('iPhone')]; p=[x for x in c if x['name'].endswith('Pro')]; x=(p or c)[-1]; print(x['udid']); print(x['name'],file=sys.stderr)"); echo "U=$U" >> $GITHUB_ENV
           for n in 1 2 3; do
-            xcodebuild build-for-testing -project Themes.xcodeproj -scheme Themes -configuration Release -destination "id=$U" -derivedDataPath out CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO > build.log 2>&1 && break
+            xcodebuild build-for-testing -project Themes.xcodeproj -scheme Themes -destination "id=$U" -derivedDataPath out CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO > build.log 2>&1 && break
             grep -q "Unable to find a device" build.log && [ $n -lt 3 ] || { grep -E "error" build.log | sort -u | head -40; tail -15 build.log; exit 1; }; sleep 20
-          done; tail -2 build.log
+          done; tail -2 build.log; ls -d out/Build/Products/*/Themes.app
       - name: Play
         run: |
           mkdir -p /tmp/shots; defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           up() { for n in 1 2 3; do perl -e 'alarm 360; exec @ARGV' xcrun simctl bootstatus "$U" -b | tail -1 && return; xcrun simctl shutdown "$U" || true; sleep 5; done; }
           up; xcrun simctl spawn "$U" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+          xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          # 先不靠点按，一屏一屏直接打开来拍：这些一定要有
+          xcrun simctl install "$U" $(ls -d out/Build/Products/*-iphonesimulator/Themes.app | head -1)
+          one() { f=$1; shift; xcrun simctl launch --terminate-running-process "$U" dev.sample.themes "$@" -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN > /dev/null || return 0; sleep ${S:-5}; xcrun simctl io "$U" screenshot "/tmp/shots/$f.png" > /dev/null 2>&1 || true; }
+          S=12 one a-read -dir a -base 1
+          for d in a b; do for b in 0 1 2; do for w in read panel write calm; do one s-$d$b-$w -dir $d -base $b -show $w; done; done; done
+          for i in $(seq 0 17); do one r-$((i/6))-$((i%6)) -dir r -n $i; done
+          ls /tmp/shots | wc -l
           for t in A B C R; do for n in 1 2; do
             xcrun simctl io "$U" recordVideo --codec h264 --force "/tmp/shots/$t.mp4" & R=$!; sleep 2; date +%s.%N > /tmp/shots/$t.t0
             perl -e 'alarm 720; exec @ARGV' xcodebuild test-without-building -project Themes.xcodeproj -scheme Themes -destination "id=$U" -derivedDataPath out -only-testing:Play/Play/test$t > $t.log 2>&1 || true
