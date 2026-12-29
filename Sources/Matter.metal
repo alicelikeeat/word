@@ -311,13 +311,13 @@ static float scene(float2 lp, constant float4 *r, texture2d_array<float> land, t
 static float line1(float d, float hw, float s) { float w = max(hw * s, .5); return saturate(w + .5 - abs(d) * s) * min(1., hw * s * 2.); }
 
 // 栏线：经纸上是银栏，浅色纸上是朱丝栏；书是木板刻的，外粗里细，墨有断口
-static float3 rules(float3 v, float2 lp, constant float4 *r, bool dark, bool bare, float s, constant float4 *u) {
+static float3 rules(float3 v, float2 lp, constant float4 *r, bool dark, bool bare, bool gold, float s, constant float4 *u) {
     float d = -lp.x, g0 = r[2].x, gp = r[2].y, end = r[2].z; bool book = r[1].z > 2.5;
     float y0 = book ? 186.7 : 83., y1 = book ? 770. : 777., q = (d - g0) / gp, n = floor(q + .5), a = 0.;
     if (lp.y > y0 && lp.y < y1 && d > g0 - 1. && d < end + 1. && !(n == 1. && !book)) a = line1((q - n) * gp, book ? .5 : .42, s);
     if (d < end) { a = max(a, line1(lp.y - y0, book ? .5 : .55, s)); a = max(a, line1(lp.y - y1, book ? .5 : .55, s)); }
     float w = vnoise(lp * 1.1) * .5 + vnoise(lp * .31) * .5;
-    if (!book) return mix(v, dark ? float3(.375, .375, .395) : float3(.70, .36, .28), a * saturate(.72 + .28 * w));
+    if (!book) return mix(v, gold ? (dark ? float3(.36, .29, .18) : float3(.80, .66, .42)) : dark ? float3(.375, .375, .395) : float3(.70, .36, .28), a * saturate(.72 + .28 * w));
     if (d < end + 8.6) { a = max(a, line1(lp.y - (y0 - 6.7), 2., s)); a = max(a, line1(lp.y - (y1 + 6.7), 2., s)); }
     if (lp.y > y0 - 8.6 && lp.y < y1 + 8.6) a = max(a, line1(d - end - 6.7, 2., s));
     a *= saturate(1.02 + .55 * w - .35 * smoothstep(.55, .8, vnoise(lp * .47 + 40.)));
@@ -349,7 +349,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
         }
         float d = scene(lp, r, land, hill, u) * q[4].w;
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));
-        if (r[1].z > 1.5) v = rules(v, lp, r, dark, pure(q), k * px, u);
+        if (r[1].z > 1.5) v = rules(v, lp, r, dark, pure(q), h[5].w < -.5, k * px, u);
         float yy = lp.y - r[1].w, e = min(yy, H - yy); v *= 1 - u[1].z * (.20 * (1 - smoothstep(5., 9., e)));   // 远看时上下的镶边
         // 圈起来的字：纸上润了一片；AI 在想的时候，一道光从右往左走过去
         int sel = int(u[2].w);
