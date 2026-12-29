@@ -123,7 +123,17 @@ struct Write: View {
     }
 }
 
-@Observable final class Bar { var face = false, calm = false, write = false, theme = 1, base = Int(arg("base", "0")) ?? 0, move = true, text = true, stuff = true, press = true }
+@Observable final class Bar {
+    var face = false
+    var calm = false
+    var write = false
+    var theme = 1
+    var base = Int(arg("base", "0")) ?? 0
+    var move = true
+    var text = true
+    var stuff = true
+    var press = true
+}
 
 /// 底下的工具栏：系统的工具栏，系统的玻璃，一种颜色都没加
 struct Tools: ViewModifier {
