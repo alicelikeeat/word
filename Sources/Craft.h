@@ -285,6 +285,13 @@ struct Craft {
             float3 n = normalize(float3(-dn * 1.05 + soft * .30 + pn * float2(.35, .5) + (float2(vn(p * .05), vn(p * .05 + 8.)) - .5) * .05, 1.)); float e = room(float3(2. * n.z * n.xy, 2. * n.z * n.z - 1.), .03 + .06 * smoothstep(12., 4., hw));
             float hot = exp(-now * 1.1); float3 c = shine(hd.c1, e * 1.18, 1.); c = mix(c, c * .5 + heat(hot), clamp(hot * 1.4, 0., 1.));
             col = mix(col, c, cov); col += (hd.c1 * .035 * exp(-out / 11.) * smoothstep(-32., -16., sd) * vis + heat(hot) * .12 * exp(-out / 14.) * vis) * (1. - cov);
+        } else if (m == 25) {                                           // 嵌金：平平地嵌在漆里，不鼓起来。一道光横着盖过整个题目，每个字错开一点点
+            float light = smoothstep(.35, .7, lum(ungam(raw))), d = pn.y - .9 * pn.x + .58 + (tilt.x + tilt.y) * .05 + (h1(floor(org0 / 40.)) - .5) * .035, warm = exp(-d * d / .0118), peak = smoothstep(.062, .012, abs(d));
+            float3 c = mix(mix(float3(.775, .605, .335), float3(.84, .66, .37), smoothstep(-.55, 0., d) * smoothstep(.75, .1, d)), float3(.953, .792, .515), warm); c = mix(c, float3(1., .955, .815), peak);
+            c *= .985 + .03 * vn(p * float2(1.1, .012)) + .02 * (vn(p * float2(.35, .006) + 9.) - .5); c = mix(c, c * float3(.875, .804, .643), light);
+            float2 o = -g; float low = max(dot(o, float2(.57, .82)), 0.), high = max(dot(o, float2(-.66, -.75)), 0.), thin = smoothstep(-2.4, -.9, sd) * (1. - cov) * vis;
+            col = mix(col, ungam(mix(float3(.173, .102, .024), float3(.42, .26, .063), light)), thin * low * .95); col = mix(col, ungam(float3(1., .941, .784)), thin * high * .62 * (1. - light));
+            col = mix(col, ungam(c), cov);
         } else if (m == 15) {                                           // 每一笔是一整块钻石
             col *= 1. - .7 * smoothstep(-26., 4., SD(p + lo * 10.)); float3 cg = float3(0.); float ca = 0.; float2 at2 = cell(p); float gl2 = 0.;
             for (int i = 0; i < 4; i++) {

@@ -26,6 +26,7 @@ struct Skin: Identifiable, Hashable {
 
     static let all: [Skin] = [
         Skin(id: "gold", name: "足金", craft: 14, c1: gold, c2: .zero, text: goldText, mine: silverText, hint: "浇铸的足金，磨圆抛光"),
+        Skin(id: "inlaid", name: "嵌金", craft: 25, c1: gold, c2: .zero, text: goldText, mine: silverText, hint: "金片平平地嵌进去，磨得和漆一样平"),
         Skin(id: "molten", name: "熔金", craft: 24, c1: gold, c2: .zero, text: goldText, mine: silverText, hint: "化开的金子写上去，纸烧焦一圈"),
         Skin(id: "leaf", name: "贴金箔", craft: 21, c1: gold, c2: .zero, text: goldText, mine: silverText, hint: "刷一层胶，贴金箔，再扫掉多余的"),
         Skin(id: "diamond", name: "整块钻石", craft: 15, c1: silver, c2: .zero, text: rgb(230, 236, 244), mine: goldText, hint: "每一笔是一整块切好的钻石"),
