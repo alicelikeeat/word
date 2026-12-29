@@ -8,6 +8,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with: { ref: try/themes }
       - name: Build
         run: |
           ls -d /Applications/Xcode*; X=$(ls -d /Applications/Xcode_2[67]*.app | sort -V | tail -1); sudo xcode-select -s "$X/Contents/Developer"

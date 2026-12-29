@@ -182,14 +182,19 @@ struct Face: View {
         }
         .presentationDetents([.height(496)])
     }
+    private static let grounds: [Color] = [Color(red: 0.95, green: 0.93, blue: 0.89), Color(uiColor: .systemBackground), Color(red: 0.06, green: 0.052, blue: 0.047)]
+    private static let inks: [Color] = [Color(red: 0.17, green: 0.16, blue: 0.15), Color.primary, Color(red: 1, green: 0.859, blue: 0.596)]
+    private static let names: [String] = ["纸", "玻璃", "黄金"]
     private func mini(_ i: Int) -> some View {
-        Button { bar.theme = i } label: {
+        let on: Bool = bar.theme == i, shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return Button { bar.theme = i } label: {
             VStack(spacing: 9) {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).fill([Color(red: 0.95, green: 0.93, blue: 0.89), Color(uiColor: .systemBackground), Color(red: 0.06, green: 0.052, blue: 0.047)][i])
-                    .overlay { Text("永").font(.custom("NotoSerifSC-Medium", size: 30)).foregroundStyle([Color(red: 0.17, green: 0.16, blue: 0.15), .primary, Color(red: 1, green: 219 / 255, blue: 152 / 255)][i]) }
-                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(bar.theme == i ? 0.9 : 0.08), lineWidth: bar.theme == i ? 2 : 1) }
-                    .frame(height: 92)
-                Text(["纸", "玻璃", "黄金"][i]).font(.system(size: 14, weight: bar.theme == i ? .semibold : .regular)).foregroundStyle(bar.theme == i ? .primary : .secondary)
+                ZStack {
+                    shape.fill(Self.grounds[i])
+                    Text("永").font(.custom("NotoSerifSC-Medium", size: 30)).foregroundStyle(Self.inks[i])
+                    shape.strokeBorder(Color.primary.opacity(on ? 0.9 : 0.08), lineWidth: on ? 2 : 1)
+                }.frame(height: 92)
+                Text(Self.names[i]).font(.system(size: 14, weight: on ? .semibold : .regular)).foregroundStyle(on ? Color.primary : Color.secondary)
             }
         }.buttonStyle(.plain)
     }
