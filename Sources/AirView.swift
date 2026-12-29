@@ -298,7 +298,7 @@ struct AirScreen: View {
                 Group {
                     if let i = Self.thumb(n, air.photoTurn) { Image(uiImage: i).resizable().scaledToFill() }
                     else { Text("选").font(Kit.font(18)).foregroundStyle(Kit.ink.opacity(0.6)).frame(maxWidth: .infinity, maxHeight: .infinity).background(Kit.ink.opacity(0.06)) }
-                }.frame(width: 44, height: 58).clipShape(RoundedRectangle(cornerRadius: 3)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(on ? Kit.red : Kit.ink.opacity(0.2), lineWidth: on ? 2 : 0.5))
+                }.frame(width: 44, height: 58).clipShape(RoundedRectangle(cornerRadius: 3)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(on ? Kit.line : Kit.ink.opacity(0.2), lineWidth: on ? 2 : 0.5))
                 Text(t).font(Kit.font(13)).foregroundStyle(on ? Kit.red : Kit.ink)
             }.frame(width: 54, height: 90).contentShape(.rect)
         }.buttonStyle(Press()).id(n).accessibilityLabel(t).accessibilityIdentifier("景-" + t).accessibilityAddTraits(on ? .isSelected : [])

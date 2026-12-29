@@ -70,22 +70,33 @@ struct RootView: View {
 
 enum Kit {
     static func font(_ size: CGFloat) -> Font { .custom(Face.kai, size: size) }
-    static let ink = Color(red: 0.17, green: 0.16, blue: 0.15), red = Color(red: 0.66, green: 0.20, blue: 0.14)
+    /// 穿着哪一身主题；纸就是空的
+    @MainActor static var look: Theme.Look? { get { Wardrobe.shared.look } set { Wardrobe.shared.look = newValue } }
+    @MainActor private static var tones: Theme.Look.Tones? { look?.tones }
+    static func hex(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
+    static let sumi = Color(red: 0.17, green: 0.16, blue: 0.15), cinnabar = Color(red: 0.66, green: 0.20, blue: 0.14)
+    /// 字、要紧的字、细线和框。纸上是墨和朱砂；黄金里控件都用墨色或象牙色，只有细线是金的
+    @MainActor static var ink: Color { tones.map { hex($0.ink) } ?? sumi }
+    @MainActor static var red: Color { tones.map { hex($0.mine) } ?? cinnabar }
+    @MainActor static var line: Color { tones.map { hex($0.mark) } ?? cinnabar }
     static let paper: UIImage = Photos.image(Library.folder.appending(path: "paper-new/base.jpg")).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
 }
 
-/// 一张裁好的新纸，放在卷子上面
+/// 眼前这一身。放在一处，界面上哪里用到颜色，换主题时哪里就跟着换
+@MainActor @Observable final class Wardrobe { static let shared = Wardrobe(); var look: Theme.Look? }
+
+/// 一张裁好的新纸，放在卷子上面。黄金里是一块素净的面板：漆只有上沿一线金，素没有边
 struct Sheet: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         content
             .foregroundStyle(Kit.ink)
             .background {
-                Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper)))
+                if let l = Kit.look { Panel(look: l) } else { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper)))
                     .overlay(Color.black.opacity(scheme == .dark ? 0.22 : 0))
                     .overlay(Rectangle().strokeBorder(Kit.ink.opacity(0.10), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.22), radius: 1.5, y: 1)
-                    .shadow(color: .black.opacity(0.20), radius: 12, y: 6)
+                    .shadow(color: .black.opacity(0.20), radius: 12, y: 6) }
             }
     }
 }
@@ -424,7 +435,7 @@ struct UniversePanel: View {
                     let on = desk.universe.shape == f
                     Button { desk.wear(form: f) } label: {
                         Text(f.name).font(Kit.font(18)).foregroundStyle(on ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 40)
-                            .overlay(alignment: .bottom) { Rectangle().fill(Kit.red.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 14) }
+                            .overlay(alignment: .bottom) { Rectangle().fill(Kit.line.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 14) }
                             .contentShape(.rect)
                     }
                     .buttonStyle(Press()).accessibilityIdentifier("样子-\(f.id)")
@@ -443,7 +454,7 @@ struct UniversePanel: View {
                     Button { desk.making = true } label: {
                         VStack(spacing: 6) {
                             Text("加").font(Kit.font(28)).foregroundStyle(Kit.red).frame(width: 60, height: 84)
-                                .overlay(Rectangle().strokeBorder(Kit.red.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                .overlay(Rectangle().strokeBorder(Kit.line.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                             Text("自己加").font(Kit.font(14))
                         }.contentShape(.rect)
                     }
@@ -476,7 +487,7 @@ struct UniversePanel: View {
                     let on = desk.universe.plain != true
                     Button { desk.wear(plain: on) } label: {
                         HStack(spacing: 7) {
-                            RoundedRectangle(cornerRadius: 2).fill(on ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(on ? Kit.red : Kit.ink.opacity(0.5), lineWidth: 1))
+                            RoundedRectangle(cornerRadius: 2).fill(on ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(on ? Kit.line : Kit.ink.opacity(0.5), lineWidth: 1))
                             Text("看成繁体").font(Kit.font(18)).lineLimit(1).fixedSize()
                         }.frame(height: 44).padding(.leading, 16).padding(.trailing, 6).contentShape(.rect)
                     }.buttonStyle(Press()).accessibilityValue(on ? "开" : "关").accessibilityIdentifier("看成繁体")
@@ -505,7 +516,7 @@ struct UniversePanel: View {
                 Group {
                     if let s, let i = Self.sample(s) { Image(uiImage: i).resizable() } else { Rectangle().fill(ImagePaint(image: Image(uiImage: Self.photo(now)))).overlay(Text("永").font(Kit.font(30)).foregroundStyle(Material.color(now.text))) }
                 }
-                .frame(width: 52, height: 52).overlay(Rectangle().strokeBorder(on ? Kit.red : Kit.ink.opacity(0.18), lineWidth: on ? 2 : 0.5))
+                .frame(width: 52, height: 52).overlay(Rectangle().strokeBorder(on ? Kit.line : Kit.ink.opacity(0.18), lineWidth: on ? 2 : 0.5))
                 Text(s?.name ?? "原样").font(Kit.font(13)).foregroundStyle(on ? Kit.red : Kit.ink)
             }.contentShape(.rect)
         }
@@ -524,7 +535,7 @@ struct UniversePanel: View {
             Rectangle().fill(ImagePaint(image: Image(uiImage: Self.photo(m))))
                 .frame(width: 60, height: 84)
                 .overlay(Text("永").font(Kit.font(38)).foregroundStyle(Material.color(m.text)))
-                .overlay(Rectangle().strokeBorder(on ? Kit.red : Kit.ink.opacity(0.18), lineWidth: on ? 2 : 0.5))
+                .overlay(Rectangle().strokeBorder(on ? Kit.line : Kit.ink.opacity(0.18), lineWidth: on ? 2 : 0.5))
             Text(m.name).font(Kit.font(14)).foregroundStyle(on ? Kit.red : Kit.ink)
         }.contentShape(.rect)
     }
@@ -648,7 +659,7 @@ struct FaceShelf: View {
             }
             .foregroundStyle(on ? Kit.red : Kit.ink)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .overlay(Rectangle().strokeBorder(Kit.red.opacity(on ? 0.7 : 0), lineWidth: 1))
+            .overlay(Rectangle().strokeBorder(Kit.line.opacity(on ? 0.7 : 0), lineWidth: 1))
             .contentShape(.rect)
         }
         .buttonStyle(Press()).accessibilityLabel(l?.name ?? "跟着配").accessibilityIdentifier("英文-\(l?.id ?? "auto")").accessibilityAddTraits(on ? .isSelected : [])
@@ -667,7 +678,7 @@ struct FaceShelf: View {
                 Text(s).font(Kit.font(12)).opacity(0.8)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .overlay(Rectangle().strokeBorder(Kit.red.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .overlay(Rectangle().strokeBorder(Kit.line.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
             .contentShape(.rect)
         }
         .buttonStyle(Press()).accessibilityLabel(s).accessibilityIdentifier(id)
@@ -689,7 +700,7 @@ struct FaceShelf: View {
             }
             .foregroundStyle(on ? Kit.red : Kit.ink)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .overlay(Rectangle().strokeBorder(Kit.red.opacity(on ? 0.7 : 0), lineWidth: 1))
+            .overlay(Rectangle().strokeBorder(Kit.line.opacity(on ? 0.7 : 0), lineWidth: 1))
             .contentShape(.rect)
         }
         .buttonStyle(Press()).id(f.id).accessibilityLabel(f.name).accessibilityIdentifier("字体-\(f.id)")
@@ -777,7 +788,7 @@ struct ContentsPanel: View {
                 }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 6)
                 HStack(spacing: 22) {
                     ForEach(Tab.allCases) { t in
-                        Button { tab = t } label: { Text(t.rawValue).font(Kit.font(18)).foregroundStyle(tab == t ? Kit.red : Kit.ink).frame(height: 40).overlay(alignment: .bottom) { Rectangle().fill(tab == t ? Kit.red : .clear).frame(height: 1.5) }.contentShape(.rect) }
+                        Button { tab = t } label: { Text(t.rawValue).font(Kit.font(18)).foregroundStyle(tab == t ? Kit.red : Kit.ink).frame(height: 40).overlay(alignment: .bottom) { Rectangle().fill(tab == t ? Kit.line : .clear).frame(height: 1.5) }.contentShape(.rect) }
                             .buttonStyle(Press()).accessibilityIdentifier("分页-\(t.rawValue)").accessibilityAddTraits(tab == t ? .isSelected : [])
                     }
                 }.padding(.horizontal, 20)

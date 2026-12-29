@@ -16,6 +16,10 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var working: Upgrade? { didSet { view.working = working != nil } }
     private(set) var far = false
     private(set) var universe = Universe()
+    private(set) var theme = Theme.load()
+    /// 穿着主题时眼前的一身；纸就是空的
+    private(set) var look: Theme.Look?
+    @ObservationIgnored private var dim = false
     private(set) var frames = 0
     private(set) var moving = 0
     var picking = false { didSet { if picking { hint = false; materials = Multiverse.materials } } }
@@ -1095,7 +1099,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 换一种样子：先配上最合适的字和纸，之后还能各自换
     func wear(form: Form) {
         guard form != universe.shape else { return }
-        universe = form.dress
+        let gold = universe.gold; universe = form.dress; universe.gold = gold; if let l = look { universe.dress(l.picks, body: l.body) }
         dress()
         view.read(view.current, at: 0)
     }
@@ -1266,6 +1270,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func jump() { let n = Multiverse.random(not: universe); universe.skin = Multiverse.material(universe.material).pair; wear(face: n.face, material: n.material) }
 
     private func dress() {
+        if let l = look { universe.claim(l.picks, body: l.body) }
         if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { let old = paper.streams[s].universe; if old.skin != universe.skin || old.material != universe.material { view.acting = view.current }; paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.shape.flat { fold(s) } }
         refresh(animated: false)      // 换了字体整页重排，字直接就位，不满屏乱飞
         if penSeg != nil { moveCaret() }
@@ -1780,7 +1785,39 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 正在这一段里写
     func writes(_ seg: Int) -> Bool { penSeg == seg }
 
+    // MARK: 主题
+
+    /// 换主题：纸是原来的样子，黄金有素和漆两面。存着的字、每本书原来的字和纸都不动
+    func wear(theme t: Theme) {
+        guard t != theme else { return }
+        theme = t; t.keep(); guise()
+    }
+    /// 系统换了深浅
+    func dusk(_ dark: Bool) { guard dark != dim else { return }; dim = dark; guise() }
+    /// 眼前该穿哪一身，就给每一卷换上；要用的纸先备进显存，换的时候不闪
+    private func guise() {
+        let l = theme.look(dark: dim)
+        guard l != look else { return }
+        let go = { [weak self] in
+            guard let self else { return }
+            self.look = l; Kit.look = l
+            for i in self.paper.streams.indices { if let l { self.paper.streams[i].universe.dress(l.picks, body: l.body) } else { self.paper.streams[i].universe.undress() } }
+            self.universe = self.paper.streams.first { $0.id == self.view.current }?.universe ?? self.universe
+            self.refresh(animated: false); if self.penSeg != nil { self.moveCaret() }
+            self.save()
+        }
+        guard opened, let l else { return go() }
+        view.stock([l.material] + PaperView.stuff(paper), then: go)
+    }
+    /// 新添的书、新写的一篇，也跟着穿上
+    private func clothe() {
+        guard let l = look else { return }
+        for i in paper.streams.indices where paper.streams[i].universe.own == nil { paper.streams[i].universe.dress(l.picks, body: l.body) }
+        if universe.own == nil { universe.dress(l.picks, body: l.body) }
+    }
+
     func refresh(animated: Bool = true, turning: Int? = nil) {
+        clothe()
         var tint: [UInt32: Float] = [:]
         if case .rewrite(let seg, let rev) = pending {
             // AI 那段字本来就是青色，改动就换成朱色，免得看不出来

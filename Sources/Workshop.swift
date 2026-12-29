@@ -185,7 +185,7 @@ struct WorkshopView: View {
                         let on = shop.craft == c
                         Button { shop.craft = c } label: {
                             Text(["水墨", "泥金", "", "螺钿", "新墨"][c.rawValue]).font(Kit.font(19)).foregroundStyle(on ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 44)
-                                .overlay(alignment: .bottom) { Rectangle().fill(Kit.red.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 14) }.contentShape(.rect)
+                                .overlay(alignment: .bottom) { Rectangle().fill(Kit.line.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 14) }.contentShape(.rect)
                         }
                         .buttonStyle(Press()).accessibilityIdentifier("写法-\(c.key)")
                     }

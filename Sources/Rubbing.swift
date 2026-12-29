@@ -364,7 +364,7 @@ struct RubberView: View {
                         Button { shop.chosen = on ? nil : k; typing = "" } label: {
                             VStack(spacing: 4) {
                                 Group { if let t = shop.tiles[k] { Image(decorative: t, scale: 1).resizable().blendMode(.multiply) } else { Color.clear } }
-                                    .frame(width: 66, height: 66).overlay(Rectangle().strokeBorder(on ? Kit.red : Kit.ink.opacity(0.18), lineWidth: on ? 1.5 : 0.5))
+                                    .frame(width: 66, height: 66).overlay(Rectangle().strokeBorder(on ? Kit.line : Kit.ink.opacity(0.18), lineWidth: on ? 1.5 : 0.5))
                                 Text(c.isEmpty ? "不用" : c).font(Kit.font(c.isEmpty ? 14 : 20)).foregroundStyle(c.isEmpty ? Kit.red : Kit.ink).frame(height: 24)
                             }.contentShape(.rect)
                         }

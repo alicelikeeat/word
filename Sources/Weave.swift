@@ -470,7 +470,7 @@ struct NoteList<Fold: View>: View {
                     VStack(alignment: .leading, spacing: 5) {
                         if !p.quote.isEmpty { Text(shown(p.quote)).font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.62)).lineLimit(3) }
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            if p.kind != .mine { Text(p.kind == .gloss ? "批" : "升").font(Kit.font(12)).foregroundStyle(Kit.red).padding(3).overlay(Rectangle().strokeBorder(Kit.red.opacity(0.7), lineWidth: 0.7)) }
+                            if p.kind != .mine { Text(p.kind == .gloss ? "批" : "升").font(Kit.font(12)).foregroundStyle(Kit.red).padding(3).overlay(Rectangle().strokeBorder(Kit.line.opacity(0.7), lineWidth: 0.7)) }
                             Text(p.kind == .ai ? shown(p.text) : p.text).font(Kit.font(19)).foregroundStyle(p.kind == .ai ? Kit.ink : Kit.red).multilineTextAlignment(.leading)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)

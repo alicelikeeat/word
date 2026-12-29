@@ -72,7 +72,7 @@ struct MotionRow: View {
     private func tick(_ t: String, _ on: Bool, _ id: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
             HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 2).fill(on ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(on ? Kit.red : Kit.ink.opacity(0.5), lineWidth: 1))
+                RoundedRectangle(cornerRadius: 2).fill(on ? Kit.red : .clear).frame(width: 13, height: 13).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(on ? Kit.line : Kit.ink.opacity(0.5), lineWidth: 1))
                 Text(t).font(Kit.font(18)).lineLimit(1).fixedSize()
             }.frame(height: 44).padding(.horizontal, 10).contentShape(.rect)
         }.buttonStyle(Press()).accessibilityLabel(id == t ? "动效总开关" : "动效：" + t).accessibilityValue(on ? "开" : "关").accessibilityIdentifier(id)
