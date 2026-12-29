@@ -872,7 +872,7 @@ final class WordUITests: XCTestCase {
         for (m, f) in [("indigo-gold", "sutra"), ("lacquer-shell", "page"), ("purple", "page"), ("silk", "scroll"), ("paper-old", "scroll"), ("fleck", "page"), ("crackle", "page")] { open(["-world", "duobao", m, f]); app.buttons["沉浸阅读"].tap(); sleep(6); shot("p2-沉浸-\(m)") }
         var air: XCUIElement { app.otherElements["空灵"] }
         for l in ["墨", "金", "琉璃"] { for w in ["纯白", "纯黑"] {
-            open(["-moment", "7"]); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(2); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); if l == "墨" { shot("p3-挑景-\(w)") }; app.buttons["空灵-收起"].tap(); sleep(14); shot("p3-\(l)-\(w)"); if l == "琉璃" { for n in 1...3 { sleep(3); shot("p3-\(l)-\(w)-\(n)") } }
+            open(["-moment", l == "琉璃" ? "2.2" : "7"]); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空灵模式"].tap(); XCTAssertTrue(air.waitForExistence(timeout: 20)); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(2); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); if l == "墨" { shot("p3-挑景-\(w)") }; app.buttons["空灵-收起"].tap(); sleep(14); shot("p3-\(l)-\(w)")
         } }
     }
 

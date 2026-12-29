@@ -99,7 +99,7 @@ struct Material: Identifiable {
     var dim: Bool { (ground != nil || pure) && Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 3.2 }
 
     /// 沉浸时角上的印换成什么颜色；空的就是红印，看得清
-    var faint: Color? { dark ? Color(white: 0.95) : Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 2.9 ? Color(red: 0.15, green: 0.13, blue: 0.12) : nil }
+    var faint: Color? { dark ? Color(white: 0.95) : Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 3.1 ? Color(red: 0.15, green: 0.13, blue: 0.12) : nil }
 
     /// 面板里的一句出处
     var credit: String {
