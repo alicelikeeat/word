@@ -25,7 +25,7 @@ jobs:
         run: |
           mkdir -p /tmp/shots; perl -e 'alarm 400; exec @ARGV' xcrun simctl bootstatus "$U" -b | tail -1
           xcrun simctl spawn "$U" defaults write -g AppleKeyboards -array "zh_Hans-Pinyin@sw=Pinyin-Simplified;hw=Automatic" || true
-          for t in A B C; do
+          for t in A B C R; do
             xcrun simctl io "$U" recordVideo --codec h264 --force "/tmp/shots/$t.mp4" & R=$!; sleep 1
             perl -e 'alarm 420; exec @ARGV' xcodebuild test-without-building -project Themes.xcodeproj -scheme Themes -destination "id=$U" -derivedDataPath out -only-testing:Play/Play/test$t 2>&1 | grep -E "error|passed|failed|Test Case" | tail -12
             kill -INT $R; wait $R || true

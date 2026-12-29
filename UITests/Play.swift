@@ -18,6 +18,15 @@ final class Play: XCTestCase {
     }
     func testA() { run("a") }
     func testB() { run("b") }
+    /// 琉璃：三处景，六种样子，先拍静的，再让景慢慢移
+    func testR() {
+        for move in ["0", "1"] {
+            let app = XCUIApplication(); app.launchArguments = ["-dir", "r", "-move", move]; app.launch(); sleep(3)
+            let c = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+            for i in 0 ..< 18 { if move == "0" { usleep(700_000); shot("r-\(i / 6)-\(i % 6)") } else { sleep(3) }; c.tap() }
+            app.terminate()
+        }
+    }
     func testC() {
         for (d, b, n) in [("a", "2", "a-black"), ("b", "1", "b-white"), ("b", "2", "b-black")] {
             let app = XCUIApplication(); app.launchArguments = ["-dir", d, "-base", b, "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]; app.launch(); sleep(3); shot(n + "-read")
