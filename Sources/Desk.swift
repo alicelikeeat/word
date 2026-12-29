@@ -1754,9 +1754,11 @@ final class Desk: NSObject, UITextViewDelegate {
         let t = CACurrentMediaTime(); guard still || t - looked > 0.1 else { return }
         looked = t
         let n = pageNow(); if n != folio { folio = n }
-        let busy = far || writing || picking || contents || taking || tidied != nil || noting != nil || arrival != nil || choice?.done == true || folding != nil
         view.imprint(busy ? nil : n)
     }
+    /// 下面开着纸条、正写着字、看全部的时候，页码让开
+    var busy: Bool { far || writing || picking || contents || taking || tidied != nil || noting != nil || arrival != nil || choice?.done == true || folding != nil }
+    func refolio() { if opened { turnFolio(true) } }
     /// 每一段有几个字，数过的不再数：长文章滑着的时候一秒要问十回
     @ObservationIgnored private var weights: [Int: (n: Int, w: Int)] = [:]
     private func weigh(_ s: Seg) -> Int {
