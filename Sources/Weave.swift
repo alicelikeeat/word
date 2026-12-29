@@ -505,7 +505,7 @@ struct TakePanel: View {
                 }.padding(.top, 4)
                 Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
                 if let x = all.first(where: { $0.id == on }), let chapters { NoteList(desk: desk, source: x, chapters: chapters, mode: .take) { _ in EmptyView() }.id(x.id).frame(height: 360) } else { Color.clear.frame(height: 360) }
-            } else if all != nil { Text("还没有批过的书。沉浸着读的时候，点一句就能批").font(Kit.font(16)).foregroundStyle(Kit.ink.opacity(0.65)).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.vertical, 50) }
+            } else if all != nil { Text("还没有批过的书。读的时候，长按一句就能批").font(Kit.font(16)).foregroundStyle(Kit.ink.opacity(0.65)).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.vertical, 50) }
             else { Color.clear.frame(height: 200) }
             Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
             Button { Reach.pressed(); desk.closeTaking() } label: { Text("合上").font(Kit.font(17)).foregroundStyle(Kit.red).frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }

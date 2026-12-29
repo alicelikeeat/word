@@ -385,12 +385,13 @@ final class Desk: NSObject, UITextViewDelegate {
             }
         }
         if pending != nil { keep(); hit = view.board.hit(p, in: id) }
+        // 纸条上的出处：写着字的时候也是点一下就回原处
+        if case .source(let seg) = hit { visit(seg); return false }
         // 正写着字：点这一段是挪光标，点别处是写完了
         if let pen = penSeg {
             if case .char(pen, let i) = hit { write(in: pen, at: i) } else { stopWriting() }
             return true
         }
-        if case .source(let seg) = hit { visit(seg); return false }
         choose(hit, at: p); return true
     }
 
@@ -889,9 +890,9 @@ final class Desk: NSObject, UITextViewDelegate {
         return paper.streams[s].echo(of: c.seg)
     }
     func showEcho() {
-        guard let t = choiceEcho, let r = view.selection.rects.first, let sc = view.board.scroll(view.selection.id) else { return }
+        guard let c = choice, let t = choiceEcho, let r = view.selection.rects.first, let sc = view.board.scroll(view.selection.id) else { return }
         let f = view.screen(r, in: sc)
-        clearChoice(); footnote = Footnote(text: t, at: CGPoint(x: f.midX, y: min(max(f.minY, 120), view.bounds.height * 0.6)))
+        clearChoice(); footnote = Footnote(text: t, at: CGPoint(x: f.midX, y: min(max(f.minY, 120), view.bounds.height * 0.6)), seg: c.seg, index: c.range.lowerBound)
     }
     /// 看着译文，批一句
     func annotateEcho() {
