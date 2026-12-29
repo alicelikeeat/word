@@ -827,7 +827,7 @@ final class WordUITests: XCTestCase {
     private var order: [String] { quotes.map { String($0.label.filter { $0.isLetter }.prefix(8)) } }
     /// 沉浸着，点第 y 处的一句，批一句
     private func gloss(_ x: CGFloat, _ y: CGFloat, _ t: String) {
-        tap(x, y); XCTAssertTrue(slip.waitForExistence(timeout: 10), "没有批注的纸条 \(probe)"); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2)
+        tap(x, y); XCTAssertTrue(slip.waitForExistence(timeout: 10), "没有批注的纸条 \(probe)"); if !app.keyboards.firstMatch.waitForExistence(timeout: 45) { shot("s0-没有键盘"); slip.tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20) }; sleep(2)
         for _ in 0..<3 where !((slip.value as? String)?.contains(t) ?? false) { app.typeText(t); sleep(2) }
     }
 
@@ -872,7 +872,8 @@ final class WordUITests: XCTestCase {
         swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
         // 题目：点了就写，回车到正文
         for _ in 0..<4 where Int(probe[9]) ?? 0 > 0 { swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2) }
-        let t = title().frame; tap(t.midX, t.midY); sleep(2); app.typeText("蚊子和鹤"); sleep(2); XCTAssertTrue(title("蚊子和鹤").exists); app.typeText("\n"); sleep(2); app.typeText("开头"); sleep(2); XCTAssertTrue(book("开头").exists); XCTAssertFalse(title("开头").exists)
+        let t = title().frame; tap(t.midX, t.midY); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("蚊子和鹤"); let named = title("蚊子和鹤").waitForExistence(timeout: 15); if !named { shot("s10-题目没写上") }; XCTAssertTrue(named, "题目没写上 \(t) \(probe)")
+        app.typeText("\n"); sleep(2); app.typeText("开头"); let begun = book("开头").waitForExistence(timeout: 15); if !begun { shot("s10-开头没写上") }; XCTAssertTrue(begun, "回车没到正文 \(probe)"); XCTAssertFalse(title("开头").exists)
         swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
         // 四种样子各拍一张；静着不画
         for f in ["scroll", "sutra", "bound", "page"] {
