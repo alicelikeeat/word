@@ -36,7 +36,7 @@ struct DropsScreen: View {
                 Image(uiImage: UIImage(contentsOfFile: Bundle.main.path(forResource: s.0, ofType: "jpg") ?? "") ?? UIImage()).resizable().scaledToFill()
                     .frame(width: g.size.width + 160, height: g.size.height + 60).clipped().offset(x: far ? -140 : -20, y: far ? -50 : -10)
             }
-            .animation(arg("move", "0") == "1" ? .easeInOut(duration: 2.6).repeatForever(autoreverses: true) : nil, value: far)
+            .animation(arg("move", "0") == "1" ? Animation.easeInOut(duration: 2.6).repeatForever(autoreverses: true) : nil, value: far)
             words(k, s.2)
             Color.clear.contentShape(.rect).onTapGesture { n += 1 }.accessibilityIdentifier("下一个")
         }

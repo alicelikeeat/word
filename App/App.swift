@@ -9,7 +9,7 @@ let more = ["壬戌之秋，七月既望，苏子与客泛舟游于赤壁之下�
 @main struct ThemesApp: App { var body: some Scene { WindowGroup { if arg("dir", "a") == "r" { DropsScreen() } else if arg("dir", "a") == "b" { Cover() } else { Page() } } } }
 
 /// 横排正文：两端对齐，行距开阔
-struct Body: View {
+struct Para: View {
     let text: String
     var body: some View { Text(Self.make(text)).frame(maxWidth: .infinity, alignment: .leading) }
     static func make(_ s: String) -> AttributedString {
@@ -27,13 +27,13 @@ struct Page: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("记承天寺夜游").font(.custom("NotoSerifSC-Medium", size: 34)).kerning(3).padding(.top, 58).accessibilityIdentifier("题目")
                     Text("苏轼").font(.system(size: 14)).foregroundStyle(.secondary).kerning(2).padding(.top, 14).padding(.bottom, 44)
-                    Body(text: paras[0]).padding(.bottom, 24)
+                    Para(text: paras[0]).padding(.bottom, 24)
                     TextField("", text: $mine, axis: .vertical).font(.custom("LXGWWenKaiGB-Medium", size: 21)).kerning(1).focused($on).padding(.bottom, 24).accessibilityIdentifier("我写的")
-                    Body(text: paras[1]).padding(.bottom, 24)
-                    Body(text: paras[2]).padding(.bottom, 96)
+                    Para(text: paras[1]).padding(.bottom, 24)
+                    Para(text: paras[2]).padding(.bottom, 96)
                     Text("前赤壁赋").font(.custom("NotoSerifSC-Medium", size: 34)).kerning(3)
                     Text("苏轼").font(.system(size: 14)).foregroundStyle(.secondary).kerning(2).padding(.top, 14).padding(.bottom, 44)
-                    ForEach(more, id: \.self) { Body(text: $0).padding(.bottom, 24) }
+                    ForEach(more, id: \.self) { Para(text: $0).padding(.bottom, 24) }
                 }
                 .lineSpacing(17).padding(.horizontal, 32).padding(.bottom, 60)
             }
