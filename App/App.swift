@@ -28,7 +28,7 @@ struct Page: View {
                     Text("记承天寺夜游").font(.custom("NotoSerifSC-Medium", size: 34)).kerning(3).padding(.top, 58).accessibilityIdentifier("题目")
                     Text("苏轼").font(.system(size: 14)).foregroundStyle(.secondary).kerning(2).padding(.top, 14).padding(.bottom, 44)
                     Body(text: paras[0]).padding(.bottom, 24)
-                    TextField("", text: $mine, axis: .vertical).font(.custom("LXGWWenKaiGBMedium", size: 21)).kerning(1).focused($on).padding(.bottom, 24).accessibilityIdentifier("我写的")
+                    TextField("", text: $mine, axis: .vertical).font(.custom("LXGWWenKaiGB-Medium", size: 21)).kerning(1).focused($on).padding(.bottom, 24).accessibilityIdentifier("我写的")
                     Body(text: paras[1]).padding(.bottom, 24)
                     Body(text: paras[2]).padding(.bottom, 96)
                     Text("前赤壁赋").font(.custom("NotoSerifSC-Medium", size: 34)).kerning(3)
@@ -57,8 +57,8 @@ struct Upright: UIViewRepresentable {
                 let p = NSMutableParagraphStyle(); p.minimumLineHeight = gap; p.maximumLineHeight = gap; p.paragraphSpacing = after
                 out.append(NSAttributedString(string: s + "\n", attributes: [.font: UIFont(name: f, size: z) ?? .systemFont(ofSize: z), .foregroundColor: c, .paragraphStyle: p, .kern: k, NSAttributedString.Key(kCTVerticalFormsAttributeName as String): true]))
             }
-            add("记承天寺夜游", "DuobaoKai-Regular", 46, 58, 10, 10, UIColor(white: 1, alpha: 0.98)); add("苏轼", "LXGWWenKaiGBMedium", 14, 20, 34, 4, UIColor(white: 1, alpha: 0.62))
-            add(paras[0], "NotoSerifSC-Medium", 19, 38, 18, 3, ink); add("今晚的月亮也很好", "LXGWWenKaiGBMedium", 21, 38, 18, 3, ink)
+            add("记承天寺夜游", "DuobaoKai-Regular", 46, 58, 10, 10, UIColor(white: 1, alpha: 0.98)); add("苏轼", "LXGWWenKaiGB-Medium", 14, 20, 34, 4, UIColor(white: 1, alpha: 0.62))
+            add(paras[0], "NotoSerifSC-Medium", 19, 38, 18, 3, ink); add("今晚的月亮也很好", "LXGWWenKaiGB-Medium", 21, 38, 18, 3, ink)
             for t in paras[1...] { add(t, "NotoSerifSC-Medium", 19, 38, 18, 3, ink) }
             for t in more { add(t, "NotoSerifSC-Medium", 19, 38, 18, 3, ink) }
             return out
@@ -108,7 +108,7 @@ struct Write: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
             Text("怀民亦未寝，相与步于中庭。").font(.custom("NotoSerifSC-Medium", size: 19)).kerning(0.6).foregroundStyle(.secondary)
-            TextField("", text: $mine, axis: .vertical).font(.custom("LXGWWenKaiGBMedium", size: 27)).kerning(1.5).lineSpacing(16).focused(on).accessibilityIdentifier("我写的")
+            TextField("", text: $mine, axis: .vertical).font(.custom("LXGWWenKaiGB-Medium", size: 27)).kerning(1.5).lineSpacing(16).focused(on).accessibilityIdentifier("我写的")
             Spacer()
         }.padding(.horizontal, 36).padding(.top, 120).frame(maxWidth: .infinity, maxHeight: .infinity).background { Dusk() }.onAppear { on.wrappedValue = true }
     }
