@@ -1086,7 +1086,7 @@ final class WordUITests: XCTestCase {
             // 写着的时候点别处：写完了，也不选字
             at(0.5, 0.16).tap(); sleep(2); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r", "没写完 " + w); XCTAssertFalse(item("翻译").exists)
             // 自己写的字：一样点一下选中
-            if !calm { let m = app.staticTexts.matching(identifier: "mine").firstMatch.frame; tap(m.midX, m.midY); seen(w + " 自己的字"); shot("u-\(w)-8-自己的字"); at(0.5, 0.16).tap(); XCTAssertTrue(gone()) }
+            if !calm { let m = app.staticTexts.matching(identifier: "mine").firstMatch.frame; flat ? tap(m.minX + 14, m.midY) : tap(m.midX, m.minY + 14); seen(w + " 自己的字"); shot("u-\(w)-8-自己的字"); at(0.5, 0.16).tap(); XCTAssertTrue(gone()) }
         } }
         // 翻译、分享各开一次
         let b = book("元丰六年").frame; tap(b.maxX - 18, b.minY + 90); XCTAssertTrue(choose("翻译")); sleep(5); shot("u-翻译")

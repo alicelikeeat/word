@@ -280,8 +280,9 @@ static void unknot(const int *cnt, int nc, ThinSeg *t) {
                 if (area * ring >= 0 || fabsf(area) * 6.3f < .3f * way * way) { way -= len(sub((P2){T[i].x1, T[i].y1}, p)) + len(sub(b, p)); continue; }   // 细长的是笔尖，留着
                 T[i].x1 = p.x; T[i].y1 = p.y; T[j].x0 = p.x; T[j].y0 = p.y;
                 for (int q = 1; q < s; q++) { ThinSeg *g = &T[(i + q) % n]; g->x0 = g->x1 = g->cx = p.x; g->y0 = g->y1 = g->cy = p.y; }
-                if (T[i].quad) { T[i].cx = (T[i].x0 + p.x) / 2; T[i].cy = (T[i].y0 + p.y) / 2; }
-                if (T[j].quad) { T[j].cx = (T[j].x1 + p.x) / 2; T[j].cy = (T[j].y1 + p.y) / 2; }
+                // 长弯边只截短，不拉直：拉直了，一整笔就又胖回去
+                if (T[i].quad) { T[i].cx = T[i].x0 + (T[i].cx - T[i].x0) * u; T[i].cy = T[i].y0 + (T[i].cy - T[i].y0) * u; }
+                if (T[j].quad) { T[j].cx += (T[j].x1 - T[j].cx) * v; T[j].cy += (T[j].y1 - T[j].cy) * v; }
                 break;
             }
         }
