@@ -516,8 +516,8 @@ final class BookTests: XCTestCase {
         let p = [BookCard.Page(title: "甲", count: 1200), BookCard.Page(title: "乙", count: 700)]
         XCTAssertEqual([(0, 0), (0, 499), (0, 500), (0, 1199), (0, 9999), (1, 0), (1, 300), (1, 699)].map { Folio.label(p, $0.0, $0.1, pace: 500) }, ["1", "1", "2", "3", "3", "3", "4", "4"]); XCTAssertNil(Folio.label(p, 2, 0, pace: 500))
         for f in ["aa-页码3.epub", "aa-页码2.epub"] {
-            let b = try Reader.open(bytes(f), name: f), n = 34; print("页码", f, b.chapters.map(\.folios))
-            XCTAssertEqual(b.chapters.map { $0.folios.map(\.label) }, [["5", "6", "7"], ["8"]], f); XCTAssertEqual(b.chapters[0].folios.map(\.at), [0, Folio.weigh(b.chapters[0].lines[0]), Folio.weigh(b.chapters[0].lines[0] + b.chapters[0].lines[1])], f); _ = n
+            let b = try Reader.open(bytes(f), name: f); print("页码", f, b.chapters.map(\.folios))
+            XCTAssertEqual(b.chapters.map { $0.folios.map(\.label) }, [["5", "6", "7"], ["8"]], f); XCTAssertEqual(b.chapters[0].folios.map(\.at), [0, Folio.weigh(b.chapters[0].lines[0]), Folio.weigh(b.chapters[0].lines[0] + b.chapters[0].lines[1])], f)
             for tidy in [false, true] {
                 let c = try shelve(f, tidy: tidy); defer { Shelf.remove(c.id) }
                 XCTAssertEqual(Folio.label(c.pages, 0, 0, pace: 500), "5", f); XCTAssertEqual(Folio.label(c.pages, 0, 9999, pace: 500), "7", f); XCTAssertEqual(Folio.label(c.pages, 1, 0, pace: 500), "7", f); XCTAssertEqual(Folio.label(c.pages, 1, 60, pace: 500), "8", f)

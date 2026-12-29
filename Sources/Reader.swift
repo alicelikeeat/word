@@ -339,7 +339,7 @@ enum Reader {
         for p in pages where p.main {
             let bs = p.blocks.map { x -> Markup.Block in var x = x; if x.quote, !Things.only(x.text) { x.text = String(Things.quote) + x.text }; return x }, from = all.count
             all += bs
-            for m in leaves where m.file == p.href { if let a = m.anchor, let at = bs.firstIndex(where: { $0.mark == a }) ?? bs.firstIndex(where: { $0.ids.contains(a) }) { sheets[from + at] = m.title } else if m.anchor == nil, !bs.isEmpty { sheets[from] = m.title } }
+            for m in leaves where m.file == p.href { if let a = m.anchor, let at = bs.firstIndex(where: { $0.ids.contains(a) }) ?? bs.firstIndex(where: { $0.mark == a }) { sheets[from + at] = m.title } else if m.anchor == nil, !bs.isEmpty { sheets[from] = m.title } }
             for m in marks where m.file == p.href {
                 let at = m.anchor.flatMap { a in bs.firstIndex { $0.mark == a } ?? bs.firstIndex { $0.ids.contains(a) } } ?? 0
                 if heads[from + at] == nil || heads[from + at]!.part == nil && m.part != nil { heads[from + at] = m }      // 卷名和头一章在同一处，听那一章的
