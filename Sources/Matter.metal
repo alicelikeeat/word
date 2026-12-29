@@ -235,7 +235,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
             if (stone) { float un = c.cut[0].z; float2 w = px - c.org0; float g = star(w, i.s0, un, c.px1) + star(w, i.s1, un, c.px1) + star(w, i.s2, un, c.px1) + star(w, i.s3, un, c.px1); g *= grow; t = 1. - (1. - saturate(t)) * (1. - saturate(float3(1., .99, .965) * g * 1.3)); blaze = h[5].w * smoothstep(.35, 1., g) * ready; }
             float2 e = (min(i.uv - i.lo, i.lo + i.cell - i.uv) / i.cell + (i.ext - 1.) * .5) / i.ext;
             if (i.layer > .5) { out = t * c.cvr * ready; a = c.cvr * ready; } else {
-            t = mix(b0, t, smoothstep(0., .04, min(e.x, e.y))); float3 z = 1. - t / max(b0, .004); float a2 = saturate(max(max(z.x, c.over * smoothstep(0., .04, min(e.x, e.y))), max(z.y, z.z)));
+            t = mix(b0, t, smoothstep(0., .04, min(e.x, e.y))); float3 z = (b0 - t) / max(b0, .004); float a2 = saturate(max(max(z.x, c.over * smoothstep(0., .04, min(e.x, e.y))), max(z.y, z.z)));
             out = mix(out, max(t - (1. - a2) * b0, 0.), ready); a = mix(a, a2, ready); }
         }
     }

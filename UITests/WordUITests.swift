@@ -1084,7 +1084,7 @@ final class WordUITests: XCTestCase {
             // 点两下：落笔
             pen(p.x, p.y); XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), "点两下没落笔 " + w); XCTAssertFalse(item("翻译").exists, "落笔了还有菜单"); sleep(2); app.typeText("月光"); sleep(3); shot("u-\(w)-7-落笔"); XCTAssertEqual(probe[1], "w")
             // 写着的时候点别处：写完了，也不选字
-            at(0.5, 0.16).tap(); sleep(2); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r", "没写完 " + w); XCTAssertFalse(item("翻译").exists)
+            (flat ? at(0.5, 0.16) : at(0.85, 0.2)).tap(); sleep(2); until(1) { $0 == "r" }; XCTAssertEqual(probe[1], "r", "没写完 " + w); XCTAssertFalse(item("翻译").exists)
             // 自己写的字：一样点一下选中
             if !calm { let m = app.staticTexts.matching(identifier: "mine").firstMatch.frame; flat ? tap(m.minX + 14, m.midY) : tap(m.midX, m.minY + 14); seen(w + " 自己的字"); shot("u-\(w)-8-自己的字"); at(0.5, 0.16).tap(); XCTAssertTrue(gone()) }
         } }
