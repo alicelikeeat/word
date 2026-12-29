@@ -688,8 +688,10 @@ final class WordUITests: XCTestCase {
         count("关着 往下四屏")
         app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["宇宙"].tap(); sleep(2); app.buttons["会动"].tap(); sleep(1); app.buttons["好了"].tap(); app.buttons["沉浸阅读"].tap(); XCTAssertTrue(rest())
         count("开着 往下四屏"); shot("n7-静了")
-        // 滑回去：动过的不再动
-        swipe(at(0.5, 0.35), at(0.5, 0.7)); sleep(2); print("滑回去", probe)
+        // 慢慢划：一直静着。快快划一次：停下来从头再来一遍，动完就静
+        func most(_ n: Int, _ w: String) -> Int { var m = 0; for _ in 0..<n { m = max(m, Int(probe[15]) ?? 0); if m > 0 { shot(w); break }; usleep(300_000) }; return m }
+        at(0.5, 0.66).press(forDuration: 0.05, thenDragTo: at(0.5, 0.46), withVelocity: 140, thenHoldForDuration: 0.3); let slow = most(6, "n7-慢划也动了"); print("慢慢划", slow, probe); XCTAssertEqual(slow, 0, "慢慢划也动了")
+        for i in 0..<2 { at(0.5, 0.35).press(forDuration: 0.02, thenDragTo: at(0.5, 0.75), withVelocity: 2600, thenHoldForDuration: 0); let m = most(10, "n7-快划一次-\(i)"); print("快快划", i, m, probe); XCTAssertGreaterThan(m, 0, "快快划没动 \(probe)"); XCTAssertTrue(rest(), "没静下来") }
         // 系统有时算不出两根手指落在哪：先点整个屏幕，不行再点眼前那一段
         let may = XCTExpectedFailure.Options(); may.isStrict = false
         XCTExpectFailure("算不出落点", options: may) { app.twoFingerTap() }
@@ -763,7 +765,13 @@ final class WordUITests: XCTestCase {
         for (i, l) in ["墨", "金", "琉璃"].enumerated() {
             for (k, m) in ["2.2", "9.5"].enumerated() { open(["-moment", m]); pick("质感-\(l)"); sleep(14); shot("g\(i)-\(l)-\(k == 0 ? "浮出来" : "散到一半")"); print("空灵", l, m, air.label, air.value ?? "") }
         }
-        for w in ["青山", "晚霞"] { open(["-moment", "7"]); pick("质感-琉璃", "景-\(w)"); sleep(14); shot("g2-琉璃-\(w)"); print("空灵 景", w, air.value ?? "") }
+        for w in ["青山", "晚霞", "雪夜", "秋山", "星河", "碧海"] { open(["-moment", "7"]); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-琉璃"].tap(); sleep(1); find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(1); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); if w == "碧海" { shot("g2-挑景") }; app.buttons["空灵-收起"].tap(); sleep(14); shot("g2-琉璃-\(w)"); print("空灵 景", w, air.value ?? "") }
+        open(["-moment", "7", "-airphoto", Self.books + "../Fonts/碑帖.jpg"]); sleep(14); shot("g2-琉璃-照片"); app.buttons["质感和读法"].tap(); sleep(1); XCTAssertTrue(app.buttons["景-照片"].isSelected, "照片没收下"); app.buttons["空灵-收起"].tap()
+        for (l, ws) in [("墨", ["书页", "旧纸", "绢", "洒金", "裂纹瓷"]), ("金", ["磁青", "紫笺", "古玉", "缂丝", "孔雀羽"])] {
+            open([]); app.buttons["质感和读法"].tap(); sleep(1); app.buttons["质感-\(l)"].tap(); sleep(3)
+            for w in ws { find(app.buttons["景-\(w)"], "景-"); app.buttons["景-\(w)"].tap(); sleep(3); XCTAssertTrue(app.buttons["景-\(w)"].isSelected); shot("g2-\(l)-\(w)") }
+            find(app.buttons[l == "墨" ? "景-白纸" : "景-黑漆"], "景-"); app.buttons[l == "墨" ? "景-白纸" : "景-黑漆"].tap(); app.buttons["空灵-收起"].tap()
+        }
         pick("质感-墨")
         open([]); sleep(4); app.buttons["质感和读法"].tap(); sleep(1); shot("g3-开关"); app.sliders["空灵快慢"].adjust(toNormalizedSliderPosition: 1); app.buttons["空灵-收起"].tap(); sleep(6)
         at(0.5, 0.75).tap(); sleep(3); print("空灵 点了停", air.value ?? ""); shot("g3-停住"); XCTAssertEqual(v(2), "stop"); sleep(8); let a = v(3); sleep(3); print("空灵 停住", a, v(3), air.value ?? ""); XCTAssertEqual(v(3), a, "停住了还在画"); let w = v(0); at(0.5, 0.75).tap(); sleep(3); XCTAssertNotEqual(v(0), w)
@@ -791,6 +799,24 @@ final class WordUITests: XCTestCase {
             app.typeText(XCUIKeyboardKey.delete.rawValue); sleep(2); XCTAssertTrue(m.label.contains("後來發現"), m.label); XCTAssertFalse(m.label.contains("雲")); shot("l2-写")
             swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
             app.buttons["宇宙"].tap(); sleep(2); app.buttons["看成繁体"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3); XCTAssertFalse(trad(), "没看回简体"); XCTAssertTrue(book("头发干了").exists); shot("l3-看回简体")
+        }
+    }
+
+    /// 智永集草：简体的书看成繁体；缺的字、数字、英文补上，横排竖排都看一眼；写字、换材质、看回简体
+    func testZhiyong() {
+        for (i, f) in ["page", "scroll", "bound", "sutra"].enumerated() {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "z-草书.txt"]; app.launch()
+            XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+            func seen() -> String { app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.map(\.label).joined() }
+            app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(f)"].tap(); sleep(2); app.buttons["字路-草书"].tap(); sleep(1); find(app.buttons["字体-zhiyong"], "字体-"); app.buttons["字体-zhiyong"].tap(); sleep(2)
+            if i == 0 { shot("z0-选字"); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("1101971")); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("852857 至 852862")); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("CC BY 4.0")) }
+            app.buttons["好了"].tap(); sleep(6); shot("z1-\(f)"); print("智永", f, seen().prefix(60), probe); XCTAssertTrue(seen().contains("舊傘") || seen().contains("贏了"), "没看成繁体 " + seen().prefix(40))
+            if f == "scroll" { swipe(at(0.25, 0.4), at(0.75, 0.4)); sleep(6); shot("z1-scroll-往左") }
+            guard i == 0 else { continue }
+            let b = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.last { $0.frame.maxY < app.frame.height * 0.75 }!.frame; tap(b.midX, b.minY + 12); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); app.typeText("后来雨停了"); sleep(4)
+            let m = app.staticTexts.matching(identifier: "mine").firstMatch; print("智永 写", m.label); XCTAssertTrue(m.label.contains("後來雨停了"), m.label); shot("z2-写"); swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
+            app.buttons["宇宙"].tap(); sleep(2); find(app.buttons["字材-leaf"], "字材-"); app.buttons["字材-leaf"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(7); shot("z3-金箔")
+            app.buttons["宇宙"].tap(); sleep(2); app.buttons["看成繁体"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3); XCTAssertTrue(seen().contains("旧伞"), "没看回简体 " + seen().prefix(40)); XCTAssertTrue(book("后来雨停了").exists); shot("z4-看回简体")
         }
     }
 

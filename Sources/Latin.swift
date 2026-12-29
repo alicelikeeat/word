@@ -29,7 +29,7 @@ struct Latin: Hashable, Identifiable {
 
     /// 每种中文字体默认配哪一种。没写的用它自己带的字母
     static let pairs = ["song": "garamond", "kai": "fell", "duobao": "fell", "qiu": "fell", "lingfei": "cinzel", "xuan": "uncial", "mashan": "garamond-italic", "chun": "garamond-italic", "xia": "italianno",
-                        "youran": "caveat", "dongpo": "italianno", "lanting": "garamond-italic", "zhimang": "italianno", "longcang": "caveat", "liujian": "pinyon", "xiaowei": "courier", "kuaile": "caveat", "marker": "sans"]
+                        "youran": "caveat", "dongpo": "italianno", "lanting": "garamond-italic", "zhimang": "italianno", "longcang": "caveat", "liujian": "pinyon", "zhiyong": "italianno", "xiaowei": "courier", "kuaile": "caveat", "marker": "sans"]
 
     /// 这一段用哪一种。自己指定过就照指定的；整段英文的正文要读得下去，花体换成加拉蒙
     static func pick(_ own: String?, face: String, title: Bool, english: Bool) -> Latin? {

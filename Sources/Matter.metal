@@ -57,7 +57,7 @@ static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 
 // 正文滑进来，照它自己那门手艺做一遍，两秒多就静了。大字是一笔一笔做，小字只取那个意思：不离开自己那一格，字影一直在，动着也读得下去
 constant float BODY = 2.4;
 static void smallMove(int hand, float t, float seed, float2 px, float2 at, float cov, float wide, bool dark, thread float3 &col, thread float &a, thread float3 &under, thread float &veil) {
-    float shade = a * .86, n = vnoise(px / 9.) * .5 + .5, halo = saturate(wide * 1.5) * (1. - cov); float2 in = abs(at - .5);
+    float shade = a * mix(1., .86, smoothstep(0., .12, t)), n = vnoise(px / 9.) * .5 + .5, halo = saturate(wide * 1.5) * (1. - cov); float2 in = abs(at - .5);
     if (hand == 15) {                                                   // 钻石：一道光从字上扫过去
         float g = (at.x + at.y * .5) * 1.1 - t * 1.35 + .45, w = exp(-g * g * 22.); a = mix(shade, a, smoothstep(0., .5, t));
         col = mix(col, dark ? float3(1.) : float3(.78, .90, 1.), w * .95); under = float3(1.); veil = halo * w * .42;

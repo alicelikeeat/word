@@ -1,4 +1,5 @@
 import ARKit
+import ImageIO
 import MetalKit
 import SwiftUI
 import UIKit
@@ -11,12 +12,15 @@ final class Air: NSObject, Identifiable {
         var number: Float { switch self { case .ink: 0; case .gold: 1; case .glass: 2 } }
         /// 散完要几秒
         var life: Double { switch self { case .ink: 3.9; case .gold: 3.4; case .glass: 1.9 } } }
-    /// 琉璃后面的景。disc：月亮或太阳在画上的哪里、多大，字要躲开它
-    enum Scene: String, CaseIterable, Identifiable { case night = "夜月", hills = "青山", dusk = "晚霞"; var id: String { rawValue }
-        var file: String { switch self { case .night: "scene-yue"; case .hills: "scene-shan"; case .dusk: "scene-xia" } }
-        var tint: Double { switch self { case .night: 0.24; case .hills: 0.34; case .dusk: 0.28 } }
-        var dark: Bool { self != .hills }
-        var disc: (x: Double, y: Double, r: Double) { switch self { case .night: (0.68, 0.167, 0.093); case .hills: (0.69, 0.153, 0.075); case .dusk: (0.32, 0.314, 0.097) } } }
+    /// 琉璃后面的景。disc：月亮或太阳在画上的哪里、多大，字要躲开它；没有就是空的
+    enum Scene: String, CaseIterable, Identifiable { case night = "夜月", hills = "青山", dusk = "晚霞", snow = "雪夜", autumn = "秋山", stars = "星河", sea = "碧海", photo = "照片"; var id: String { rawValue }
+        var file: String { switch self { case .night: "scene-yue"; case .hills: "scene-shan"; case .dusk: "scene-xia"; case .snow: "scene-xue"; case .autumn: "scene-qiu"; case .stars: "scene-xing"; case .sea: "scene-hai"; case .photo: "photo" } }
+        var tint: Double { switch self { case .night, .stars: 0.24; case .hills: 0.34; case .dusk, .snow: 0.28; case .autumn, .sea: 0.32; case .photo: dark ? 0.26 : 0.36 } }
+        var dark: Bool { self == .photo ? UserDefaults.standard.object(forKey: "air-photo-dark") as? Bool ?? true : self != .hills }
+        var disc: (x: Double, y: Double, r: Double)? { switch self { case .night: (0.68, 0.167, 0.093); case .hills: (0.69, 0.153, 0.075); case .dusk: (0.32, 0.314, 0.097); case .autumn: (0.30, 0.150, 0.070); default: nil } } }
+    /// 墨写在什么纸上，金落在什么底上：名字和材质库里的哪一种
+    static let papers = [("白纸", "paper-new"), ("书页", "paper-book"), ("旧纸", "paper-old"), ("绢", "silk"), ("洒金", "fleck"), ("裂纹瓷", "crackle")]
+    static let darks = [("黑漆", "lacquer-shell"), ("磁青", "indigo-gold"), ("紫笺", "purple"), ("古玉", "old-jade"), ("缂丝", "kesi"), ("孔雀羽", "peacock")]
     enum Way: String, CaseIterable, Identifiable { case auto = "自己走", hand = "手指", eyes = "眼睛"; var id: String { rawValue } }
 
     struct Bit { var char: Character, mark: Character?, at: Int, line: Int, k: Int, n: Int; var x = 0.0, y = 0.0; var born: Double?, out: Double?; var seed = 0.0, fade = 0.0; var mine = false; var move: (x: Double, y: Double, t: Double)? }
@@ -25,6 +29,29 @@ final class Air: NSObject, Identifiable {
 
     var look = Look(rawValue: UserDefaults.standard.string(forKey: "air-look") ?? "") ?? .ink { didSet { UserDefaults.standard.set(look.rawValue, forKey: "air-look"); refit(); view?.wake() } }
     var scene = Scene(rawValue: UserDefaults.standard.string(forKey: "air-scene") ?? "") ?? .night { didSet { UserDefaults.standard.set(scene.rawValue, forKey: "air-scene"); relay(); view?.wake() } }
+    var paper = Air.known("air-paper", Air.papers) { didSet { UserDefaults.standard.set(paper, forKey: "air-paper") } }
+    var lacquer = Air.known("air-lacquer", Air.darks) { didSet { UserDefaults.standard.set(lacquer, forKey: "air-lacquer") } }
+    private static func known(_ key: String, _ all: [(String, String)]) -> String { let v = UserDefaults.standard.string(forKey: key); return all.contains { $0.1 == v } ? v! : all[0].1 }
+    /// 自己的照片换过几回；照片只存在手机里
+    private(set) var photoTurn = 0
+    static let photo = URL.applicationSupportDirectory.appending(path: "空灵照片.jpg")
+    static var hasPhoto: Bool { FileManager.default.fileExists(atPath: photo.path) }
+    /// 眼前铺的是哪张图
+    var ground: String { switch face { case .ink: paper; case .gold: lacquer; case .glass: scene == .photo && !Self.hasPhoto ? Scene.night.file : scene.file } }
+    /// 收下一张照片：转正，缩到够铺满一屏，记下是亮是暗。打不开就说一声
+    @discardableResult func take(_ d: Data) -> Bool {
+        let o = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 2400] as [CFString: Any]
+        guard let src = CGImageSourceCreateWithData(d as CFData, nil), let i = CGImageSourceCreateThumbnailAtIndex(src, 0, o as CFDictionary), let j = UIImage(cgImage: i).jpegData(compressionQuality: 0.86) else { say("这张照片打不开，换一张试试", 4); return false }
+        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+        guard (try? j.write(to: Self.photo, options: .atomic)) != nil else { say("照片没存下来，手机可能满了", 4); return false }
+        UserDefaults.standard.set(Self.light(i) < 0.56, forKey: "air-photo-dark"); photoTurn += 1; scene = .photo; return true
+    }
+    /// 一张图平均有多亮，0 到 1
+    nonisolated static func light(_ i: CGImage) -> Double {
+        var p = [UInt8](repeating: 0, count: 32 * 32)
+        p.withUnsafeMutableBytes { b in CGContext(data: b.baseAddress, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?.draw(i, in: CGRect(x: 0, y: 0, width: 32, height: 32)) }
+        return Double(p.reduce(0) { $0 + Int($1) }) / Double(p.count * 255)
+    }
     /// 眼前真的用着的质感：开了「降低透明度」、省着电、手机热了，琉璃先换成墨
     private(set) var face = Look.ink
     /// 琉璃字这一刻的样子，和每个字化开的那几十级
@@ -115,7 +142,8 @@ final class Air: NSObject, Identifiable {
         step = min(face == .ink ? 58 : 72, h / 9.4); glyph = step * 0.86; mid = w / 2
         if face == .glass {
             // 字躲开月亮和太阳：站在它让出来的那一侧
-            let k = max(w / 1000, Double(s.height) / 1500), d = scene.disc, x = w / 2 + (d.x - 0.5) * 1000 * k, r = d.r * 1000 * k, left = x - r > w - x - r, a = left ? 14 : x + r, b = left ? x - r : w - 14
+            let k = max(w / 1000, Double(s.height) / 1500); var a = 14.0, b = w - 14
+            if let d = scene.disc { let x = w / 2 + (d.x - 0.5) * 1000 * k, r = d.r * 1000 * k; if x - r > w - x - r { b = x - r } else { a = x + r } }
             cols = max(1, min(4, Int((b - a) / (glyph * 1.7)))); pitch = min((b - a) / Double(cols), glyph * 2.3); mid = (a + b) / 2
         } else { cols = max(3, min(face == .ink ? 7 : 5, Int((w - 40) / (face == .ink ? 92 : 112)))); pitch = min((w - 40) / Double(cols), face == .ink ? 128 : 150) }
         if first {

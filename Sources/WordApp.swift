@@ -392,6 +392,17 @@ struct NotePanel: View {
 struct UniversePanel: View {
     let desk: Desk
 
+    /// 从碑帖里来的字体，字取自哪里
+    private static let sources = [
+        "lanting": "兰亭集行：照唐人摹《兰亭序》写成。墨迹另取自台北國立故宮博物院藏唐陸柬之《文賦》、宋拓《聖教序》，CC BY 4.0 @ www.npm.gov.tw，切过字、变过形、重新拼过。字的骨架改自文鼎楷体，Arphic Public License",
+        "zhiyong": """
+        智永集草，字形来自这些旧书、旧帖：
+        1.《草書智永千字文》，1937 年，日本国立国会图书馆数字馆藏 1101971，公有领域，转载自国立国会图书馆。
+        2. 清 石梁《草字彙》六册，日本国立国会图书馆数字馆藏 852857 至 852862，公有领域，转载自国立国会图书馆。照它描的字里有历代多位书家的草书，不都是智永。
+        3. 墨拓智永書真草千文 冊。國立故宮博物院，台北，CC BY 4.0 @ www.npm.gov.tw（有改动：切字、描边）。只用来补「弔、本、察、讌」四个残损字。
+        CC BY 4.0：https://creativecommons.org/licenses/by/4.0/
+        """]
+
     var body: some View {
         let now = Multiverse.material(desk.universe.material)
         VStack(alignment: .leading, spacing: 12) {
@@ -440,8 +451,8 @@ struct UniversePanel: View {
             Text(now.credit).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
             FaceShelf(desk: desk)
-            if Universe.antique.contains(desk.universe.face) {
-                Text(verbatim: "兰亭集行：照唐人摹《兰亭序》写成。墨迹另取自台北國立故宮博物院藏唐陸柬之《文賦》、宋拓《聖教序》，CC BY 4.0 @ www.npm.gov.tw，切过字、变过形、重新拼过。字的骨架改自文鼎楷体，Arphic Public License").font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
+            if let from = Self.sources[desk.universe.face] {
+                Text(verbatim: from).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("字体出处")
             }
             SizeRule(desk: desk)
@@ -658,6 +669,7 @@ struct FaceShelf: View {
     /// 正文会不会也跟着变，先说清楚
     private func note(_ f: Face) -> String {
         if f.cursive { return "正文用\(Multiverse.body(f).name)；点进哪一句，那句就变得好认" }
+        if f.id == "zhiyong" { return "智永集草：题目、正文、你写的都用它。草书不好认，题目和短句最合适" }
         return f.plain ? "\(f.name)：题目、正文、你写的都用它" : "\(f.name)：题目和你写的用它，正文用\(Multiverse.body(f).name)"
     }
 

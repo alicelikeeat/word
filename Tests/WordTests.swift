@@ -40,6 +40,15 @@ final class WordTests: XCTestCase {
         for f in ["xia", "liujian", "xuan", "chun"] { XCTAssertTrue(["DongpoXingshu-Regular", "LingfeiQingkai-Bold"].contains(Layout.seg(["書"], face: Multiverse.face(f), style: .print).glyphs[0].key.font), f) }
     }
 
+    /// 智永集草：帖上没有的字、数字、英文用文楷补，缩到一样大；简体看成繁体再找字
+    func testCursiveFromTheCopybook() {
+        let f = Multiverse.face("zhiyong"); XCTAssertTrue(f.plain); XCTAssertFalse(f.cursive); XCTAssertEqual(Multiverse.body(f).id, "zhiyong")
+        let c = Array(Han.full("来说天地，雨伞赢")), l = Layout.seg(c, face: f, style: .print); XCTAssertEqual(String(c), "來說天地，雨傘贏")
+        XCTAssertEqual(l.glyphs.map { $0.key.font == Face.kai }, [false, false, false, false, false, false, true, true])
+        let m = Multiverse.mend(f.ps, with: Face.kai); XCTAssertEqual(m.scale, 59.5 / 88.2, accuracy: 0.01); XCTAssertGreaterThan(m.thin, 0)
+        for id in Universe.antique { XCTAssertTrue(Universe(face: id).trad); XCTAssertFalse(Universe(face: id, plain: true).trad) }
+    }
+
     func testTitleIsBigAndTheAuthorSmall() {
         for f in Multiverse.faces {
             let c = Array("湖心亭看雪 · 张岱"), l = Layout.title(c, face: f, small: Multiverse.face("kai"))
@@ -224,6 +233,15 @@ final class WordTests: XCTestCase {
             XCTAssertEqual(g.map { [$0.x, $0.y] }, l.glyphs.map { [$0.x, $0.y] }); XCTAssertEqual(g.map(\.char), l.glyphs.map(\.char))
             for (a, b) in zip(g, l.glyphs) { XCTAssertEqual(a.key == b.key, !r.contains(a.char) || "，。".contains(c[a.char]), "\(c[a.char])") }
         }
+    }
+
+    /// 正文动：横排从第一行左边起，竖排从最右一列上头起，头一个马上动，一屏不拖太久
+    func testBodyMovesFromTheTop() {
+        let box = CGSize(width: 440, height: 956)
+        let flat = PaperView.delays([CGPoint(x: 30, y: 100), CGPoint(x: 400, y: 100), CGPoint(x: 30, y: 140), CGPoint(x: 400, y: 900)], true, box)
+        XCTAssertEqual(flat[0], 0); XCTAssertLessThan(flat[0], flat[1]); XCTAssertLessThan(flat[0], flat[2]); XCTAssertLessThan(flat[3], 1.7); XCTAssertEqual(flat.max(), flat[3])
+        let tall = PaperView.delays([CGPoint(x: 400, y: 100), CGPoint(x: 400, y: 800), CGPoint(x: 40, y: 100)], false, box)
+        XCTAssertEqual(tall[0], 0); XCTAssertGreaterThan(tall[1], 0); XCTAssertGreaterThan(tall[2], tall[1])
     }
 
     /// 新写一个字，别的字的墨不跟着变
@@ -800,7 +818,7 @@ final class WordTests: XCTestCase {
 
     /// 量自带的字体，和表里写死的数对得上
     func testGaugeAgreesWithTheTable() {
-        for (ps, face, stroke) in [("LantingXing-Regular", 76, 6.6), ("LXGWWenKaiGB-Medium", 88.2, 7.5), ("MaShanZheng-Regular", 82.1, 7.8), ("Slidexiaxing-Regular", 66.9, 6.5), ("LingfeiQingkai-Bold", 79.8, 4.3)] {
+        for (ps, face, stroke) in [("LantingXing-Regular", 76, 6.6), ("ZhiyongCao-Regular", 59.5, 3.9), ("LXGWWenKaiGB-Medium", 88.2, 7.5), ("MaShanZheng-Regular", 82.1, 7.8), ("Slidexiaxing-Regular", 66.9, 6.5), ("LingfeiQingkai-Bold", 79.8, 4.3)] {
             let m = Foundry.measure(CTFontCreateWithName(ps as CFString, 100, nil)); print("量", ps, m)
             XCTAssertEqual(m.face, face, accuracy: 5, ps); XCTAssertEqual(m.stroke, stroke, accuracy: 1.6, ps); XCTAssertEqual(m.brushy, ps != "LXGWWenKaiGB-Medium", ps)
         }
@@ -826,7 +844,7 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(s.cells.count, 15); XCTAssertEqual(s.along, 1)
         XCTAssertGreaterThan(zip(want, got).filter { a, b in a == b || a.applyingTransform(StringTransform("Hant-Hans"), reverse: false) == b }.count, 9)
         let near = s.near(want); print("最像的", near)
-        XCTAssertEqual(near.count, 14); XCTAssertEqual(near.first, "DuobaoKai-Regular")      // 同是颜真卿写的，头一个就该认出多宝颜楷
+        XCTAssertEqual(near.count, 15); XCTAssertEqual(near.first, "DuobaoKai-Regular")      // 同是颜真卿写的，头一个就该认出多宝颜楷
         let id = try Foundry.keep(s.cells.indices.compactMap { s.mark($0, want[$0]) }, near: near, name: "颜勤礼碑", into: nil), f = Multiverse.face(id)
         XCTAssertEqual(f.name, "颜勤礼碑"); XCTAssertEqual(Foundry.rubbed(id)?.marks.count, 15)
         let l = Layout.seg(Array("積德，今天有風"), face: f, style: .mine)

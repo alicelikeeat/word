@@ -282,7 +282,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     let small = n.slot.relief < 0 && !pg.note && mat == 0 && g.ink != .ai && g.ink != .twin && ink != 3
                     if small {
                         // 小字：滑进眼前才动，见 rouse。正在写的有自己的湿痕，不用再来一遍
-                        if acting == st.id { stirred.remove(key) } else if !known, animated, n.born >= 0 { stirred.insert(key) }
+                        if acting == st.id { stirred.remove(key); armed = true } else if !known, animated, n.born >= 0 { stirred.insert(key) }
                         n.small = true
                     } else { n.small = false }
                     if small {} else if n.skin == nil { n.act = -1 }
@@ -340,10 +340,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var regenerating = false
 
     // MARK: 会动的材质
-    // 写下题目、换一种材质、按住题目的时候，题目动；正文滑到眼前，照自己的材质动一遍。动完就静下来，不会一直动
+    // 写下题目、换一种材质、按住题目的时候，题目动；正文照自己的材质动一遍；快快划一次，停下来眼前这一屏从头再来一遍，慢慢划着读就静静的。动完就静下来，不会一直动
 
     /// 「会动」这个开关
-    var lively = !PaperView.plain && (UserDefaults.standard.object(forKey: "lively") as? Bool ?? true) { didSet { UserDefaults.standard.set(lively, forKey: "lively"); if !lively { still() } else { stirred = []; seenAt = SIMD3(repeating: -1e9) }; wake() } }
+    var lively = !PaperView.plain && (UserDefaults.standard.object(forKey: "lively") as? Bool ?? true) { didSet { UserDefaults.standard.set(lively, forKey: "lively"); if !lively { still() } else { stirred = []; armed = true; seenAt = SIMD3(repeating: -1e9) }; wake() } }
     /// 现在能不能动：关了、系统里减弱了动态效果、省电、发热，都不动
     private var moves: Bool {
         lively && !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
@@ -364,28 +364,45 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard let s = board.scroll(id) else { return false }
         return bounds.insetBy(dx: -40, dy: -40).contains(screen(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)), in: s))
     }
-    /// 动过的小字：一回打开只动一遍，来回滑不会再动
+    /// 动过的小字。快快划一次，就都能再来一遍
     private var stirred: Set<UInt64> = []
-    /// 小字动多久，和着色器里的 BODY 一样；一个字和下一个隔多久；一行最多拖后多久
-    private static let body: Float = 2.4, pace: Float = 0.018, lag: Float = 0.5
-    private var bodyNext: Float = 0, seenAt = SIMD3<Float>(repeating: -1e9)
-    /// 刚露出来的小字，照念的次序一个接一个动
-    private func rouse(_ t: Float) {
-        guard moves, !isFar, opened(k) > 0.98, let s = here else { return }
-        let o = origin(s), at = SIMD3(Float(o.x), Float(o.y - turned(s) * k), Float(live.count)); guard simd_distance(at, seenAt) > 6 else { return }
-        seenAt = at
-        let flat = s.form.flat, box = bounds.insetBy(dx: -12, dy: -12), row = Float(s.index)
-        var new = live.filter { $0.value.small && $0.value.row == row && !stirred.contains($0.key) && box.contains(screen(CGPoint(x: CGFloat($0.value.to.x), y: CGFloat($0.value.to.y)), in: s)) }.map { ($0.key, $0.value.to) }
-        guard !new.isEmpty else { return }
-        new.sort { a, b in flat ? (abs(a.1.y - b.1.y) > 6 ? a.1.y < b.1.y : a.1.x < b.1.x) : (abs(a.1.x - b.1.x) > 6 ? a.1.x > b.1.x : a.1.y < b.1.y) }
-        go(new.map(\.0), t)
+    /// 小字动多久，和着色器里的 BODY 一样；一屏从第一行到末一行要多久，一行里从头到尾又多久
+    private static let body: Float = 2.4, spread: Float = 1.3, run: Float = 0.3
+    /// 划得比这快才算快，一秒多少点；慢下来到多慢才开始动
+    private static let brisk: Float = 800, calmed: Float = 160
+    private var seenAt = SIMD3<Float>(repeating: -1e9), wasAt = SIMD3<Float>(repeating: -1e9), hurried = false
+    /// 停下来以后要不要动：刚打开、换了材质、换了一卷都动；手指一划起来先不动，划得快了再说
+    private var armed = true, armedOn = -1
+    /// 这一划够快：静着的字都可以再动一遍，正动着的让它动完
+    private func fresh() {
+        let t = Float(now); armed = true; seenAt = SIMD3(repeating: -1e9)
+        stirred = stirred.filter { live[$0].map { $0.act >= 0 && t < $0.act + Self.body } ?? false }
     }
-    private func go(_ keys: [UInt64], _ t: Float) {
-        // 一整屏一起露出来时走快一点，别让最后一行等太久
-        let pace = min(Self.pace, 1.6 / Float(keys.count))
-        bodyNext = min(max(bodyNext, t, 0.001), t + Self.lag)
-        for key in keys { stirred.insert(key); live[key]!.act = bodyNext; bodyNext += pace }
-        actEnd = max(actEnd, bodyNext + Self.body); moving = live.values.filter { $0.act > -0.5 }.count
+    /// 眼前这一屏的小字从第一行起，照念的次序动。正滑着的时候不动，慢下来才看得见
+    private func rouse(_ t: Float, _ dt: Float) {
+        hurried = false
+        guard moves, !isFar, opened(k) > 0.98, let s = here else { return }
+        let o = origin(s), at = SIMD3(Float(o.x), Float(o.y - turned(s) * k), Float(live.count)), row = Float(s.index)
+        let gone = hypot(at.x - wasAt.x, at.y - wasAt.y); wasAt = at
+        if armedOn != s.id { armedOn = s.id; armed = true }
+        guard armed, simd_distance(at, seenAt) > 6 else { return }
+        if flight != nil || gone > 0.5 && gone / max(dt, 0.004) > Self.calmed { hurried = true; return }
+        seenAt = at
+        let box = bounds.insetBy(dx: -12, dy: -12)
+        go(live.compactMap { key, l -> (key: UInt64, at: CGPoint)? in
+            guard l.small, l.row == row, !stirred.contains(key) else { return nil }
+            let p = screen(CGPoint(x: CGFloat(l.to.x), y: CGFloat(l.to.y)), in: s); return box.contains(p) ? (key: key, at: p) : nil
+        }, s.form.flat, t)
+    }
+    /// 每个字晚多少：横排从上往下、从左往右，竖排从右往左、从上往下；头一个字马上动
+    nonisolated static func delays(_ g: [CGPoint], _ flat: Bool, _ size: CGSize) -> [Float] {
+        let d = g.map { p in Float(flat ? p.y / size.height : 1 - p.x / size.width) * spread + Float(flat ? p.x / size.width : p.y / size.height) * run }, first = d.min() ?? 0
+        return d.map { $0 - first }
+    }
+    private func go(_ g: [(key: UInt64, at: CGPoint)], _ flat: Bool, _ t: Float) {
+        guard !g.isEmpty else { return }
+        for (q, d) in zip(g, Self.delays(g.map(\.at), flat, bounds.size)) { let at = max(t, 0.001) + d; stirred.insert(q.key); live[q.key]!.act = at; actEnd = max(actEnd, at + Self.body) }
+        moving = live.values.filter { $0.act > -0.5 }.count
         fillInstances()
     }
     /// 两指点一下：手指底下这一段再动一遍；点的是题目，题目再来一遍
@@ -393,13 +410,16 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard moves, !isFar, let at = place(g.location(in: self)), !calm || at.scroll.id == current else { return }
         if Skin.find(at.scroll.universe.skin) != nil, title(at.point, in: at.scroll) != nil { return replay(at.point, in: at.scroll) }
         guard let b = board.boxes.first(where: { $0.stream == at.scroll.id && $0.rect.insetBy(dx: -10, dy: -10).contains(at.point) }) else { return }
-        let r = b.rect.insetBy(dx: -4, dy: -4); for (key, l) in live where l.small && Int(l.row) == at.scroll.index && r.contains(CGPoint(x: CGFloat(l.to.x), y: CGFloat(l.to.y))) { stirred.remove(key) }
-        bodyNext = 0; seenAt = SIMD3(repeating: -1e9); wake()
+        let r = b.rect.insetBy(dx: -4, dy: -4), box = bounds.insetBy(dx: -12, dy: -12)
+        go(live.compactMap { key, l -> (key: UInt64, at: CGPoint)? in
+            let q = CGPoint(x: CGFloat(l.to.x), y: CGFloat(l.to.y)); guard l.small, Int(l.row) == at.scroll.index, r.contains(q) else { return nil }
+            let p = screen(q, in: at.scroll); return box.contains(p) ? (key: key, at: p) : nil
+        }, at.scroll.form.flat, Float(now)); wake()
     }
     /// 立刻静下来
     private func still() {
         for key in live.keys where live[key]!.act != -1 { live[key]!.act = -1 }
-        due = []; actEnd = 0; actNext = 0; bodyNext = 0; moving = 0; press = 0; finger = nil; rubs = []; fillInstances()
+        due = []; actEnd = 0; actNext = 0; moving = 0; press = 0; finger = nil; rubs = []; fillInstances()
     }
     /// 量好了的，一个接一个动起来
     private func start(_ t: Float) {
@@ -446,13 +466,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// 这一刻还在动吗；顺便把手指的劲道往前推一步
     private func stir(_ t: Float, _ dt: Float) -> Bool {
-        start(t); rouse(t)
+        start(t); rouse(t, dt)
         let goal: Float = finger == nil ? 0 : 1
         press += (goal - press) * (1 - exp(-dt * (goal > press ? 4 : 1 / 0.55)))
         if goal == 0, press < 0.01 { press = 0 }
         for i in rubs.indices where finger == nil { rubs[i].force -= dt / 6 }         // 擦亮的地方，过几秒又锈回去
         rubs.removeAll { $0.force <= 0 }
-        return t < actEnd || press > 0 || !rubs.isEmpty
+        return t < actEnd || press > 0 || !rubs.isEmpty || hurried
     }
 
     #if DEBUG
@@ -533,7 +553,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             live[key]!.t0 = 0; live[key]!.dur = 0; live[key]!.a0 = live[key]!.a1; live[key]!.born = -1
             if live[key]!.act > -1.5 { live[key]!.act = -1 }
         }
-        atlas?.settled(); epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0; actEnd = 0; actNext = 0; bodyNext = 0; moving = 0
+        atlas?.settled(); epoch = CACurrentMediaTime(); last = 0; animEnd = 0; wetEnd = 0; actEnd = 0; actNext = 0; moving = 0
         fillInstances()
     }
 
@@ -1137,17 +1157,19 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
     }
 
+    private func brisk(_ v: CGPoint) { if !armed, moves, Float(hypot(v.x, v.y)) > Self.brisk { fresh() } }
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
         let d = g.translation(in: self), v = g.velocity(in: self)
         switch g.state {
         case .began:
             flight = nil; inertia = .zero
             dragging = true; pulled = 0
-            undecided = true
+            undecided = true; armed = false
             desk?.startedReading()
             if Skin.find(here?.universe.skin)?.craft != 19 { touch(nil) }
-        case .changed: move(g)
+        case .changed: brisk(v); move(g)
         case .ended, .cancelled, .failed:
+            brisk(v)
             // 手机卡一下的时候，中间一次 .changed 都没来就松手了：把还没算进去的那一段补上，不然这一划白划
             if g.state == .ended, !pinching, hypot(d.x, d.y) > 3 { move(g) }
             if undecided { undecided = false; settle(hypot(v.x, v.y) > 60 ? v : d) }

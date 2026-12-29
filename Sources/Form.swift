@@ -51,7 +51,7 @@ struct Universe: Codable, Hashable {
     /// 只有繁体的字体，纸上的简体看成繁体；这里记着「照简体的样子看」
     var plain: Bool?
     /// 从碑帖里来的、只写繁体的字体
-    static let antique: Set<String> = ["lanting"]
+    static let antique: Set<String> = ["lanting", "zhiyong"]
     var trad: Bool { Self.antique.contains(face) && plain != true }
     private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin, plain }
     /// 本来是什么样子

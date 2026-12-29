@@ -1,4 +1,6 @@
+import ImageIO
 import MetalKit
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -214,6 +216,8 @@ struct AirPaper: UIViewRepresentable {
 struct AirScreen: View {
     let air: Air, close: (Air) -> Void
     @State private var tools = false
+    @State private var album = false
+    @State private var item: PhotosPickerItem?
 
     var body: some View {
         let light = dark
@@ -235,6 +239,14 @@ struct AirScreen: View {
         }
         .animation(.easeOut(duration: 0.3), value: air.said).animation(.easeOut(duration: 0.24), value: tools)
         .statusBarHidden().persistentSystemOverlays(.hidden)
+        .photosPicker(isPresented: $album, selection: $item, matching: .images)
+        .onChange(of: item) { _, i in
+            guard let i else { return }; item = nil
+            Task { if let d = try? await i.loadTransferable(type: Data.self) { air.take(d) } else { air.take(Data()) } }
+        }
+        #if DEBUG
+        .task { let a = ProcessInfo.processInfo.arguments; if let i = a.firstIndex(of: "-airphoto"), i + 1 < a.count, let d = try? Data(contentsOf: URL(fileURLWithPath: a[i + 1])) { air.take(d) } }
+        #endif
         .overlay(alignment: .bottomTrailing) { if air.writing { Button { air.view?.rest() } label: { Text("写好了").font(Kit.font(18)).foregroundStyle(Kit.red).padding(.horizontal, 18).frame(height: 46).contentShape(.rect) }.buttonStyle(Press()).sheet().padding(.horizontal, 16).padding(.bottom, 12).accessibilityIdentifier("写好了") } }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -243,14 +255,52 @@ struct AirScreen: View {
     private var line: Color { dark ? Color(red: 0.93, green: 0.84, blue: 0.64) : Kit.red }
     private var ground: some View {
         GeometryReader { g in
-            Image(uiImage: Self.photo(air.face == .ink ? "paper-new" : air.face == .gold ? "lacquer-shell" : air.scene.file)).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped()
+            Image(uiImage: Self.photo(air.ground, air.photoTurn)).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped()
         }.ignoresSafeArea().allowsHitTesting(false)
     }
-    private static var photos: [String: UIImage] = [:]
-    private static func photo(_ n: String) -> UIImage {
-        if let i = photos[n] { return i }
-        let u = Bundle.main.url(forResource: n, withExtension: "jpg") ?? Library.folder.appending(path: "\(n)/base.jpg")
-        let i = Photos.image(u).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage(); photos[n] = i; return i
+    /// 铺满一屏的留眼前这一张和上一张，别的用到再取
+    private static var photos: [(name: String, image: UIImage)] = [], small: [String: UIImage] = [:]
+    private static func file(_ n: String) -> URL { n == "photo" ? Air.photo : Bundle.main.url(forResource: n, withExtension: "jpg") ?? Library.folder.appending(path: "\(n)/base.jpg") }
+    private static func photo(_ n: String, _ turn: Int) -> UIImage {
+        let key = n == "photo" ? "photo\(turn)" : n
+        if let i = photos.first(where: { $0.name == key }) { return i.image }
+        let i = Photos.image(file(n)).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
+        photos = [(key, i)] + photos.prefix(1); return i
+    }
+    /// 小样
+    private static func thumb(_ n: String, _ turn: Int) -> UIImage? {
+        let key = n == "photo" ? "photo\(turn)" : n; if let i = small[key] { return i }
+        let o = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 260] as [CFString: Any]
+        guard let s = CGImageSourceCreateWithURL(file(n) as CFURL, nil), let i = CGImageSourceCreateThumbnailAtIndex(s, 0, o as CFDictionary) else { return nil }
+        let u = UIImage(cgImage: i, scale: 3, orientation: .up); small[key] = u; return u
+    }
+
+    /// 一排底子：眼前这种质感能配的
+    private var grounds: some View {
+        ScrollViewReader { r in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    switch air.look {
+                    case .ink: ForEach(Air.papers, id: \.1) { p in swatch(p.0, p.1, air.paper == p.1) { air.paper = p.1 } }
+                    case .gold: ForEach(Air.darks, id: \.1) { p in swatch(p.0, p.1, air.lacquer == p.1) { air.lacquer = p.1 } }
+                    case .glass: ForEach(Air.Scene.allCases) { s in swatch(s.rawValue, s.file, air.scene == s) { if s == .photo, air.scene == .photo || !Air.hasPhoto { album = true } else { air.scene = s } } }
+                    }
+                }.padding(.horizontal, 12)
+            }
+            .onAppear { r.scrollTo(chosen, anchor: .center) }.onChange(of: air.look) { r.scrollTo(chosen, anchor: .center) }
+        }.frame(height: 98)
+    }
+    private var chosen: String { switch air.look { case .ink: air.paper; case .gold: air.lacquer; case .glass: air.scene.file } }
+    private func swatch(_ t: String, _ n: String, _ on: Bool, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            VStack(spacing: 4) {
+                Group {
+                    if let i = Self.thumb(n, air.photoTurn) { Image(uiImage: i).resizable().scaledToFill() }
+                    else { Text("选").font(Kit.font(18)).foregroundStyle(Kit.ink.opacity(0.6)).frame(maxWidth: .infinity, maxHeight: .infinity).background(Kit.ink.opacity(0.06)) }
+                }.frame(width: 44, height: 58).clipShape(RoundedRectangle(cornerRadius: 3)).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(on ? Kit.red : Kit.ink.opacity(0.2), lineWidth: on ? 2 : 0.5))
+                Text(t).font(Kit.font(13)).foregroundStyle(on ? Kit.red : Kit.ink)
+            }.frame(width: 54, height: 90).contentShape(.rect)
+        }.buttonStyle(Press()).id(n).accessibilityLabel(t).accessibilityIdentifier("景-" + t).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func mark(_ name: String, _ t: String, _ act: @escaping () -> Void) -> some View {
@@ -262,7 +312,8 @@ struct AirScreen: View {
         @Bindable var air = air
         return VStack(spacing: 4) {
             HStack(spacing: 0) { ForEach(Air.Look.allCases) { l in pick(l.rawValue, air.look == l, "质感-") { air.look = l } } }
-            if air.look == .glass { HStack(spacing: 0) { ForEach(Air.Scene.allCases) { s in pick(s.rawValue, air.scene == s, "景-") { air.scene = s } } } }
+            grounds
+            if air.look == .glass, air.scene == .photo { Text("照片只存在手机里。再点一下「照片」能换").font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.6)).padding(.horizontal, 16).padding(.bottom, 6) }
             Rectangle().fill(Kit.ink.opacity(0.14)).frame(height: 0.5)
             HStack(spacing: 0) { ForEach(Air.Way.allCases) { w in pick(w.rawValue, air.way == w, "读法-") { air.choose(w) }.opacity(w == .eyes && !Air.canSee ? 0.4 : 1) } }
             if air.way == .auto {
