@@ -1,0 +1,37 @@
+name: Theme shots
+# 只在这个试验分支上跑：真玻璃的小样，拍图和录像，不发布任何东西
+on: { push: { branches: [try/themes] } }
+permissions: { contents: read }
+concurrency: { group: themes, cancel-in-progress: true }
+jobs:
+  shots:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          sw_vers; xcodebuild -version; xcrun simctl list runtimes; xcrun simctl list devicetypes | grep iPhone | tail -4
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen > brew.log 2>&1 || (cat brew.log; exit 1)
+          xcodegen generate
+          U=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']; c=[(k,x) for k,v in sorted(d.items()) if 'iOS' in k for x in v if x['name'].startswith('iPhone')]; p=[x for k,x in c if x['name'].endswith('Pro')]; x=(p or [c[-1][1]])[-1]; print(x['udid']); print(x['name'],[k for k,y in c if y is x],file=sys.stderr)"); echo "U=$U" >> $GITHUB_ENV
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          (xcrun simctl boot "$U" || true)
+          set -o pipefail; xcodebuild build-for-testing -project Themes.xcodeproj -scheme Themes -configuration Release -destination "id=$U" -derivedDataPath out 2>&1 | grep -E "error:|warning: unre|BUILD|FAILED" | tail -40
+      - name: Play
+        run: |
+          mkdir -p /tmp/shots; perl -e 'alarm 400; exec @ARGV' xcrun simctl bootstatus "$U" -b | tail -1
+          xcrun simctl spawn "$U" defaults write -g AppleKeyboards -array "zh_Hans-Pinyin@sw=Pinyin-Simplified;hw=Automatic" || true
+          for t in A B; do
+            xcrun simctl io "$U" recordVideo --codec h264 --force "/tmp/shots/$t.mp4" & R=$!; sleep 1
+            perl -e 'alarm 420; exec @ARGV' xcodebuild test-without-building -project Themes.xcodeproj -scheme Themes -destination "id=$U" -derivedDataPath out -only-testing:Play/Play/test$t 2>&1 | grep -E "error|passed|failed|Test Case" | tail -12
+            kill -INT $R; wait $R || true
+          done; ls -la /tmp/shots
+      - name: Pictures into the log
+        if: always()
+        run: |
+          cd /tmp/shots
+          for f in *.png; do sips -s format jpeg -s formatOptions 90 "$f" --out "${f%.png}.jpg" > /dev/null; done
+          for f in *.jpg *.mp4; do [ -f "$f" ] || continue; echo "@@SHOT $f"; base64 -b 6000 -i "$f"; echo "@@END"; done
