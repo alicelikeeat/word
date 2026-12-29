@@ -1096,7 +1096,18 @@ final class WordUITests: XCTestCase {
         // 翻译、分享各开一次
         let b = book("元丰六年").frame; tap(b.maxX - 18, b.minY + 90); XCTAssertTrue(choose("翻译")); sleep(5); shot("u-翻译")
         // 用过旧版的，头一回打开说一声
-        app.terminate(); app.launchArguments = ["-fakeAI", "-greet"]; app.launch(); sleep(5); shot("u-换了手势"); XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '手势换了'")).firstMatch.exists)
+        // 话只停五秒半，打开就盯着看；测试机慢，没赶上就再开一次
+        let told = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '手势换了'")).firstMatch
+        func greeted(_ w: String) -> Bool {
+            for k in 0..<4 {
+                let t = Date(); app.terminate(); app.launchArguments = ["-fakeAI", "-greet"]; app.launch(); let up = Date().timeIntervalSince(t), ok = told.waitForExistence(timeout: 8)
+                print("手势 换了", w, k, "打开用了", up, ok ? "看见了" : "没看见", probe); if ok { shot("u-换了手势-\(w)"); return true }
+            }
+            shot("u-换了手势-\(w)-没有"); return false
+        }
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); sleep(6); let out = app.buttons["离开沉浸阅读"]
+        if !out.exists { app.buttons["沉浸阅读"].tap(); sleep(3) }; XCTAssertTrue(out.exists); XCTAssertTrue(greeted("沉浸"))
+        sleep(7); XCTAssertFalse(told.exists, "说完了还留着"); out.tap(); sleep(3); XCTAssertTrue(greeted("平时"))
     }
 
     /// 页码：四种样子都印在最下面；往下读跟着变，换字体换字号、横竖排都不变；写字时收起，沉浸里也有，短稿没有
