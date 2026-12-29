@@ -1340,7 +1340,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     e.accessibilityCustomActions = [act("往前挪") { $0.shift(b.seg, by: -1) }, act("往后挪") { $0.shift(b.seg, by: 1) }, act("揭下来") { $0.peelOff(b.seg) }]
                 }
                 return e
-            } + extras + (desk?.penElement.map { [$0 as Any] } ?? [])
+            } + extras + (desk?.penElement.map { [$0 as Any] } ?? []) + grips.filter { !$0.isHidden }
         }
         set {}
     }
