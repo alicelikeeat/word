@@ -129,7 +129,7 @@ final class WordTests: XCTestCase {
 
     /// 材质库里的每一份都读得出来，照片、颜色、出处齐全
     func testLibraryIsComplete() {
-        let pure = Multiverse.materials.prefix(2), old = Multiverse.materials.dropFirst(2).prefix(6), new = Multiverse.materials.dropFirst(8)
+        let pure = Multiverse.materials.prefix(2), old = Multiverse.materials.dropFirst(2).prefix(6), new = Multiverse.materials.dropFirst(8).prefix(12), gilt = Multiverse.materials.dropFirst(20)
         XCTAssertEqual(pure.map(\.id), ["white", "black"]); XCTAssertEqual(pure.map(\.pure), [true, true]); XCTAssertEqual(pure.map(\.base), [SIMD3(1, 1, 1), SIMD3(0, 0, 0)]); XCTAssertFalse((old + new).contains(where: \.pure))
         XCTAssertEqual(old.map(\.id), ["paper-old", "indigo-gold", "silk", "lacquer-shell", "paper-new", "paper-book"])
         XCTAssertEqual(old.map(\.craft), [.ink, .gold, .silk, .shell, .press, .ink])
@@ -137,6 +137,8 @@ final class WordTests: XCTestCase {
         // 原来六种一点不变；新加的十二种会反光，各自配着一门手艺
         for m in old { XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }
         XCTAssertEqual(new.map(\.id), ["bronze", "stele", "bamboo", "fleck", "purple", "goldleaf", "crackle", "old-jade", "enamel", "silk-gold", "kesi", "peacock"])
+        // 黄金主题自己的两种底：不反光，也不摆在纸那一套里
+        XCTAssertEqual(gilt.map(\.id), ["su", "qi"]); XCTAssertEqual(gilt.map(\.dark), [false, true]); for m in gilt { XCTAssertTrue(m.themed, m.id); XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }; XCTAssertFalse((pure + old + new).contains(where: \.themed))
         // 编号不能和很早以前的材料重名，不然会被换成别的
         for m in Multiverse.materials { XCTAssertEqual(Multiverse.material(m.id).id, m.id); XCTAssertNil(Multiverse.moved[m.id], m.id) }
         for m in new { XCTAssertNotNil(m.ground, m.id); XCTAssertNotNil(Skin.find(m.pair), m.id) }
