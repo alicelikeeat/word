@@ -1353,6 +1353,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         get {
             let ids = Set(board.boxes.map(\.seg))
             spoken = spoken.filter { ids.contains($0.key) }
+            let views: [UIView] = [grips[0], grips[1], folio], shown: [Any] = views.filter { !$0.isHidden && $0.superview != nil }
             return board.boxes.compactMap { b -> Any? in
                 // 只有一张图或一张表的段落，下面那份「图」会念，这里不再念一遍
                 guard let s = board.scroll(b.stream), isFar || !b.layout.glyphs.isEmpty || b.layout.blocks.isEmpty else { return nil }
@@ -1370,7 +1371,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     e.accessibilityCustomActions = [act("往前挪") { $0.shift(b.seg, by: -1) }, act("往后挪") { $0.shift(b.seg, by: 1) }, act("揭下来") { $0.peelOff(b.seg) }]
                 }
                 return e
-            } + extras + (desk?.penElement.map { [$0 as Any] } ?? []) + (grips + [folio]).filter { !$0.isHidden && $0.superview != nil }
+            } + extras + (desk?.penElement.map { [$0 as Any] } ?? []) + shown
         }
         set {}
     }
