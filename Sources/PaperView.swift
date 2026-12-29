@@ -828,7 +828,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 let l = SlipView(); l.alpha = 0; addSubview(l); slips[s.id] = l; return l
             }()
             let name = s.title.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            l.set(name.isEmpty ? "未题" : String(name.prefix(9)), Multiverse.face("kai"))
+            l.set(name.isEmpty ? "未题" : String(name.prefix(9)), Multiverse.face(Kit.look?.su == true ? "song" : "kai"), look: Kit.look, lit: s.id == current)
         }
         placeSlips()
     }
@@ -838,6 +838,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         for s in board.scrolls {
             guard let l = slips[s.id] else { continue }
             l.alpha = s.form.flat ? 0 : a
+            if Kit.look != nil { l.light(s.id == current) }
             guard a > 0, !s.form.flat else { continue }
             let h = Layout.height * k, o = origin(s), size = l.fit(h - 20)
             l.frame = CGRect(x: bounds.width - size.width - 22, y: o.y + 10, width: size.width, height: size.height)
@@ -1398,7 +1399,13 @@ final class SlipView: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func set(_ t: String, _ f: Face) { if t != text { text = t; face = f; made = nil; setNeedsDisplay() } }
+    /// 穿着哪一身主题、是不是正在读的那一本：漆里只有它的题目是金的
+    private var look: Theme.Look?, lit = false
+    func light(_ on: Bool) { if on != lit { lit = on; setNeedsDisplay() } }
+    func set(_ t: String, _ f: Face, look l: Theme.Look? = nil, lit on: Bool = false) {
+        if l != look || on != lit { look = l; lit = on; setNeedsDisplay() }
+        if t != text || f.id != face.id { text = t; face = f; made = nil; setNeedsDisplay() }
+    }
 
     /// 题目长，字就小一点，总要放得进卷子的高度
     func fit(_ height: CGFloat) -> CGSize {
@@ -1411,13 +1418,20 @@ final class SlipView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let c = UIGraphicsGetCurrentContext(), let f = made?.font else { return }
-        if let p = Self.paper { p.drawAsPattern(in: bounds) } else { UIColor.white.setFill(); c.fill(bounds) }
-        c.setStrokeColor(UIColor(white: 0.25, alpha: 0.8).cgColor)
-        c.setLineWidth(0.9); c.stroke(bounds.insetBy(dx: 2.4, dy: 2.4))
-        c.setLineWidth(0.4); c.stroke(bounds.insetBy(dx: 4, dy: 4))
+        if let t = look?.tones {
+            // 黄金：一张素净的签，素的右边一线金书口，漆的四周一线极淡的边
+            UIColor(Kit.hex(t.panel)).setFill(); c.fill(bounds)
+            if look?.su == true { UIColor(Kit.hex(t.mark)).setFill(); c.fill(CGRect(x: bounds.maxX - 1.5, y: 0, width: 1.5, height: bounds.height)) }
+            else { c.setStrokeColor(UIColor(white: 1, alpha: 0.10).cgColor); c.setLineWidth(1); c.stroke(bounds.insetBy(dx: 0.5, dy: 0.5)) }
+        } else {
+            if let p = Self.paper { p.drawAsPattern(in: bounds) } else { UIColor.white.setFill(); c.fill(bounds) }
+            c.setStrokeColor(UIColor(white: 0.25, alpha: 0.8).cgColor)
+            c.setLineWidth(0.9); c.stroke(bounds.insetBy(dx: 2.4, dy: 2.4))
+            c.setLineWidth(0.4); c.stroke(bounds.insetBy(dx: 4, dy: 4))
+        }
         let l = Layout.seg(Array(text), face: face, style: Layout.Style(size: f, pitch: f * 1.7, track: 1.08, top: 0, bottom: 9999))
         c.textMatrix = .identity
-        c.setFillColor(UIColor(white: 0.15, alpha: 1).cgColor)
+        c.setFillColor((look?.tones).map { UIColor(Kit.hex(look?.su == false && lit ? 0xE3BE7E : $0.ink)) }?.cgColor ?? UIColor(white: 0.15, alpha: 1).cgColor)
         for g in l.glyphs {
             c.saveGState()
             c.translateBy(x: bounds.width + g.x, y: 9 + g.y); c.scaleBy(x: 1, y: -1)
