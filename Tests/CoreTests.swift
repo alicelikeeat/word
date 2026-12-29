@@ -321,4 +321,33 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(Touch.counts(moved: 8, held: 0.8, rolled: 2)); XCTAssertFalse(Touch.counts(moved: 9.5, held: 0.1, rolled: 0)); XCTAssertFalse(Touch.counts(moved: 0, held: 1, rolled: 0)); XCTAssertFalse(Touch.counts(moved: 0, held: 0.1, rolled: 4))
         XCTAssertEqual(Touch.nearest([30, 4, 9], size: 26), 1); XCTAssertNil(Touch.nearest([30, 17], size: 26)); XCTAssertNil(Touch.nearest([], size: 26))
     }
+
+    /// 主题：穿上、另挑、脱下，存盘存的永远是原来那一套
+    func testDress() throws {
+        var u = Universe(face: "xia", material: "silk", form: "bound", hand: "zhimang"); u.skin = "ink"; let was = u, bare = try JSONEncoder().encode(was)
+        let g = Universe.Picks(face: "duobao", material: "qi", hand: "kai", skin: "gold")
+        u.dress(g, body: "song"); XCTAssertEqual(u.face, "duobao"); XCTAssertEqual(u.material, "qi"); XCTAssertEqual(u.plainFace, "song"); XCTAssertEqual(u.shape, .bound)
+        XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)), was); XCTAssertEqual(try JSONDecoder().decode(Universe.self, from: bare), was)
+        u.gold = Universe.Picks(material: "white"); u.dress(g, body: "song"); XCTAssertEqual(u.material, "white"); XCTAssertNil(u.skin); XCTAssertEqual(u.face, "duobao")
+        u.gold = Universe.Picks(face: "chun"); u.dress(g, body: "song"); XCTAssertEqual(u.face, "chun"); XCTAssertNil(u.plainFace); XCTAssertEqual(u.material, "qi"); XCTAssertEqual(u.skin, "gold")
+        u.undress(); u.gold = nil; XCTAssertEqual(u, was); u.undress(); XCTAssertEqual(u, was)
+    }
+
+    /// 主题：默认是纸，认不出的也当纸；金跟着系统深浅换面，纯白纯黑只换配色不换排法；配色都看得清
+    func testTheme() throws {
+        let d = UserDefaults(suiteName: "theme-test")!; d.removePersistentDomain(forName: "theme-test")
+        XCTAssertEqual(Theme.load(d), Theme()); XCTAssertNil(Theme().look(dark: true)); d.set(Data("x".utf8), forKey: "theme"); XCTAssertEqual(Theme.load(d).kind, .paper)
+        var t = Theme(kind: .gold); t.keep(d); XCTAssertEqual(Theme.load(d), t)
+        XCTAssertEqual(t.look(dark: false)?.material, "su"); XCTAssertEqual(t.look(dark: true)?.material, "qi")
+        t.side = .qi; t.ground = .white; let w = try XCTUnwrap(t.look(dark: true)); XCTAssertFalse(w.su); XCTAssertFalse(w.dark); XCTAssertEqual(w.material, "white"); XCTAssertEqual(w.picks.face, "duobao")
+        func light(_ h: Int) -> Double { let c = [16, 8, 0].map { (s: Int) -> Double in let v = Double(h >> s & 255) / 255; return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }; return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
+        func ratio(_ a: Int, _ b: Int) -> Double { let x = light(a), y = light(b); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
+        for side in Theme.Side.allCases { for g in Theme.Ground.allCases { for dark in [true, false] {
+            let k = try XCTUnwrap(Theme(kind: .gold, side: side, ground: g).look(dark: dark)).tones
+            for paper in [k.base, k.panel, k.foot] { XCTAssertGreaterThan(ratio(k.ink, paper), 12); XCTAssertGreaterThan(ratio(k.mine, paper), 15); XCTAssertGreaterThan(ratio(k.dim, paper), 5); XCTAssertGreaterThan(ratio(k.icon, paper), 6.5) }
+            XCTAssertGreaterThan(ratio(k.label, k.button), 7)
+        } } }
+        XCTAssertEqual(Theme.Look.edge(0), [4, 9, 4.6, 3]); XCTAssertEqual(Theme.Look.edge(1), [4, 6, 4.6, 6]); XCTAssertEqual(Theme.Look.edge(7), Theme.Look.edge(1))
+        d.removePersistentDomain(forName: "theme-test")
+    }
 }

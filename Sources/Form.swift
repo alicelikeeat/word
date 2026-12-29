@@ -56,7 +56,37 @@ struct Universe: Codable, Hashable {
     /// 从碑帖里来的、只写繁体的字体
     static let antique: Set<String> = ["lanting", "zhiyong"]
     var trad: Bool { Self.antique.contains(face) && plain != true }
-    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin, plain, spot }
+    /// 黄金主题里另挑过的字和纸；空的就跟着主题。和纸那一套互不相干
+    var gold: Picks?
+    /// 正穿着主题的衣服：这里收着原来的那一套，存盘存的是它。只管眼前，不存盘
+    private(set) var own: Picks?
+    /// 主题里正文另用一款字
+    var plainFace: String?
+    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin, plain, spot, gold }
+
+    /// 能挑的几样
+    struct Picks: Codable, Hashable { var face: String?, material: String?, hand: String?, skin: String?, latin: String?, plain: Bool?, spot: [Int]? }
+    var picks: Picks {
+        get { Picks(face: face, material: material, hand: hand, skin: skin, latin: latin, plain: plain, spot: spot) }
+        set { face = newValue.face ?? face; material = newValue.material ?? material; hand = newValue.hand; skin = newValue.skin; latin = newValue.latin; plain = newValue.plain; spot = newValue.spot }
+    }
+    /// 穿上主题：原来的先收好。在主题里自己挑过的，盖在上面
+    mutating func dress(_ g: Picks, body: String?) {
+        if own == nil { own = picks }
+        var p = g; plainFace = body
+        if let mine = gold {
+            if let f = mine.face { p.face = f; p.hand = mine.hand; p.latin = mine.latin; p.plain = mine.plain; p.spot = mine.spot; plainFace = nil }
+            if let m = mine.material { p.material = m; p.skin = mine.skin }
+        }
+        picks = p
+    }
+    /// 换回纸：原来是什么样，还是什么样
+    mutating func undress() { if let o = own { picks = o }; own = nil; plainFace = nil }
+    func encode(to e: Encoder) throws {
+        var u = self; u.undress(); var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(u.face, forKey: .face); try c.encode(u.material, forKey: .material); try c.encodeIfPresent(u.form, forKey: .form); try c.encodeIfPresent(u.hand, forKey: .hand); try c.encodeIfPresent(u.skin, forKey: .skin)
+        try c.encodeIfPresent(u.latin, forKey: .latin); try c.encodeIfPresent(u.plain, forKey: .plain); try c.encodeIfPresent(u.spot, forKey: .spot); try c.encodeIfPresent(u.gold, forKey: .gold)
+    }
     /// 本来是什么样子
     var base: Form { form.flatMap(Form.init) ?? .scroll }
     var shape: Form {
