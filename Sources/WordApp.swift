@@ -92,18 +92,23 @@ struct Sheet: ViewModifier {
 extension View { func sheet() -> some View { modifier(Sheet()) } }
 
 /// 底子太花太深、朱砂看不清的，印先盖在一小片白纸上，再贴上去
-extension EnvironmentValues { @Entry var patched = false }
+extension EnvironmentValues { @Entry var patched = false; @Entry var hushed = false }
+extension View {
+    /// 沉浸时角上的印：淡淡一方。深底上不垫白纸，只留一个浅色的印
+    func hush() -> some View { environment(\.hushed, true).opacity(0.4) }
+}
 
 /// 盖在纸上的一方印
 struct Stamp: View {
     let image: String, name: String, size: CGFloat, caption: Bool
     @Environment(\.patched) private var patched
+    @Environment(\.hushed) private var hushed
     var id: String?
     let act: () -> Void
     var body: some View {
         Button { Reach.pressed(); act() } label: {
-            Image(uiImage: UIImage(named: image) ?? UIImage()).resizable().frame(width: size, height: size)
-                .background { if patched { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper))).padding(-3).shadow(color: .black.opacity(0.35), radius: 1, y: 0.5) } }
+            Image(uiImage: UIImage(named: image) ?? UIImage()).renderingMode(patched && hushed ? .template : .original).resizable().foregroundStyle(Color(white: 0.95)).frame(width: size, height: size)
+                .background { if patched, !hushed { Rectangle().fill(ImagePaint(image: Image(uiImage: Kit.paper))).padding(-3).shadow(color: .black.opacity(0.35), radius: 1, y: 0.5) } }
                 .frame(width: max(46, size + 4), height: 48).contentShape(.rect)
         }
         .buttonStyle(Press())
@@ -257,10 +262,10 @@ struct Dock: View {
             }
             if phase == .writing, desk.essay { Stamp(image: "seal-pi", name: "批注", size: 32, caption: false, id: "再取一条") { desk.openTaking() } }
             // 沉浸时别的印都收走，只在角上留淡淡一方，点它出来
-            if phase == .idle, desk.calm, desk.turnable { Stamp(image: desk.across ? "seal-down" : "seal-across", name: desk.across ? "竖排" : "横排", size: 32, caption: false) { desk.flip() }.opacity(0.4) }
-            if phase == .idle, desk.calm { Stamp(image: "seal-blank", name: "空白", size: 32, caption: false, id: "空白模式") { desk.openBlank() }.opacity(0.4) }
-            if phase == .idle, desk.calm { Stamp(image: "seal-air", name: "空灵", size: 32, caption: false, id: "空灵模式") { desk.openAir() }.opacity(0.4) }
-            if phase == .idle, desk.calm { Stamp(image: "seal-calm", name: "离开沉浸阅读", size: 32, caption: false) { desk.immerse(false) }.opacity(0.4) }
+            if phase == .idle, desk.calm, desk.turnable { Stamp(image: desk.across ? "seal-down" : "seal-across", name: desk.across ? "竖排" : "横排", size: 32, caption: false) { desk.flip() }.hush() }
+            if phase == .idle, desk.calm { Stamp(image: "seal-blank", name: "空白", size: 32, caption: false, id: "空白模式") { desk.openBlank() }.hush() }
+            if phase == .idle, desk.calm { Stamp(image: "seal-air", name: "空灵", size: 32, caption: false, id: "空灵模式") { desk.openAir() }.hush() }
+            if phase == .idle, desk.calm { Stamp(image: "seal-calm", name: "离开沉浸阅读", size: 32, caption: false) { desk.immerse(false) }.hush() }
             if phase == .idle, !desk.calm {
                 Stamp(image: "seal-calm", name: "沉浸", size: 32, caption: desk.hint, id: "沉浸阅读") { desk.immerse(true) }
                 if desk.essay { Stamp(image: "seal-pi", name: "批注", size: 32, caption: desk.hint, id: "再取一条") { desk.openTaking() } }
