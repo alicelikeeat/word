@@ -953,7 +953,8 @@ final class WordUITests: XCTestCase {
         swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
         // 题目：点了就写，回车到正文
         for _ in 0..<4 where Int(probe[9]) ?? 0 > 0 { swipe(at(0.5, 0.3), at(0.5, 0.8)); sleep(2) }
-        let t = title().frame; print("文章 题目在", t, probe); pen(t.midX, t.midY); usleep(600_000); shot("s10-点了题目"); XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "点两下题目没起键盘 \(t) \(probe)"); sleep(2); app.typeText("蚊子和鹤"); let named = title("蚊子和鹤").waitForExistence(timeout: 15); if !named { shot("s10-题目没写上") }; XCTAssertTrue(named, "题目没写上 \(t) \(probe)")
+        // 别的卷子的题目在屏幕外头，要点的是眼前这一个
+        let heads = app.descendants(matching: .any).matching(identifier: "title").allElementsBoundByIndex.map(\.frame); print("文章 题目们", heads, probe); let t = heads.first { $0.midX > 0 && $0.midX < w && $0.midY > 40 && $0.midY < h } ?? .zero; XCTAssertNotEqual(t, .zero, "眼前没有题目"); pen(t.midX, t.midY); usleep(600_000); shot("s10-点了题目"); XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "点两下题目没起键盘 \(t) \(probe)"); sleep(2); app.typeText("蚊子和鹤"); let named = title("蚊子和鹤").waitForExistence(timeout: 15); if !named { shot("s10-题目没写上") }; XCTAssertTrue(named, "题目没写上 \(t) \(probe)")
         app.typeText("\n"); sleep(2); app.typeText("开头"); let begun = book("开头").waitForExistence(timeout: 15); if !begun { shot("s10-开头没写上") }; XCTAssertTrue(begun, "回车没到正文 \(probe)"); XCTAssertFalse(title("开头").exists)
         swipe(at(0.5, 0.3), at(0.5, 0.36)); sleep(4)
         // 四种样子各拍一张；静着不画
