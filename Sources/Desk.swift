@@ -381,12 +381,13 @@ final class Desk: NSObject, UITextViewDelegate {
             }
         }
         if pending != nil { keep(); hit = view.board.hit(p, in: id) }
+        // 纸条上的出处：写着字的时候也是点一下就回原处
+        if case .source(let seg) = hit { visit(seg); return false }
         // 正写着字：点这一段是挪光标，点别处是写完了
         if let pen = penSeg {
             if case .char(pen, let i) = hit { write(in: pen, at: i) } else { stopWriting() }
             return true
         }
-        if case .source(let seg) = hit { visit(seg); return false }
         choose(hit, at: p); return true
     }
 
