@@ -1735,7 +1735,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var glow = 0.12
     private func gild() {
         guard !far, let i = paper.streams.firstIndex(where: { $0.id == view.current }), let sc = view.here else { return }
-        let off = Double(abs(view.off[view.current] ?? 0)), long = max(1, Double(sc.form.flat ? sc.height : sc.width)), part = min(1, off / long), st = paper.streams[i]
+        let off = Double(abs(view.off[view.current] ?? 0)), long = max(1, Double(sc.form.flat ? sc.height : sc.length)), part = min(1, off / long), st = paper.streams[i]
         var g = part
         if let b = book, st.book == b.id, b.pages.count > 1 { g = (Double(st.page ?? 0) + part) / Double(b.pages.count) }
         if abs(g - gone) > 0.004 { gone = g }
