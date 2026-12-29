@@ -226,7 +226,7 @@ struct AirScreen: View {
             if air.face == .glass { AirGlass(air: air) }
             AirPaper(air: air).ignoresSafeArea()
             VStack(spacing: 10) {
-                if !air.said.isEmpty { Text(air.said).font(Kit.font(15)).foregroundStyle(light ? Color.white.opacity(0.72) : Kit.ink.opacity(0.72)).multilineTextAlignment(.center).padding(.horizontal, 30).transition(.opacity).accessibilityIdentifier("空灵说明") }
+                if !air.said.isEmpty { Text(air.said).font(Kit.font(15)).foregroundStyle(light ? Color.white.opacity(0.72) : Kit.ink.opacity(0.72)).multilineTextAlignment(.center).padding(.horizontal, 30).transition(.opacity).accessibilityIdentifier("空灵说明").allowsHitTesting(false) }
                 if tools { panel.transition(.opacity.combined(with: .offset(y: 12))) }
                 else if !air.writing {
                     HStack {
