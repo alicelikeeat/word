@@ -15,7 +15,7 @@ final class Air: NSObject, Identifiable {
     /// 琉璃后面的景。disc：月亮或太阳在画上的哪里、多大，字要躲开它；没有就是空的
     enum Scene: String, CaseIterable, Identifiable { case white = "纯白", black = "纯黑", night = "夜月", hills = "青山", dusk = "晚霞", snow = "雪夜", autumn = "秋山", stars = "星河", sea = "碧海", photo = "照片"; var id: String { rawValue }
         var file: String { switch self { case .white: "white"; case .black: "black"; case .night: "scene-yue"; case .hills: "scene-shan"; case .dusk: "scene-xia"; case .snow: "scene-xue"; case .autumn: "scene-qiu"; case .stars: "scene-xing"; case .sea: "scene-hai"; case .photo: "photo" } }
-        var tint: Double { switch self { case .white: 0.30; case .black: 0.30; case .night, .stars: 0.24; case .hills: 0.34; case .dusk, .snow: 0.28; case .autumn, .sea: 0.32; case .photo: dark ? 0.26 : 0.36 } }
+        var tint: Double { switch self { case .white: 0.58; case .black: 0.52; case .night, .stars: 0.24; case .hills: 0.34; case .dusk, .snow: 0.28; case .autumn, .sea: 0.32; case .photo: dark ? 0.26 : 0.36 } }
         var dark: Bool { self == .photo ? UserDefaults.standard.object(forKey: "air-photo-dark") as? Bool ?? true : self != .hills && self != .white }
         var disc: (x: Double, y: Double, r: Double)? { switch self { case .night: (0.68, 0.167, 0.093); case .hills: (0.69, 0.153, 0.075); case .dusk: (0.32, 0.314, 0.097); case .autumn: (0.30, 0.150, 0.070); default: nil } } }
     /// 墨写在什么纸上，金落在什么底上：名字和材质库里的哪一种
