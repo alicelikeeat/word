@@ -879,6 +879,7 @@ final class WordUITests: XCTestCase {
 
     /// 纸上摊着好几本书，字号又大，字模表装不下：画出来的必须还是该画的那个字，存着的原文一个不变
     func testCrowd() {
+        continueAfterFailure = true
         let dir = Self.books + "../Crowd/ab-挤"
         /// 画错的、最多时画错过几个、画着几个、字模几个、清空过几回、眼前凑合着画的几个
         func crowd() -> [Int] { probe[18].components(separatedBy: ",").map { Int($0) ?? -1 } }
