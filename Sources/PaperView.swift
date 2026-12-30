@@ -766,12 +766,22 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 印在纸的最下面：小、淡，用书里的字，墨色跟着字的材质走。白页是数字，经折和线装是汉字，手卷本来没有页，更淡
     private let folio = UILabel()
     private var printed: (text: String, look: String)?
+    /// 页码离底多高。玻璃主题里工具栏在的时候让到它上面，工具栏收起来就落到页脚
+    private var foot: CGFloat {
+        guard Kit.look?.glass == true else { return bounds.height - max(0, safeAreaInsets.bottom * 0.74 - 10) - 20 }
+        return bounds.height - (sunk ? 48 : max(window?.safeAreaInsets.bottom ?? 34, 28) + 66)          // 不看自己的安全区：那里面算进了工具栏
+    }
+    private var sunk = false
+    func sink(_ on: Bool) {
+        guard sunk != on else { return }
+        sunk = on; UIView.animate(withDuration: Motion.fade(0.7), delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.folio.frame.origin.y = self.foot }
+    }
     func imprint(_ t: String?) {
         guard let s = here, let t else {
             if folio.superview != nil, folio.alpha > 0, !folio.isHidden { UIView.animate(withDuration: Motion.fade(0.2)) { self.folio.alpha = 0 } completion: { _ in if self.folio.alpha == 0 { self.folio.isHidden = true } } }
             printed = nil; return
         }
-        let u = s.universe, look = "\(u.face)\(u.plainFace ?? "")\(u.material)\(u.skin ?? "")\(u.at.name)\(s.form.rawValue)\(u.latin ?? "")\(bounds.size)\(calm)"
+        let u = s.universe, look = "\(u.clear)\(u.face)\(u.plainFace ?? "")\(u.material)\(u.skin ?? "")\(u.at.name)\(s.form.rawValue)\(u.latin ?? "")\(bounds.size)\(calm)"
         guard printed?.text != t || printed?.look != look else { return }
         let first = printed == nil || printed?.look != look; printed = (t, look)
         if folio.superview == nil { folio.isUserInteractionEnabled = false; folio.textAlignment = .center; folio.isAccessibilityElement = true; folio.accessibilityIdentifier = "页码"; folio.accessibilityTraits = .staticText; insertSubview(folio, at: 0) }
@@ -779,10 +789,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let c = Maker.deep(chalk ? m.text : k?.text ?? m.text, on: m.base, 7, depth: m.depth), han = !s.form.flat   // 横排的书印数字，竖排的印汉字
         var f = Multiverse.body(u); f.spot = u.at
         let size: CGFloat = han ? 13 : 12.5, latin = Latin.find(u.latin ?? Latin.pairs[f.id]).flatMap { l in UIFont(name: Latin.find(l.body)?.ps ?? l.ps, size: size * CGFloat(l.k)) }
-        let words = han ? Int(t).map(Folio.chinese) ?? t : t, ink = UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 0.62)
+        let words = han ? Int(t).map(Folio.chinese) ?? t : t, ink = u.clear ? (m.dark ? UIColor(white: 1, alpha: 0.75) : .secondaryLabel) : UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 0.62)
         // 总在纸的最下面，印章和横条中间，平时和沉浸一个位置：沉浸里印章也占着上面那一行，三位数的页码才不会碰到它
         let text = NSAttributedString(string: words, attributes: [.font: han ? f.font(size) : latin ?? f.font(size), .foregroundColor: ink, .kern: han ? 3 : 0.6])
-        folio.frame = CGRect(x: bounds.midX - 80, y: bounds.height - max(0, safeAreaInsets.bottom * 0.74 - 10) - 20, width: 160, height: 20)
+        folio.frame = CGRect(x: bounds.midX - 80, y: foot, width: 160, height: 20)
         folio.accessibilityLabel = "第 \(t) 页"
         if first || folio.isHidden { folio.attributedText = text; folio.isHidden = false; UIView.animate(withDuration: Motion.fade(0.25)) { self.folio.alpha = 1 } }
         else { folio.alpha = 1; UIView.transition(with: folio, duration: Motion.fade(0.3), options: [.transitionCrossDissolve, .beginFromCurrentState]) { self.folio.attributedText = text } }
@@ -891,7 +901,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 let l = SlipView(); l.alpha = 0; addSubview(l); slips[s.id] = l; return l
             }()
             let name = s.title.split(separator: "·").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            l.set(name.isEmpty ? "未题" : String(name.prefix(9)), Multiverse.face(Kit.look?.su == true ? "song" : "kai"), look: Kit.look, lit: s.id == current)
+            l.set(name.isEmpty ? "未题" : String(name.prefix(9)), Multiverse.face(Kit.look?.su == true || Kit.look?.glass == true ? "song" : "kai"), look: Kit.look, lit: s.id == current)
         }
         placeSlips()
     }
@@ -955,9 +965,18 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 有东西在动才画；全静下来就停，屏幕上什么都不算
     func wake() { if isPaused, window != nil { last = now; isPaused = false } }
 
+    /// 最上面的那一页：开着系统面板时，分享这些要从它上面出来
+    var top: UIViewController? { var v = window?.rootViewController; while let n = v?.presentedViewController, !n.isBeingDismissed { v = n }; return v }
+    private weak var scene: UIWindowScene?
+    /// 系统现在是深是浅。玻璃主题会把自己这扇窗固定成一面，所以要问窗口外面
+    var outside: Bool? { (scene ?? window?.windowScene).map { $0.traitCollection.userInterfaceStyle == .dark } }
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { isPaused = false } else { isPaused = true }
+        if let s = window?.windowScene, scene !== s {
+            scene = s
+            s.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in guard let self, let d = self.outside else { return }; self.desk?.dusk(d) }
+        }
         watchTilt(window != nil)
     }
 
@@ -1113,7 +1132,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.form.flat ? inset * e : 0)))
         }
-        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head, quiet: $0.universe.own != nil) + [titles($0)] } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 7)
+        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head, quiet: $0.universe.own != nil, clear: $0.universe.clear, hue: Cover.hue($0.cover)) + [titles($0)] } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 7)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
 
         atlas.clock = t; atlas.upload(cb)
@@ -1487,7 +1506,7 @@ final class SlipView: UIView {
         if let t = look?.tones {
             // 黄金：一张素净的签，素的右边一线金书口，漆的四周一线极淡的边
             UIColor(Kit.hex(t.panel)).setFill(); c.fill(bounds)
-            if look?.su == true { UIColor(Kit.hex(t.mark)).setFill(); c.fill(CGRect(x: bounds.maxX - 1.5, y: 0, width: 1.5, height: bounds.height)) }
+            if look?.su == true, look?.glass == false { UIColor(Kit.hex(t.mark)).setFill(); c.fill(CGRect(x: bounds.maxX - 1.5, y: 0, width: 1.5, height: bounds.height)) }
             else { c.setStrokeColor(UIColor(white: 1, alpha: 0.10).cgColor); c.setLineWidth(1); c.stroke(bounds.insetBy(dx: 0.5, dy: 0.5)) }
         } else {
             if let p = Self.paper { p.drawAsPattern(in: bounds) } else { UIColor.white.setFill(); c.fill(bounds) }
@@ -1497,7 +1516,7 @@ final class SlipView: UIView {
         }
         let l = Layout.seg(Array(text), face: face, style: Layout.Style(size: f, pitch: f * 1.7, track: 1.08, top: 0, bottom: 9999))
         c.textMatrix = .identity
-        c.setFillColor((look?.tones).map { UIColor(Kit.hex(look?.su == false && lit ? 0xE3BE7E : $0.ink)) }?.cgColor ?? UIColor(white: 0.15, alpha: 1).cgColor)
+        c.setFillColor((look?.tones).map { UIColor(Kit.hex(look?.su == false && look?.glass == false && lit ? 0xE3BE7E : $0.ink)) }?.cgColor ?? UIColor(white: 0.15, alpha: 1).cgColor)
         for g in l.glyphs {
             c.saveGState()
             c.translateBy(x: bounds.width + g.x, y: 9 + g.y); c.scaleBy(x: 1, y: -1)

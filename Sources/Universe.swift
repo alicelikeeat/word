@@ -84,8 +84,8 @@ struct Material: Identifiable {
     /// 换上这种底时，字先配哪门手艺
     let pair: String?
     var own: Bool { id.hasPrefix("own-") }
-    /// 黄金主题自己的两种底，纸那一套里不摆出来
-    var themed: Bool { id == "su" || id == "qi" }
+    /// 主题自己的底：黄金的素和漆，玻璃的夜光。纸那一套里不摆出来
+    var themed: Bool { ["su", "qi", "dusk"].contains(id) }
     /// 底的脾气。quiet：小字底下的花纹淡几成；kind：0 平常，1 洒金，2 孔雀羽，3 绸缎，4 金箔；look：高光、凹凸、磨得多平、明暗；temper：吸水、软、顺纹、脆（负的是韧）
     struct Ground { let kind: Int, look: SIMD4<Float>, temper: SIMD4<Float>; var quiet: Float = 0 }
     /// 原来几种底的脾气：漆不吸水也不软，绢软，纸吸水

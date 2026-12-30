@@ -135,6 +135,13 @@
       "path": "qi/material.json",
       "license": "CC0-1.0",
       "theme": true
+    },
+    {
+      "id": "dusk",
+      "name": "夜光",
+      "path": "dusk/material.json",
+      "license": "CC0-1.0",
+      "theme": true
     }
   ]
 }

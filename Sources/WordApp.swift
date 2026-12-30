@@ -32,11 +32,13 @@ struct PaperHost: UIViewRepresentable {
 struct RootView: View {
     @State private var desk = Desk()
     @Environment(\.colorScheme) private var scheme
+    /// 系统面板正开着，别的页要从它上面出来
+    private var under: Bool { desk.look?.glass == true && desk.sheeted }
 
     var body: some View {
         ZStack {
-            PaperHost(desk: desk).ignoresSafeArea().ignoresSafeArea(.keyboard)
-            if let l = desk.look { Gilt(desk: desk, look: l).ignoresSafeArea().ignoresSafeArea(.keyboard)
+            if desk.look?.glass == true { PaneStage(desk: desk) } else { PaperHost(desk: desk).ignoresSafeArea().ignoresSafeArea(.keyboard) }
+            if let l = desk.look, !l.glass { Gilt(desk: desk, look: l).ignoresSafeArea().ignoresSafeArea(.keyboard)
                 // 面板打开时，书页和金边一起暗下去
                 Color.black.opacity(desk.shaded ? (l.dark ? 0.46 : 0.12) : 0).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true).animation(Motion.ui(.easeOut(duration: 0.3)), value: desk.shaded)
             }
@@ -51,15 +53,17 @@ struct RootView: View {
             .padding(.bottom, 8)
         }
         .statusBarHidden().task { desk.greet() }
-        .onChange(of: scheme, initial: true) { desk.dusk(scheme == .dark) }
+        // 玻璃主题的深浅交给系统去变；系统自己是深是浅，要从窗口外面看
+        .preferredColorScheme(desk.look.flatMap { $0.glass ? ($0.dark ? .dark : .light) : nil })
+        .onChange(of: scheme, initial: true) { desk.dusk(desk.view.outside ?? (scheme == .dark)) }
         .onChange(of: desk.busy) { desk.refolio() }          // 纸条一开一合纸不一定动，页码自己跟上
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
         .animation(Motion.ui(.easeOut(duration: 0.18)), value: desk.footnote)
         .fullScreenCover(item: $desk.looking) { LookView(what: $0) }
         .fullScreenCover(item: $desk.air) { AirScreen(air: $0) { desk.closeAir($0) } }
         .fullScreenCover(item: $desk.blank) { BlankScreen(blank: $0, faces: desk.faces) { desk.closeBlank($0) } }
-        .fullScreenCover(isPresented: $desk.making) { WorkshopView { desk.gotMaterial($0) } }
-        .fullScreenCover(isPresented: $desk.rubbing) { RubberView(into: desk.rubInto) { desk.gotRubbing($0) } }
+        .fullScreenCover(isPresented: Binding(get: { desk.making && !under }, set: { desk.making = $0 })) { WorkshopView { desk.gotMaterial($0) } }
+        .fullScreenCover(isPresented: Binding(get: { desk.rubbing && !under }, set: { desk.rubbing = $0 })) { RubberView(into: desk.rubInto) { desk.gotRubbing($0) } }
         .onOpenURL { desk.open(file: $0) }
         .translationTask(desk.asking) { await desk.translate($0) }
         .translationPresentation(isPresented: $desk.translating, text: desk.foreign)
@@ -76,18 +80,19 @@ struct RootView: View {
 // MARK: 纸做的界面。没有玻璃：印章是按钮，纸条是话
 
 enum Kit {
-    static func font(_ size: CGFloat) -> Font { .custom(Face.kai, size: size) }
+    /// 玻璃主题里，按钮和面板上的字用系统的
+    static func font(_ size: CGFloat) -> Font { look?.glass == true ? .system(size: size - 1.5) : .custom(Face.kai, size: size) }
     /// 穿着哪一身主题；纸就是空的
     static var look: Theme.Look? { get { Wardrobe.shared.look } set { Wardrobe.shared.look = newValue } }
     private static var tones: Theme.Look.Tones? { look?.tones }
     static func hex(_ h: Int) -> Color { Color(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
     static let sumi = Color(red: 0.17, green: 0.16, blue: 0.15), cinnabar = Color(red: 0.66, green: 0.20, blue: 0.14)
     /// 字、要紧的字、细线和框。纸上是墨和朱砂；黄金里控件都用墨色或象牙色，只有细线是金的
-    static var ink: Color { tones.map { hex($0.ink) } ?? sumi }
-    static var red: Color { tones.map { hex($0.mine) } ?? cinnabar }
+    static var ink: Color { look?.glass == true ? .primary : tones.map { hex($0.ink) } ?? sumi }
+    static var red: Color { look?.glass == true ? .primary : tones.map { hex($0.mine) } ?? cinnabar }
     /// 纸上的记号：光标、把手、批注底下那一道。黄金里是金的
     static func sign(_ was: UIColor) -> UIColor { tones.map { UIColor(hex($0.mark)) } ?? was }
-    static var line: Color { tones.map { hex($0.mark) } ?? cinnabar }
+    static var line: Color { look?.glass == true ? .primary : tones.map { hex($0.mark) } ?? cinnabar }
     static let paper: UIImage = Photos.image(Library.folder.appending(path: "paper-new/base.jpg")).map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
 }
 
@@ -97,7 +102,13 @@ enum Kit {
 /// 一张裁好的新纸，放在卷子上面。黄金里是一块素净的面板：漆只有上沿一线金，素没有边
 struct Sheet: ViewModifier {
     @Environment(\.colorScheme) private var scheme
-    func body(content: Content) -> some View {
+    @Environment(\.sheeted) private var sheeted
+    @ViewBuilder func body(content: Content) -> some View {
+        if sheeted { content.foregroundStyle(Kit.ink) }
+        else if Kit.look?.glass == true { content.padding(.horizontal, 5).padding(.vertical, 2).foregroundStyle(Kit.ink).glassEffect(.regular, in: .rect(cornerRadius: 26, style: .continuous)) }
+        else { drawn(content) }
+    }
+    private func drawn(_ content: Content) -> some View {
         content
             // 黄金的面板角很圆，里面的字往里让一点
             .padding(.horizontal, Kit.look == nil ? 0 : 7).padding(.vertical, Kit.look == nil ? 0 : 3)
@@ -184,11 +195,13 @@ struct Stamp: View {
 struct Reachable: ViewModifier {
     let id: String, act: () -> Void
     @State private var spot = Reach.Spot()
+    /// 系统面板里的位置不是从屏幕左上角量的，不能拿去和纸上的一下比；那里也漏不下来
+    @Environment(\.sheeted) private var sheeted
     func body(content: Content) -> some View {
         // 字和动作变了就跟着变，位置还是同一块。收走以后晚到的位置不要紧，收走的已经不在册上了
         spot.id = id; spot.act = act
         return content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { spot.frame = $0 }
-            .onAppear { Reach.show(spot) }
+            .onAppear { if !sheeted { Reach.show(spot) } }
             .onDisappear { Reach.hide(spot) }
     }
 }
@@ -244,17 +257,17 @@ struct Dock: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             switch phase {
-            case .idle, .writing, .far: seals.transition(.opacity)
+            case .idle, .writing, .far: if !glass { seals.transition(.opacity) }
             case .choice: choice.transition(slide)
             case .working: working.transition(slide)
             case .pending: pending.transition(slide)
-            case .picking: UniversePanel(desk: desk).transition(slide)
-            case .arriving: ArrivalPanel(desk: desk).transition(slide)
-            case .contents: ContentsPanel(desk: desk).transition(slide)
+            case .picking: if !glass { UniversePanel(desk: desk).transition(slide) }
+            case .arriving: if !glass { ArrivalPanel(desk: desk).transition(slide) }
+            case .contents: if !glass { ContentsPanel(desk: desk).transition(slide) }
             case .tidied: tidied.transition(slide)
             case .noting: NotePanel(desk: desk).transition(slide)
             case .aloud: AloudBar(desk: desk).transition(slide)
-            case .taking: TakePanel(desk: desk).transition(slide)
+            case .taking: if !glass { TakePanel(desk: desk).transition(slide) }
             case .folding: Color.clear.frame(height: 1)
             }
         }
@@ -262,6 +275,8 @@ struct Dock: View {
         .animation(Motion.ui(.easeOut(duration: 0.4)), value: desk.hint)
         .animation(Motion.ui(.easeOut(duration: 0.5)), value: desk.calm)
     }
+    /// 玻璃主题里，按钮和大的面板是系统的，见 PaneStage
+    private var glass: Bool { desk.look?.glass == true }
     private var slide: AnyTransition { .opacity.combined(with: .offset(y: 14)) }
 
     private var seals: some View {
@@ -365,7 +380,7 @@ struct Dock: View {
     private var line: some View { Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5).padding(.vertical, 12) }
 
     private func word(_ t: String, _ c: Color, _ pad: CGFloat = 20, _ act: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).lineLimit(1).fixedSize().foregroundStyle(Kit.on(t, c)).padding(.horizontal, pad).frame(height: 54).background(Pill(word: t)).contentShape(.rect) }
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(20)).lineLimit(1).fixedSize().fontWeight(Kit.weight(t)).foregroundStyle(Kit.on(t, c)).padding(.horizontal, pad).frame(height: 54).background(Pill(word: t)).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: act))
     }
 
@@ -422,7 +437,7 @@ struct NotePanel: View {
         .onChange(of: text) { desk.noted(text) }
     }
     private func word(_ t: String, _ c: Color, _ act: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(18)).foregroundStyle(Kit.on(t, c)).padding(.horizontal, 18).frame(height: 44).background(Pill(word: t)).contentShape(.rect) }
+        Button { Reach.pressed(); act() } label: { Text(t).font(Kit.font(18)).fontWeight(Kit.weight(t)).foregroundStyle(Kit.on(t, c)).padding(.horizontal, 18).frame(height: 44).background(Pill(word: t)).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: "批注-" + t, act: act))
     }
 }
@@ -538,7 +553,7 @@ struct UniversePanel: View {
                 Button { desk.jump() } label: { Text("随便换一套").font(Kit.font(18)).lineLimit(1).frame(height: 44).padding(.horizontal, 16).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityIdentifier("穿越")
                 Spacer()
-                Button { desk.picking = false } label: { Text("就这样").font(Kit.font(18)).foregroundStyle(Kit.on("就这样", Kit.red)).frame(height: 44).padding(.horizontal, 16).background(Pill(word: "就这样")).contentShape(.rect) }
+                Button { desk.picking = false } label: { Text("就这样").font(Kit.font(18)).fontWeight(Kit.weight("就这样")).foregroundStyle(Kit.on("就这样", Kit.red)).frame(height: 44).padding(.horizontal, 16).background(Pill(word: "就这样")).contentShape(.rect) }
                     .buttonStyle(Press()).accessibilityLabel("好了").accessibilityIdentifier("好了")
             }
     }
@@ -804,7 +819,7 @@ struct ArrivalPanel: View {
     static func size(_ n: Int) -> String { n < 10000 ? "\(n) 字" : String(format: "%.1f 万字", Double(n) / 10000) }
 
     private func act(_ t: String, _ c: Color, _ go: @escaping () -> Void) -> some View {
-        Button { Reach.pressed(); go() } label: { Text(t).font(Kit.font(18)).foregroundStyle(Kit.on(t, c)).fixedSize().frame(maxWidth: .infinity).frame(height: 50).background(Pill(word: t)).contentShape(.rect) }
+        Button { Reach.pressed(); go() } label: { Text(t).font(Kit.font(18)).fontWeight(Kit.weight(t)).foregroundStyle(Kit.on(t, c)).fixedSize().frame(maxWidth: .infinity).frame(height: 50).background(Pill(word: t)).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: go))
     }
 }
@@ -815,7 +830,8 @@ struct ContentsPanel: View {
     @State private var sure = false
     /// 目录、写过的地方、搜全书
     enum Tab: String, CaseIterable, Identifiable { case list = "目录", mine = "收拢", find = "搜全书"; var id: String { rawValue } }
-    @State private var tab = Tab.list
+    @State private var tab: Tab
+    init(desk: Desk) { self.desk = desk; _tab = State(initialValue: desk.seeking ? .find : .list) }
     /// 还没有译文：从哪里来
     @State private var asking = false
 

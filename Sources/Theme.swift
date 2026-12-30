@@ -1,15 +1,22 @@
 import Foundation
 
-/// 整个 App 穿哪一身。纸是原来的样子，也是默认；黄金有两面：素（浅）和漆（深），跟着系统换，也能固定一面
+/// 整个 App 穿哪一身。纸是原来的样子，也是默认；黄金有两面：素（浅）和漆（深）；玻璃也有两面：书页（浅）和夜光（深）。都跟着系统换，也能固定一面
 struct Theme: Codable, Hashable {
-    enum Kind: String, Codable, CaseIterable { case paper, gold }
+    enum Kind: String, Codable, CaseIterable { case paper, glass, gold }
     enum Side: String, Codable, CaseIterable { case auto, su, qi }
+    enum Pane: String, Codable, CaseIterable { case auto, page, dusk }
     enum Ground: String, Codable, CaseIterable { case theme, white, black }
-    var kind = Kind.paper, side = Side.auto, ground = Ground.theme
+    var kind = Kind.paper, side = Side.auto, pane = Pane.auto, ground = Ground.theme
 
     /// 眼前是哪一身：排法看 su，配色看 dark。选了纯白就用浅的配色，选了纯黑就用深的，排法不变
-    struct Look: Hashable { let su: Bool, dark: Bool, ground: Ground }
+    /// su：横着排的那一面，黄金里是素，玻璃里是书页
+    struct Look: Hashable { let su: Bool, dark: Bool, ground: Ground; var glass = false }
     func look(dark system: Bool) -> Look? {
+        if kind == .glass {
+            // 固定用书页、系统又是深色时，底是黑的，排法还是书页
+            let page = pane == .auto ? !system : pane == .page
+            return Look(su: page, dark: ground == .theme ? !page || system : ground == .black, ground: ground, glass: true)
+        }
         guard kind == .gold else { return nil }
         let su = side == .auto ? !system : side == .su
         return Look(su: su, dark: ground == .theme ? !su : ground == .black, ground: ground)
@@ -23,15 +30,21 @@ struct Theme: Codable, Hashable {
 
 extension Theme.Look {
     /// 底在材质库里的名字
-    var material: String { switch ground { case .theme: su ? "su" : "qi"; case .white: "white"; case .black: "black" } }
+    var material: String { switch ground { case .theme: glass ? (su ? (dark ? "black" : "white") : "dusk") : su ? "su" : "qi"; case .white: "white"; case .black: "black" } }
     /// 书上的字、自己写的字
-    var picks: Universe.Picks { Universe.Picks(face: su ? "song" : "duobao", material: material, hand: "kai", skin: su ? nil : "inlaid") }
+    var picks: Universe.Picks { Universe.Picks(face: su ? "song" : "duobao", material: material, hand: "kai", skin: su || glass ? nil : "inlaid") }
     /// 漆的题目用多宝颜楷，正文还是宋体；素从头到尾是宋体
     var body: String? { su ? nil : "song" }
 
     /// 配色，十六进制
+    /// 玻璃里只有系统的黑白：字、次要的字、记号
+    private var clear: Tones {
+        let ink = dark ? 0xFFFFFF : 0x000000, back = dark ? 0x000000 : 0xFFFFFF
+        return Tones(base: back, ink: ink, mine: ink, dim: dark ? 0xBFBFBF : 0x6C6C70, icon: ink, panel: back, foot: back, button: ink, label: back, pick: ink, mark: ink, shade: 0)
+    }
     struct Tones: Hashable { let base, ink, mine, dim, icon, panel, foot, button, label, pick, mark: Int; let shade: Double }
     var tones: Tones {
+        if glass { return clear }
         let base = ground == .white ? 0xFFFFFF : ground == .black ? 0x000000 : su ? 0xFAF7F1 : 0x0D0C0B
         return dark
             ? Tones(base: base, ink: 0xECE3D2, mine: 0xFFF6E4, dim: 0xA89C88, icon: 0xB3A894, panel: ground == .black ? 0x111111 : 0x1B1816, foot: ground == .black ? 0x111111 : 0x131110, button: 0xD9CFBC, label: 0x171412, pick: 0xFFDB98, mark: 0xE3AE5A, shade: 0.19)
@@ -39,4 +52,27 @@ extension Theme.Look {
     }
     /// 素的金边四边多厚：上、右、下、左。读到后面，右边慢慢薄下去，左边慢慢厚起来
     static func edge(_ read: Double) -> [Double] { let r = min(1, max(0, read)); return [4, 9 - 3 * r, 4.6, 3 + 3 * r] }
+}
+
+/// 一张图里最大的一块颜色是什么色相（OKLCH 的角度）。几乎没有颜色的回答 nil
+enum Hue {
+    static func main(_ px: [SIMD3<Float>]) -> Float? {
+        var bins = [Float](repeating: 0, count: 36), all: Float = 0
+        for p in px {
+            func lin(_ v: Float) -> Float { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            func root(_ v: Float) -> Float { pow(max(0, v), 1 / 3) }
+            let r = lin(p.x), g = lin(p.y), b = lin(p.z)
+            let l = root(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = root(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = root(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+            let a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, d = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s, c = (a * a + d * d).squareRoot()
+            guard c > 0.035 else { continue }          // 灰的不算；特别艳的也不多算
+            var h = atan2(d, a) * 180 / .pi; if h < 0 { h += 360 }
+            let w = min(c, 0.12); bins[min(35, Int(h / 10))] += w; all += w
+        }
+        guard all > Float(px.count) * 0.035 * 0.04 else { return nil }
+        // 一块颜色常跨两三格：连着三格一起比，再取它们的中心
+        let best = (0..<36).max { a, b in [35, 0, 1].reduce(0) { $0 + bins[(a + $1) % 36] } < [35, 0, 1].reduce(0) { $0 + bins[(b + $1) % 36] } } ?? 0
+        let w = [-1, 0, 1].map { bins[(best + $0 + 36) % 36] }, sum = max(1e-6, w[0] + w[1] + w[2])
+        let h = Float(best * 10 + 5) + (w[2] - w[0]) / sum * 10
+        return h < 0 ? h + 360 : h >= 360 ? h - 360 : h
+    }
 }

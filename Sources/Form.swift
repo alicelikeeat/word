@@ -58,11 +58,15 @@ struct Universe: Codable, Hashable {
     var trad: Bool { Self.antique.contains(face) && plain != true }
     /// 黄金主题里另挑过的字和纸；空的就跟着主题。和纸那一套互不相干
     var gold: Picks?
+    /// 玻璃主题里另挑过的，和黄金各记各的
+    var glass: Picks?
+    /// 正穿着的是玻璃
+    private(set) var clear = false
     /// 正穿着主题的衣服：这里收着原来的那一套，存盘存的是它。只管眼前，不存盘
     private(set) var own: Picks?
     /// 主题里正文另用一款字
     var plainFace: String?
-    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin, plain, spot, gold }
+    private enum CodingKeys: String, CodingKey { case face, material, form, hand, skin, latin, plain, spot, gold, glass }
 
     /// 能挑的几样
     struct Picks: Codable, Hashable { var face: String?, material: String?, hand: String?, skin: String?, latin: String?, plain: Bool?, spot: [Int]? }
@@ -71,29 +75,31 @@ struct Universe: Codable, Hashable {
         set { face = newValue.face ?? face; material = newValue.material ?? material; hand = newValue.hand; skin = newValue.skin; latin = newValue.latin; plain = newValue.plain; spot = newValue.spot }
     }
     /// 穿上主题：原来的先收好。在主题里自己挑过的，盖在上面
-    mutating func dress(_ g: Picks, body: String?) {
+    mutating func dress(_ g: Picks, body: String?, glass on: Bool = false) {
         if own == nil { own = picks }
+        clear = on
         var p = g; plainFace = body
-        if let mine = gold {
+        if let mine = on ? glass : gold {
             if let f = mine.face { p.face = f; p.hand = mine.hand; p.latin = mine.latin; p.plain = mine.plain; p.spot = mine.spot; plainFace = nil }
             if let m = mine.material { p.material = m; p.skin = mine.skin }
         }
         picks = p
     }
     /// 在主题里自己换了字或纸：和主题不一样的记下来，换回和主题一样就不记
-    mutating func claim(_ g: Picks, body: String?) {
-        guard own != nil else { return dress(g, body: body) }
+    mutating func claim(_ g: Picks, body: String?, glass on: Bool = false) {
+        guard own != nil, clear == on else { return dress(g, body: body, glass: on) }
         var m = Picks()
         if face != g.face || hand != g.hand || latin != g.latin || plain != g.plain || spot != g.spot { m.face = face; m.hand = hand; m.latin = latin; m.plain = plain; m.spot = spot }
         if material != g.material || skin != g.skin { m.material = material; m.skin = skin }
-        gold = m == Picks() ? nil : m; dress(g, body: body)
+        if on { glass = m == Picks() ? nil : m } else { gold = m == Picks() ? nil : m }
+        dress(g, body: body, glass: on)
     }
     /// 换回纸：原来是什么样，还是什么样
-    mutating func undress() { if let o = own { picks = o }; own = nil; plainFace = nil }
+    mutating func undress() { if let o = own { picks = o }; own = nil; plainFace = nil; clear = false }
     func encode(to e: Encoder) throws {
         var u = self; u.undress(); var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(u.face, forKey: .face); try c.encode(u.material, forKey: .material); try c.encodeIfPresent(u.form, forKey: .form); try c.encodeIfPresent(u.hand, forKey: .hand); try c.encodeIfPresent(u.skin, forKey: .skin)
-        try c.encodeIfPresent(u.latin, forKey: .latin); try c.encodeIfPresent(u.plain, forKey: .plain); try c.encodeIfPresent(u.spot, forKey: .spot); try c.encodeIfPresent(u.gold, forKey: .gold)
+        try c.encodeIfPresent(u.latin, forKey: .latin); try c.encodeIfPresent(u.plain, forKey: .plain); try c.encodeIfPresent(u.spot, forKey: .spot); try c.encodeIfPresent(u.gold, forKey: .gold); try c.encodeIfPresent(u.glass, forKey: .glass)
     }
     /// 本来是什么样子
     var base: Form { form.flatMap(Form.init) ?? .scroll }

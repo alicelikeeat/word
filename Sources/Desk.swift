@@ -44,7 +44,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func immerse(_ on: Bool, quiet: Bool = false) {
         if on { hint = false; picking = false; contents = false; footnote = nil; clearChoice() }
         if !on { endNoting() }
-        calm = on; view.calm = on
+        calm = on; view.calm = on; view.sink(on || tucked)
         lay()
         drawMarks()
         UserDefaults.standard.set(on, forKey: "calm")
@@ -196,7 +196,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 写批注的纸条有多高，好把那一句让出来
     @ObservationIgnored var noteHigh: CGFloat = 110 { didSet { if abs(noteHigh - oldValue) > 1 { exposeNoted() } } }
     struct Noting: Equatable { let id: Int, quote: String, old: Bool; var text: String }
-    var contents = false { didSet { if contents { hint = false; stopWriting(); clearChoice() } } }
+    var contents = false { didSet { if !contents { seeking = false }; if contents { hint = false; stopWriting(); clearChoice() } } }
 
     // 批注长成文章，做事的在 Weave.swift
     /// 眼前这一卷是一篇文章
@@ -417,7 +417,7 @@ final class Desk: NSObject, UITextViewDelegate {
         choice = Choice(seg: seg, range: r, whole: false, own: sg.ink != .print, tap: true)
         showChoice(); buzz(); offer(after: 0.32)
     }
-    private func tell() { if !told { told = true; say("点两下，在这里写字") } }
+    private func tell() { tuck(false); steered.run = 0; if !told { told = true; say("点两下，在这里写字") } }
 
     /// 菜单等一小会儿再出来：万一接着还有第二下，那是要写字
     func offer(after t: Double = 0.05) {
@@ -1101,7 +1101,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 换一种样子：先配上最合适的字和纸，之后还能各自换
     func wear(form: Form) {
         guard form != universe.shape else { return }
-        let gold = universe.gold; universe = form.dress; universe.gold = gold; if let l = look { universe.dress(l.picks, body: l.body) }
+        let gold = universe.gold, glass = universe.glass; universe = form.dress; universe.gold = gold; universe.glass = glass; if let l = look { universe.dress(l.picks, body: l.body, glass: l.glass) }
         dress()
         view.read(view.current, at: 0)
     }
@@ -1180,7 +1180,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     func give(_ m: Material) {
         guard let u = Parcel.file(m) else { return say("没写成文件") }
-        view.window?.rootViewController?.present(UIActivityViewController(activityItems: [u], applicationActivities: nil), animated: true)
+        view.top?.present(UIActivityViewController(activityItems: [u], applicationActivities: nil), animated: true)
     }
 
     /// 删掉一份，正用着它的卷子换回旧纸
@@ -1272,7 +1272,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func jump() { let n = Multiverse.random(not: universe); universe.skin = Multiverse.material(universe.material).pair; wear(face: n.face, material: n.material) }
 
     private func dress() {
-        if let l = look { universe.claim(l.picks, body: l.body) }
+        if let l = look { universe.claim(l.picks, body: l.body, glass: l.glass) }
         if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { let old = paper.streams[s].universe; if old.skin != universe.skin || old.material != universe.material { view.acting = view.current }; paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.shape.flat { fold(s) } }
         refresh(animated: false)      // 换了字体整页重排，字直接就位，不满屏乱飞
         if penSeg != nil { moveCaret() }
@@ -1724,9 +1724,27 @@ final class Desk: NSObject, UITextViewDelegate {
         syncUniverse()
         if moving != view.moving { moving = view.moving }
         turnFolio(still)
-        if look?.su == true { gild() }
+        if let l = look { if l.glass { steer() } else if l.su { gild() } }
         if still { frames = view.frames; save() }
     }
+
+    // MARK: 玻璃主题的工具栏
+
+    /// 往后读着，工具栏收起来了；往回滑、点没有字的地方就回来
+    private(set) var tucked = false
+    /// 从「更多」里点的搜全书
+    @ObservationIgnored var seeking = false
+    @ObservationIgnored private var steered = (id: -1, flat: false, at: CGFloat(0), run: CGFloat(0))
+    private func steer() {
+        guard !far, !writing, let sc = view.here else { return }
+        let flat = sc.form.flat, at = (flat ? view.down[sc.id] : view.off[sc.id]) ?? 0
+        guard steered.id == sc.id, steered.flat == flat else { steered = (sc.id, flat, at, 0); tuck(false); return }
+        let d = at - steered.at; steered.at = at
+        guard abs(d) < 600 else { return }                 // 跳过去的不算滑
+        steered.run = d * steered.run < 0 ? d : steered.run + d
+        if at < 24 || steered.run < -20 { tuck(false) } else if steered.run > 44 { tuck(true) }
+    }
+    func tuck(_ on: Bool) { guard tucked != on else { return }; tucked = on; view.sink(on || calm) }
 
     // MARK: 金边
 
@@ -1804,7 +1822,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let t = paper.manuscript
         guard !t.isEmpty else { say("纸上还没有你写的字"); return }
         let v = UIActivityViewController(activityItems: [t], applicationActivities: nil)
-        view.window?.rootViewController?.present(v, animated: true)
+        view.top?.present(v, animated: true)
     }
 
     var penElement: UIView? { writing ? pen : nil }
@@ -1830,7 +1848,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let go = { [weak self] in
             guard let self else { return }
             self.look = l; Kit.look = l
-            for i in self.paper.streams.indices { if let l { self.paper.streams[i].universe.dress(l.picks, body: l.body) } else { self.paper.streams[i].universe.undress() } }
+            for i in self.paper.streams.indices { if let l { self.paper.streams[i].universe.dress(l.picks, body: l.body, glass: l.glass) } else { self.paper.streams[i].universe.undress() } }
             self.universe = self.paper.streams.first { $0.id == self.view.current }?.universe ?? self.universe
             self.refresh(animated: false); if self.penSeg != nil { self.moveCaret() }
             self.save()
@@ -1841,8 +1859,8 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 新添的书、新写的一篇，也跟着穿上
     private func clothe() {
         guard let l = look else { return }
-        for i in paper.streams.indices where paper.streams[i].universe.own == nil { paper.streams[i].universe.dress(l.picks, body: l.body) }
-        if universe.own == nil { universe.dress(l.picks, body: l.body) }
+        for i in paper.streams.indices where paper.streams[i].universe.own == nil { paper.streams[i].universe.dress(l.picks, body: l.body, glass: l.glass) }
+        if universe.own == nil { universe.dress(l.picks, body: l.body, glass: l.glass) }
     }
 
     func refresh(animated: Bool = true, turning: Int? = nil) {

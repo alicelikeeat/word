@@ -14,11 +14,13 @@ struct Panel: View {
 /// 面板里要按的那一下：黄金里是一颗实心的圆头按钮，纸上还是一个红字
 struct Pill: View {
     let word: String
-    var body: some View { if let l = Kit.look, Kit.mains.contains(word) { Capsule().fill(Kit.hex(l.tones.button)).padding(.vertical, 4).padding(.horizontal, 3) } }
+    var body: some View { if let l = Kit.look, !l.glass, Kit.mains.contains(word) { Capsule().fill(Kit.hex(l.tones.button)).padding(.vertical, 4).padding(.horizontal, 3) } }
 }
 extension Kit {
     static let mains: Set = ["好了", "留下", "就这样", "放进去", "排好放进去"]
-    static func on(_ word: String, _ c: Color) -> Color { if let l = look, mains.contains(word) { hex(l.tones.label) } else { c } }
+    static func on(_ word: String, _ c: Color) -> Color { if let l = look, !l.glass, mains.contains(word) { hex(l.tones.label) } else { c } }
+    /// 玻璃主题里不用颜色分主次，要紧的那个字加粗
+    static func weight(_ word: String) -> Font.Weight? { look?.glass == true && (mains.contains(word) || word == "真的取下") ? .semibold : nil }
 }
 
 /// 贴着屏幕的一层，不挡手：素是绕书一圈的金边，漆是左上一片很远的反光。
@@ -121,12 +123,14 @@ struct ThemeRow: View {
             HStack(spacing: 0) {
                 Text("主题").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.7)).padding(.horizontal, 16)
                 pick("纸", t.kind == .paper, "主题-纸") { var n = t; n.kind = .paper; desk.wear(theme: n) }
+                pick("玻璃", t.kind == .glass, "主题-玻璃") { var n = t; n.kind = .glass; desk.wear(theme: n) }
                 pick("黄金", t.kind == .gold, "主题-黄金") { var n = t; n.kind = .gold; desk.wear(theme: n) }
                 Spacer(minLength: 0)
             }
-            if t.kind == .gold {
+            if t.kind != .paper {
                 HStack(spacing: 0) {
-                    ForEach(Theme.Side.allCases, id: \.self) { s in pick(s == .auto ? "跟着系统" : s == .su ? "素" : "漆", t.side == s, "金-\(s.rawValue)") { var n = t; n.side = s; desk.wear(theme: n) } }
+                    if t.kind == .glass { ForEach(Theme.Pane.allCases, id: \.self) { s in pick(s == .auto ? "跟着系统" : s == .page ? "书页" : "夜光", t.pane == s, "璃-\(s.rawValue)") { var n = t; n.pane = s; desk.wear(theme: n) } } }
+                    else { ForEach(Theme.Side.allCases, id: \.self) { s in pick(s == .auto ? "跟着系统" : s == .su ? "素" : "漆", t.side == s, "金-\(s.rawValue)") { var n = t; n.side = s; desk.wear(theme: n) } } }
                     Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5, height: 20).padding(.horizontal, 4)
                     ForEach(Theme.Ground.allCases, id: \.self) { g in pick(g == .theme ? "原底" : g == .white ? "纯白" : "纯黑", t.ground == g, "底-\(g.rawValue)") { var n = t; n.ground = g; desk.wear(theme: n) } }
                     Spacer(minLength: 0)

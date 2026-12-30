@@ -30,7 +30,7 @@ for i in ids:
     look = {k: v.get("value", v) if isinstance(v, dict) else v for k, v in j["look"].items()}
     s = j.get("source", {})
     if j["format"] != "word-material" or j["id"] != i: bad.append(f"{i}: 格式不对")
-    if not all(s.get(k) for k in ("work", "name", "license") + (() if look.get("pure") or i in ("su", "qi") else ("url",))): bad.append(f"{i}: 出处不全")
+    if not all(s.get(k) for k in ("work", "name", "license") + (() if look.get("pure") or i in ("su", "qi", "dusk") else ("url",))): bad.append(f"{i}: 出处不全")
     for n in ("base.jpg", "height.jpg"):
         w, h = size(f / n)
         if min(w, h) < 512: bad.append(f"{i}/{n}: 太小 {w}x{h}")

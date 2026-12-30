@@ -55,6 +55,21 @@ static float3 floorColor(float3 pic, float look) { return gam(lin(pic) * (look >
 static bool pure(constant float4 *q) { return q[2].w > .5; }
 static float night(constant float4 *u, constant float4 *q) { return q[3].w > .5 || pure(q) ? 1. : mix(1., .74, u[2].z); }
 
+// 玻璃主题的夜光：书封的颜色化成一片很静的光。3×3 九个点，深浅和浓淡是定好的，只有色相跟着书封，所以什么书封都不会太艳太亮
+static float3 oklch(float L, float C, float hue) {
+    float a = C * cos(hue), b = C * sin(hue); float3 l = float3(L + .3963377774 * a + .2158037573 * b, L - .1055613458 * a - .0638541728 * b, L - .0894841775 * a - 1.2914855480 * b); l = l * l * l;
+    float3 c = saturate(float3(4.0767416621 * l.x - 3.3077115913 * l.y + .2309699292 * l.z, -1.2684380046 * l.x + 2.6097574011 * l.y - .3413193965 * l.z, -.0041960863 * l.x - .7034186147 * l.y + 1.7076147010 * l.z));
+    return select(1.055 * pow(c, float3(1. / 2.4)) - .055, c * 12.92, c < .0031308);
+}
+// 从三个点中间平平地穿过去
+static float2 through(float2 a, float2 b, float2 c, float t) { return a * (1. - t) * (1. - 2. * t) + b * 4. * t * (1. - t) + c * t * (2. * t - 1.); }
+static float3 dusk(float2 at, float hue) {
+    at = saturate(at); float my = mix(.42, .40, at.x) - .062 * 4. * at.x * (1. - at.x), mx = .5 + .12 * 4. * at.y * (1. - at.y) * .92;
+    float v = pow(max(at.y, 1e-4), log(.5) / log(my)), h = pow(max(at.x, 1e-4), log(.5) / log(mx));
+    float2 q = through(through(float2(.270, .024), float2(.377, .032), float2(.460, .024), h), through(float2(.229, .021), float2(.334, .029), float2(.440, .030), h), through(float2(.181, .015), float2(.223, .021), float2(.294, .027), h), v);
+    return oklch(clamp(q.x, .17, .460), clamp(q.y, .010, .034), hue * M_PI_F / 180.);
+}
+
 // 黄金主题里的记号：批注、AI 写的
 static float3 gilt(bool dark) { return dark ? float3(.890, .682, .353) : float3(.612, .427, .137); }
 
@@ -163,7 +178,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     if (h[1].w > -.5 && i.ink != 2 && i.slip < .5) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
     if (pure(q)) rel = float3(1.);
     bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
-    float3 tone = ai ? (h[5].w < -.5 ? gilt(q[3].w > .5) : q[3].rgb) : i.slip < .5 && (worn || kind != 1 && kind != 3) ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
+    float3 tone = ai ? (h[5].w < -.5 && h[5].w > -1.5 ? gilt(q[3].w > .5) : q[3].rgb) : i.slip < .5 && (worn || kind != 1 && kind != 3) ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
 
     if (kind == 1 && !ai) {                                             // 泥金：厚处亮，薄处透出纸色；自己写的用泥银
         float e = saturate((a - .5 + .14 * fb * a * (1 - a) * 4.) / .44 + .5);
@@ -341,6 +356,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
     float rough = 1.;
     if (in > 0) {
         constant float4 *q = m + mat * ST; float4 c = photo(tex, mat, lp, float(at), u); bool dark = q[3].w > .5; constant float4 *h = hs + at * HS;
+        if (h[1].w < -2.5) { float y = mix(p.y / u[0].y, (p.y - b.y) / b.w, saturate(u[1].z)); c.rgb = dusk(float2(p.x / u[0].x, y), h[2].w); }          // 走近了铺满屏幕，不跟着纸走；看全部时每本书一小片
         if (h[1].w > -.5) {                                             // 新的底：走近了照着光画
             float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, lp, float(at), p, u, h); far = mix(far, gam(g.ground(lp * PXPT)), w); }
             // 过了题目，花纹就淡下去，让小字好读；走近下一章的题目，又浓起来。深底再沉一点，浅底再亮一点，字更跳得出来
@@ -349,7 +365,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
         }
         float d = scene(lp, r, land, hill, u) * q[4].w;
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));
-        if (r[1].z > 1.5) v = rules(v, lp, r, dark, pure(q), h[5].w < -.5, k * px, u);
+        if (r[1].z > 1.5) v = rules(v, lp, r, dark, pure(q), h[5].w < -.5 && h[5].w > -1.5, k * px, u);
         float yy = lp.y - r[1].w, e = min(yy, H - yy); v *= 1 - u[1].z * (.20 * (1 - smoothstep(5., 9., e)));   // 远看时上下的镶边
         // 圈起来的字：纸上润了一片；AI 在想的时候，一道光从右往左走过去
         int sel = int(u[2].w);
@@ -361,6 +377,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
             float3 z = dark ? v + float3(.075, .070, .055) * w : v * (1 - float3(.075, .115, .160) * w);
             bool gold = h[5].w < -.5; if (gold) z = mix(v, dark ? float3(1., .859, .596) : float3(.937, .851, .659), saturate((dark ? .19 : .60) * w));      // 黄金主题：圈起来的一句垫一层淡金
             v = mix(v, z, a);
+            if (h[5].w < -1.5) { z = mix(v, float3(dark ? 1. : 0.), saturate(.10 * w)); gold = true; }                       // 玻璃主题：只垫一层黑白的淡底
             float ln = saturate(1. - abs(d) * px * .6); if (!gold) v = mix(v, float3(.66, .27, .20), ln * .55 * (t >= 0 ? .4 : 1.));
         }
         col = mix(col, v * night(u, q), in); if (pure(q)) rough = 1. - in;

@@ -138,7 +138,7 @@ final class WordTests: XCTestCase {
         for m in old { XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }
         XCTAssertEqual(new.map(\.id), ["bronze", "stele", "bamboo", "fleck", "purple", "goldleaf", "crackle", "old-jade", "enamel", "silk-gold", "kesi", "peacock"])
         // 黄金主题自己的两种底：不反光，也不摆在纸那一套里
-        XCTAssertEqual(gilt.map(\.id), ["su", "qi"]); XCTAssertEqual(gilt.map(\.dark), [false, true]); for m in gilt { XCTAssertTrue(m.themed, m.id); XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }; XCTAssertFalse((pure + old + new).contains(where: \.themed))
+        XCTAssertEqual(gilt.map(\.id), ["su", "qi", "dusk"]); XCTAssertEqual(gilt.map(\.dark), [false, true, true]); for m in gilt { XCTAssertTrue(m.themed, m.id); XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }; XCTAssertFalse((pure + old + new).contains(where: \.themed))
         // 编号不能和很早以前的材料重名，不然会被换成别的
         for m in Multiverse.materials { XCTAssertEqual(Multiverse.material(m.id).id, m.id); XCTAssertNil(Multiverse.moved[m.id], m.id) }
         for m in new { XCTAssertNotNil(m.ground, m.id); XCTAssertNotNil(Skin.find(m.pair), m.id) }

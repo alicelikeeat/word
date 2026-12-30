@@ -337,6 +337,25 @@ final class CoreTests: XCTestCase {
         u.undress(); u.gold = nil; XCTAssertEqual(u, was); u.undress(); XCTAssertEqual(u, was)
     }
 
+    /// 黄金和玻璃各记各的：在一套里换的字，不跑到另一套里
+    func testThemesKeepApart() throws {
+        var u = Universe(face: "xia", material: "silk", form: "scroll"); let was = u
+        let g = Universe.Picks(face: "duobao", material: "qi", hand: "kai", skin: "inlaid"), c = Universe.Picks(face: "song", material: "white", hand: "kai")
+        u.dress(c, body: nil, glass: true); XCTAssertTrue(u.clear); u.face = "chun"; u.claim(c, body: nil, glass: true); XCTAssertEqual(u.glass?.face, "chun"); XCTAssertNil(u.gold)
+        u.dress(g, body: "song"); XCTAssertFalse(u.clear); XCTAssertEqual(u.face, "duobao"); u.material = "white"; u.skin = nil; u.claim(g, body: "song"); XCTAssertEqual(u.gold?.material, "white"); XCTAssertEqual(u.glass?.face, "chun")
+        let back = try JSONDecoder().decode(Universe.self, from: JSONEncoder().encode(u)); XCTAssertEqual(back.face, "xia"); XCTAssertEqual(back.glass?.face, "chun"); XCTAssertEqual(back.gold?.material, "white")
+        u.dress(c, body: nil, glass: true); XCTAssertEqual(u.face, "chun"); XCTAssertEqual(u.material, "white"); u.undress(); u.gold = nil; u.glass = nil; XCTAssertEqual(u, was)
+    }
+
+    /// 书封的色相：取最大的一块颜色；黑白的没有
+    func testCoverHue() {
+        func at(_ r: Float, _ g: Float, _ b: Float, _ n: Int) -> [SIMD3<Float>] { Array(repeating: SIMD3(r, g, b), count: n) }
+        XCTAssertNil(Hue.main(at(0.9, 0.9, 0.88, 900) + at(0.1, 0.1, 0.1, 100)))
+        let red = Hue.main(at(0.95, 0.94, 0.92, 600) + at(0.75, 0.12, 0.10, 300) + at(0.1, 0.2, 0.7, 100)) ?? -1; XCTAssertTrue((15...40).contains(red), "\(red)")
+        let blue = Hue.main(at(0.10, 0.20, 0.55, 500) + at(0.9, 0.8, 0.2, 60)) ?? -1; XCTAssertTrue((250...280).contains(blue), "\(blue)")
+        let green = Hue.main(at(0.20, 0.45, 0.25, 1000)) ?? -1; XCTAssertTrue((135...165).contains(green), "\(green)")
+    }
+
     /// 主题：默认是纸，认不出的也当纸；金跟着系统深浅换面，纯白纯黑只换配色不换排法；配色都看得清
     func testTheme() throws {
         let d = UserDefaults(suiteName: "theme-test")!; d.removePersistentDomain(forName: "theme-test")
@@ -351,6 +370,12 @@ final class CoreTests: XCTestCase {
             for paper in [k.base, k.panel, k.foot] { XCTAssertGreaterThan(ratio(k.ink, paper), 12); XCTAssertGreaterThan(ratio(k.mine, paper), 15); XCTAssertGreaterThan(ratio(k.dim, paper), 5); XCTAssertGreaterThan(ratio(k.icon, paper), 6.5) }
             XCTAssertGreaterThan(ratio(k.label, k.button), 7)
         } } }
+        // 玻璃：跟着系统换两面；固定用书页、系统是深色时底是黑的；纯白纯黑不换排法
+        let p = try XCTUnwrap(Theme(kind: .glass).look(dark: false)), n = try XCTUnwrap(Theme(kind: .glass).look(dark: true))
+        XCTAssertTrue(p.glass && p.su && !p.dark); XCTAssertEqual(p.material, "white"); XCTAssertEqual(p.picks.face, "song"); XCTAssertNil(p.picks.skin); XCTAssertTrue(n.glass && !n.su && n.dark); XCTAssertEqual(n.material, "dusk"); XCTAssertEqual(n.body, "song"); XCTAssertNil(n.picks.skin)
+        XCTAssertEqual(Theme(kind: .glass, pane: .page).look(dark: true)?.material, "black"); XCTAssertEqual(Theme(kind: .glass, pane: .dusk).look(dark: false)?.dark, true)
+        XCTAssertEqual(Theme(kind: .glass, pane: .dusk, ground: .white).look(dark: true).map { [$0.su, $0.dark] }, [false, false]); XCTAssertEqual(Theme(kind: .glass, ground: .black).look(dark: false)?.material, "black")
+        for pane in Theme.Pane.allCases { for g in Theme.Ground.allCases { for dark in [true, false] { let k = try XCTUnwrap(Theme(kind: .glass, pane: pane, ground: g).look(dark: dark)).tones; XCTAssertGreaterThan(ratio(k.ink, k.base), 20); XCTAssertGreaterThan(ratio(k.dim, k.base), 5) } } }
         XCTAssertEqual(Theme.Look.edge(0), [4, 9, 4.6, 3]); XCTAssertEqual(Theme.Look.edge(1), [4, 6, 4.6, 6]); XCTAssertEqual(Theme.Look.edge(7), Theme.Look.edge(1))
         d.removePersistentDomain(forName: "theme-test")
     }
