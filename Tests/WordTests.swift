@@ -292,6 +292,49 @@ final class WordTests: XCTestCase {
         XCTAssertEqual(l.width, p * 2)
     }
 
+    /// 横排的格子：一切高度都是整数行，字在格子正中间或者站在线上，题目不出框；竖排和两套主题一点不变
+    func testRuledRows() {
+        defer { Layout.zoom = 1 }
+        // 照墨迹量的字心，和样子里用的对得上
+        for (id, mid, low) in [("qiu", 0.294, -0.113), ("chun", 0.3215, -0.003), ("lingfei", 0.3795, -0.0315), ("xia", 0.434, 0.053), ("xuan", 0.389, -0.117), ("zhimang", 0.398, -0.002)] {
+            let h = Heart.of(Multiverse.face(id).font(100)); XCTAssertEqual(Double(h.mid), mid, accuracy: 0.006, id); XCTAssertEqual(Double(h.low), low, accuracy: 0.006, id)
+        }
+        let text = String(repeating: "见余大喜曰：「湖中焉得更有此人！」拉余同饮。", count: 5)
+        let one: [(Ink, String)] = [(.title, "第一回 甄士隐梦幻识通灵 贾雨村风尘怀闺秀"), (.print, text), (.print, "短。"), (.mine, "我也去过，那天雪很大。"), (.twin, "It snowed for three days."), (.ai, "他等的是一个懂他的人。"), (.print, text)]
+        for form in Form.allCases { for zoom in [0.8, 1, 1.3, 1.6] as [CGFloat] { for title in ["第一回 甄士隐梦幻识通灵 贾雨村风尘怀闺秀", "雪", "湖心亭看雪 · 张岱", "The Snow · Zhang Dai"] {
+            Layout.zoom = zoom; let p = Paper(); var u = form.dress; u.lying = form != .page
+            var segs = [p.makeSeg(.title, title)] + one.dropFirst().map { p.makeSeg($0.0, $0.1) }
+            segs += one.map { p.makeSeg($0.0, $0.1, page: 1) }
+            p.addStream(title: "书", x: 0, y: 0, segs: segs, universe: u)
+            var b = Board(); b.build(p); let s = b.scrolls[0], tag = "\(form) \(zoom) \(title)"
+            guard let r = s.rule else { XCTFail(tag); continue }
+            if r.framed { XCTAssertEqual(CGFloat(r.rows) * r.pitch, 704, accuracy: 0.001); XCTAssertEqual(((s.height - 874) / r.pitch).rounded() * r.pitch, s.height - 874, accuracy: 0.01) }
+            var foot = s.first
+            for x in b.boxes {
+                let rows = r.full(x.layout.height), top = x.ink == .title ? x.y - (rows - x.layout.height) / 2 : x.y, n = (top - s.first) / r.pitch
+                XCTAssertEqual(n, n.rounded(), accuracy: 0.002, "\(tag) \(x.ink) 没站在格子里"); XCTAssertGreaterThanOrEqual(top, foot - 0.01, "\(tag) 叠上了"); foot = top + rows
+                XCTAssertGreaterThanOrEqual(x.x + 402, r.left - 0.01); XCTAssertEqual(x.layout.width, r.right - r.left, accuracy: 0.01)
+                for g in x.layout.glyphs { XCTAssertGreaterThan(g.x, -6, tag); XCTAssertLessThan(g.x, r.right - r.left + 8, "\(tag) \(x.ink) 出了右边") }
+            }
+            // 段首空两格；接着写的不空
+            let body = b.boxes[1].layout; XCTAssertGreaterThan(body.carets[0].x, Layout.Style.page.size * 1.5, tag); XCTAssertLessThan(body.carets[0].x, Layout.Style.page.size * 2.6, tag)
+            // 正文的字：居中的在格子正中，横格纸上的站在线上
+            let f = Multiverse.body(Multiverse.face(for: .print, in: p.streams[0], english: false)).font(Layout.Style.page.size), h = Heart.of(f), g = body.glyphs[0], base = g.y + 0.36 * f.pointSize
+            if g.key.font == f.fontName { if form == .page { XCTAssertEqual(base - h.low * f.pointSize, r.pitch - 4.2, accuracy: 2, tag) } else { XCTAssertEqual(base - h.mid * f.pointSize, r.pitch / 2, accuracy: 2, tag) } }
+            // 前面接上一章：这一章整个往下挪整数行
+            let q = Paper(); q.addStream(title: "书", x: 0, y: 0, segs: one.map { q.makeSeg($0.0, $0.1) }, universe: u); var c = Board(); c.build(q)
+            XCTAssertEqual(b.boxes[8].y - b.boxes[7].y, c.boxes[1].y - c.boxes[0].y, accuracy: 0.01, tag)
+        } } }
+        Layout.zoom = 1
+        for form in Form.allCases where form != .page { XCTAssertNil(Ruled(form.dress)) }
+        var u = Form.page.dress; XCTAssertNotNil(Ruled(u)); u.dress(Theme.Look(su: true, dark: false, ground: .theme).picks, body: nil); XCTAssertNil(Ruled(u)); u.undress(); XCTAssertNotNil(Ruled(u))
+        // 线看得见又不吵：每一种纸上，格线的反差都在说好的范围里
+        for form in Form.allCases { for m in Multiverse.materials where !m.themed {
+            var u = form.dress; u.lying = form != .page; let i = Ruled(u)!.ink(on: m), over = { (c: SIMD4<Float>) in Ruled.contrast(m.base + (SIMD3(c.x, c.y, c.z) - m.base) * c.w, m.base) }
+            XCTAssertGreaterThan(over(i.line), 1.2, "\(form) \(m.id)"); XCTAssertLessThan(over(i.line), 2.4, "\(form) \(m.id)"); XCTAssertGreaterThan(over(i.rim), 1.7, "\(form) \(m.id)")
+        } }
+    }
+
     func testHitTesting() {
         let (p, s) = book("一二三四五六七八九十")
         var b = Board()

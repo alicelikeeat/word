@@ -1227,6 +1227,46 @@ final class WordUITests: XCTestCase {
         sleep(12); XCTAssertFalse(told.exists, "说完了还留着"); out.tap(); sleep(3); XCTAssertTrue(greeted("平时"))
     }
 
+    /// 横排的格线和边框：四种样子、三种底各一屏；松手停整行；换字号、开关线、横竖来回，还停在那个字；写字、图、英文、对照各看一眼
+    func testRuled() {
+        func grid() -> [String] { probe[19].components(separatedBy: ",") }
+        func top() -> String { let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.filter { $0.frame.maxY > 100 }.min { $0.frame.minY < $1.frame.minY }; return String((l?.label ?? "").prefix(10)) }
+        func open(_ f: String, _ more: [String] = []) {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
+            XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1); (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+        }
+        func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
+        func still(_ s: String) { sleep(2); let g = grid(); print("格子", s, g, probe); XCTAssertEqual(g.count, 4, s); if g[0] == "bound" || g[0] == "sutra" { XCTAssertLessThanOrEqual(Int(g[2]) ?? 99, 2, "\(s) 没停在整行 \(g)") } }
+        open("红楼梦-头两回.txt")
+        for f in ["page", "scroll", "sutra", "bound"] {
+            if f != "page" { panel { app.buttons["样子-\(f)"].tap(); sleep(2) } }
+            for m in [f == "page" ? "paper-new" : f == "scroll" ? "paper-old" : f == "sutra" ? "indigo-gold" : "paper-book", "white", "black"] {
+                panel { find(app.buttons["材质-\(m)"], "材质-"); app.buttons["材质-\(m)"].tap(); sleep(1) }
+                app.buttons["沉浸阅读"].tap(); sleep(4); if app.buttons["横排"].exists { app.buttons["横排"].tap(); sleep(3) }
+                still("\(f) \(m)"); shot("r-\(f)-\(m)")
+                if m == "white" {
+                    for v in 0..<3 { swipe(at(0.5, 0.7), at(0.5, v == 1 ? 0.62 : 0.3)); sleep(2); still("\(f) 滑 \(v)") }
+                    let was = top(); shot("r-\(f)-往下"); if app.buttons["竖排"].exists { app.buttons["竖排"].tap(); sleep(3); app.buttons["横排"].tap(); sleep(3); XCTAssertEqual(top(), was, "横竖来回，挪了地方"); still("\(f) 来回") }
+                    // 按着慢慢拖，松手最多走半行
+                    swipe(at(0.5, 0.5), at(0.5, 0.52)); still("\(f) 慢拖")
+                }
+                app.buttons["离开沉浸阅读"].tap(); sleep(3)
+            }
+        }
+        // 开关和字号，在白页上
+        panel { app.buttons["样子-page"].tap(); sleep(2) }; app.buttons["目录"].tap(); XCTAssertTrue(app.buttons["章-1"].waitForExistence(timeout: 10)); app.buttons["章-1"].tap(); sleep(3); shot("s-第二章")
+        swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(3); let was = top()
+        panel { app.buttons["横排-格线"].tap(); sleep(1); app.buttons["横排-边框"].tap(); sleep(1); shot("s-开关") }; XCTAssertEqual(top(), was); shot("s-线都关了"); panel { app.buttons["横排-格线"].tap(); app.buttons["横排-边框"].tap(); sleep(1) }
+        pen(app.frame.midX, app.frame.height * 0.4); _ = app.keyboards.firstMatch.waitForExistence(timeout: 15); write("雪夜读到这里"); sleep(2); seenAboveKeyboard("雪夜读到"); shot("s-白页写字"); swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
+        // 两套主题里没有格线
+        panel { app.buttons["主题-黄金"].tap(); sleep(2) }; XCTAssertEqual(probe[19], ""); shot("s-黄金"); panel { app.buttons["主题-玻璃"].tap(); sleep(2) }; XCTAssertEqual(probe[19], "")
+        // 图多的、英文的、对照的
+        for (n, f) in [("图", "u-pictures.epub"), ("英文", "w-英文.txt"), ("对照", "v-对照.txt")] {
+            open(f); shot("t-\(n)-白页"); swipe(at(0.5, 0.75), at(0.5, 0.2)); sleep(3); shot("t-\(n)-白页-下")
+            panel { app.buttons["样子-bound"].tap(); sleep(2) }; app.buttons["沉浸阅读"].tap(); sleep(4); app.buttons["横排"].tap(); sleep(3); shot("t-\(n)-线装"); swipe(at(0.5, 0.75), at(0.5, 0.2)); sleep(3); still(n); shot("t-\(n)-线装-下")
+        }
+    }
+
     /// 页码：四种样子都印在最下面；往下读跟着变，换字体换字号、横竖排都不变；写字时收起，沉浸里也有，短稿没有
     func testFolio() {
         let no = app.staticTexts["页码"]

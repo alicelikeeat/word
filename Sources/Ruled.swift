@@ -13,9 +13,11 @@ struct Ruled: Hashable {
     /// 框的内沿
     static let top: CGFloat = 66, low: CGFloat = 770
 
+    /// 升级上来头一回打开，先照旧的排法找到读到哪个字，再换成有格子的
+    static var on = true
     /// 黄金、玻璃两套主题里不加。空灵和空白另有自己的排法，不走这里
     init?(_ u: Universe, zoom: CGFloat = Layout.zoom) {
-        guard u.shape.flat, u.own == nil else { return nil }
+        guard Self.on, u.shape.flat, u.own == nil else { return nil }
         form = u.base
         if form == .bound || form == .sutra { rows = Int(((Self.low - Self.top) / (36 * zoom)).rounded()); pitch = (Self.low - Self.top) / CGFloat(rows) }
         else { rows = 0; pitch = (form == .page ? 35.5 : 36) * zoom }

@@ -70,7 +70,7 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.moving)|\(Int(desk.view.gpuAll))|\(desk.moveCost)|\(desk.view.crowd)")
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.moving)|\(Int(desk.view.gpuAll))|\(desk.moveCost)|\(desk.view.crowd)|\(desk.view.grid)")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif

@@ -311,11 +311,19 @@ final class Desk: NSObject, UITextViewDelegate {
             paper.streams[i].universe.lying = !paper.streams[i].universe.base.flat
         }
         view.stock(PaperView.stuff(paper), wait: true)
+        // 0.23 起横排有了格子，一章的长短变了：旧版存下的位置照旧的排法量，找到那个字再换
+        let grid = UserDefaults.standard.bool(forKey: "ruled"); Ruled.on = grid
         view.refresh(paper, animated: false)
         view.restore(Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.x)) }), Dictionary(uniqueKeysWithValues: paper.streams.map { ($0.id, CGFloat($0.y)) }))
         if !paper.streams.isEmpty {
             let s = min(max(0, start), paper.streams.count - 1)
             view.read(paper.streams[s].id, animated: false); settle(s, at: CGFloat(paper.streams[s].y))
+        }
+        if !grid {
+            UserDefaults.standard.set(true, forKey: "ruled")
+            let was = Dictionary(uniqueKeysWithValues: view.board.scrolls.map { ($0.id, $0.height) })
+            hold(view.current) { Ruled.on = true }
+            for s in view.board.scrolls where s.id != view.current && s.rule != nil { if let h = was[s.id], h > 0, let d = view.down[s.id], d > 0 { view.land(down: d * s.height / h, s.id) } }
         }
         syncUniverse()
         claim()

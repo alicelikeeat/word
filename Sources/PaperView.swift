@@ -963,6 +963,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         for (key, v) in plates where v.superview == nil { plates[key] = nil }
     }
 
+    #if DEBUG
+    /// 一行多高、差多少才是整行（百分之几点）、框的下沿，给测试看
+    var grid: String { guard let s = here, let r = s.rule else { return "" }; let d = down[s.id] ?? 0; return "\(r.form.rawValue),\(Int((r.pitch * 100).rounded())),\(Int((abs(d - (d / r.pitch).rounded() * r.pitch) * 100).rounded())),\(Int(foot(s).rounded()))" }
+    #endif
     /// 放上来几张，给测试看
     var plateCount: Int { plates.count }
 
