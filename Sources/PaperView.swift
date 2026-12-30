@@ -1261,10 +1261,16 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let grid = s.form == .bound ? Layout.Grid.bound : .sutra
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.rolls ? inset * e : 0)))
-            u += s.rule?.packed(first: s.first, low: foot(s), on: Multiverse.material(s.universe.material)) ?? s.lanes.map { Ruled.packed($0.form, pitch: $0.pitch, on: Multiverse.material(s.universe.material)) } ?? [.zero, SIMD4(0, 0, s.form == .sutra ? Multiverse.material(s.universe.material).lines.map(Ruled.hex) ?? 0 : 0, 0)]
+            let m = Multiverse.material(s.universe.material)
+            if let r = s.rule { u += r.packed(first: s.first, low: foot(s), on: m) } else if let v = s.lanes { u += Ruled.packed(v.form, pitch: v.pitch, on: m) }
+            else { let line: Float = s.form == .sutra && s.universe.own == nil ? m.lines.map { Ruled.hex($0) } ?? 0 : 0; u += [.zero, SIMD4<Float>(0, 0, line, 0)] }          // 硬黄配磁青经：界栏是褐的
             // 后添的四种：怎么弯，有几枚几折几叶，一叶多高
-            let letter: Float = s.universe.own != nil || s.novel == .slips || Multiverse.material(s.universe.material).sheets == nil ? 0 : s.novel != nil ? 3 : s.rule?.cut == true ? 2 : s.form == .scroll ? 1 : 3
-            if s.novel == nil { u += [.zero, SIMD4(Float(s.count), 0, f(Layout.zoom), letter)] } else { u.append(bend(s).packed); u.append(SIMD4(s.novel == .album ? (s.art ? 1 : 0) : Float(s.count), f(s.rule?.tall ?? (s.novel == .folds ? Bend.leaf : 874)), f(Layout.zoom), letter)) }
+            var letter: Float = 0
+            if m.sheets != nil, s.universe.own == nil, s.novel != .slips { letter = s.novel != nil ? 3 : s.rule?.cut == true ? 2 : s.form == .scroll ? 1 : 3 }
+            if s.novel == nil { u += [.zero, SIMD4<Float>(Float(s.count), 0, f(Layout.zoom), letter)] } else {
+                let n: Float = s.novel == .album ? (s.art ? 1 : 0) : Float(s.count), tall: CGFloat = s.rule?.tall ?? (s.novel == .folds ? Bend.leaf : 874)
+                u.append(bend(s).packed); u.append(SIMD4<Float>(n, f(tall), f(Layout.zoom), letter))
+            }
         }
         let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head, quiet: $0.universe.own != nil, clear: $0.universe.clear, veil: veil, hue: Cover.hue($0.cover)) + [titles($0)] } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 7)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
@@ -1377,8 +1383,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let far = abs(v) < 20 ? 0 : (abs(v) - 8) / 2.1 / k * (v > 0 ? -1 : 1)
         if s.novel == .folds, !s.rolls, axis == .along {
             // 经折装：甩一下可以过好几折，停总停在整折
-            let o = off[current] ?? 0, to = rest(s, o - far)
-            guard o >= 0, o <= most(s, k) + 0.5, (to - o) * -far > 0.5 else { tidyUp(); return true }
+            let o = off[current] ?? 0, to = rest(s, o + far)
+            guard o >= 0, o <= most(s, k) + 0.5, (to - o) * far > 0.5 else { tidyUp(); return true }
             flight = Flight(k0: k, k1: k, y0: camY, y1: camY, id: current, o0: o, o1: to, d0: down[current] ?? 0, d1: down[current] ?? 0, t0: now, dur: max(0.25, Float(log(abs(v) / 8) / 2.1)), coast: true)
             return true
         }
@@ -1418,9 +1424,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             var want = d.y
             if pulled != 0 { let back = pulled > 0 ? max(-pulled, min(0, want)) : min(-pulled, max(0, want)); pulled += back; camY += back; want -= back }
             // 册页拖 716 点掀完一开，一次最多一开
-            let old = down[current] ?? 0, leafy = s.novel == .album, one = leafy ? 874.0 / 716 : 1, lo = leafy ? max(0, spread - 874) : 0, hi = leafy ? min(deep(s), spread + 874) : deep(s), new = min(hi, max(lo, old - want / k * one))
+            let old = down[current] ?? 0, leafy = s.novel == .album, one: CGFloat = leafy ? 874 / 716 : 1, end = deep(s)
+            let lo: CGFloat = leafy ? max(0, spread - 874) : 0, hi: CGFloat = leafy ? min(end, spread + 874) : end, new = min(hi, max(lo, old - want / k * one))
             down[current] = new
-            let rest = leafy && new > 0 && new < deep(s) ? 0 : want + (new - old) * k / one
+            let rest: CGFloat = leafy && new > 0 && new < end ? 0 : want + (new - old) * k / one
             if abs(rest) > 0.01 {
                 let end = calm || rest > 0 && (s.index == 0 || s.before) || rest < 0 && (s.index == board.scrolls.count - 1 || s.after)
                 let pull = rest * (end ? 0.25 : 0.8)

@@ -529,7 +529,10 @@ struct Board {
         case (.title, .slips), (.title, .folds): l = Lanes(st.universe)?.heading(text, face: face, small: small) ?? Layout.blank(form)
         case (.title, .album): l = Lanes(st.universe)?.plaque(text, face: face, small: small) ?? Layout.blank(form)
         case (.title, .scroll): l = Layout.title(text, face: face, small: small)
-        case (.title, .page): l = Layout.rule.map { r in r.form == .album ? Layout.plaque(text, face: face, small: small, r) : [.slips, .folds, .vellum].contains(r.form) ? Layout.caption(text, face: face, small: small, r) : nil } ?? Layout.poster(text, face: face, small: small)
+        case (.title, .page): 
+            if let r = Layout.rule, r.form == .album { l = Layout.plaque(text, face: face, small: small, r) }
+            else if let r = Layout.rule, r.form == .slips || r.form == .folds || r.form == .vellum { l = Layout.caption(text, face: face, small: small, r) }
+            else { l = Layout.poster(text, face: face, small: small) }
         case (.title, _): l = Layout.heading(text, face: face, small: small, form: form)
         case (_, .page): l = Layout.lines(text, face: face, style: style, from: from, bag: st.bag)
         default: l = Layout.seg(text, face: face, style: style, from: from, bag: st.bag)

@@ -166,9 +166,9 @@ struct Material: Identifiable {
         if let v = value("habit") as? [NSNumber], v.count == 3 { habit = simd_clamp(SIMD3(v[0].floatValue, v[1].floatValue, v[2].floatValue), .zero, .one) }
         if !mineOwn, let l = value("lines") as? [String: Any], let v = l["rgb"] as? [NSNumber], v.count == 3 { lines = SIMD3(v[0].floatValue, v[1].floatValue, v[2].floatValue) / 255 }
         if !mineOwn, let g = value("sheets") as? [String: Any], let m = g["mat"] as? [NSNumber], m.count == 3, let all = g["motifs"] as? [[String: Any]] {
-            sheets = Sheets(mat: SIMD3(m[0].floatValue, m[1].floatValue, m[2].floatValue), motifs: all.compactMap { x in
+            sheets = Sheets(mat: SIMD3(m[0].floatValue, m[1].floatValue, m[2].floatValue), motifs: all.compactMap { x -> Sheets.Motif? in
                 guard let f = x["file"] as? String, let z = x["size"] as? [NSNumber], z.count == 2, let o = x["opacity"] as? NSNumber else { return nil }
-                return .init(file: folder.appending(path: f), size: CGSize(width: z[0].doubleValue, height: z[1].doubleValue), opacity: o.floatValue) })
+                return Sheets.Motif(file: folder.appending(path: f), size: CGSize(width: z[0].doubleValue, height: z[1].doubleValue), opacity: o.floatValue) })
         }
         pair = value("pair") as? String
         pure = value("pure") as? Bool ?? false

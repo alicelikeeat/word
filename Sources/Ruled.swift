@@ -186,13 +186,12 @@ struct RuleRow: View {
     @State private var rim = true
     var body: some View {
         let f = desk.universe.base
-        if f != .slips, f != .album { HStack(spacing: 0) {
+        VStack(spacing: 0) { if f != .slips, f != .album { HStack(spacing: 0) {
             Text(desk.universe.shape.flat ? "横排" : "横过来时").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.7)).padding(.horizontal, 16)
             if f != .folds { pick("格线", $line, f) }
             pick(f == .page ? "竖线" : f == .scroll ? "界线" : "边框", $rim, f, "边框")
             Spacer(minLength: 0)
-        } }
-        Color.clear.frame(height: 0).onAppear { line = Ruled.shows("格线", f); rim = Ruled.shows("边框", f) }
+        } } }.onAppear { line = Ruled.shows("格线", f); rim = Ruled.shows("边框", f) }
     }
     private func pick(_ s: String, _ on: Binding<Bool>, _ f: Form, _ key: String? = nil) -> some View {
         Button { on.wrappedValue.toggle(); Ruled.show(key ?? s, f, on.wrappedValue); desk.view.wake() } label: {

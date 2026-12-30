@@ -756,9 +756,12 @@ enum Layout {
             }
             if s.cells, [.point, .mark, .open, .close].contains(k) {
                 // 标点不占格：点号、收尾的引号在前一个字的右下角外面，开头的引号在后一个字的右上角
-                let open = k == .open, u = open ? (x: cx, y: y + one / 2, hung: 0, ask: false) : last ?? (x: cx, y: y - one / 2, hung: 0, ask: false), twice = !open && u.hung > 0 && !u.ask
+                let open = k == .open
+                var u = last ?? (x: cx, y: y - one / 2, hung: 0, ask: false); if open { u = (x: cx, y: y + one / 2, hung: 0, ask: false) }
+                let twice = !open && u.hung > 0 && !u.ask, right: CGFloat = twice ? 0.94 : open ? 0.72 : 0.66
+                var low = u.y + s.size * (k == .close ? 0.46 : 0.4); if open { low = y + one * 0.14 } else if u.ask, u.hung > 0 { low = u.y + s.size * 0.62 }
                 out.carets.append(CGPoint(x: cx, y: y - one * (open ? 0.07 : max(0.12, 0.24 - 0.06 * CGFloat(u.hung)))))          // 光标往回让一点：点字的下角选中的是标点
-                hang(pieces[i], i, k, u.x + s.size * (twice ? 0.94 : open ? 0.72 : 0.66), open ? y + one * 0.14 : u.ask && u.hung > 0 ? u.y + s.size * 0.62 : u.y + s.size * (k == .close ? 0.46 : 0.4), &out)
+                hang(pieces[i], i, k, u.x + s.size * right, low, &out)
                 if !open { last = (u.x, u.ask ? u.y + s.size * 0.2 : u.y, u.hung + 1, k == .mark) }
                 continue
             }
