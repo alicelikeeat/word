@@ -240,7 +240,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 guard let box = board.box(g.id) else { continue }
                 if let span, !span.contains(where: { $0.overlaps(box.y...box.y + max(1, box.layout.height)) }) { continue }       // 离眼前太远的先不摆
                 var lastChar = -1, sub: UInt64 = 0
-                let red = st.universe.shape == .bound, skin = Skin.find(st.universe.skin)
+                let red = (Ruled(st.universe)?.form ?? st.universe.shape) == .bound, skin = Skin.find(st.universe.skin)
                 var load = 0, before: Character?
                 let glyphs = clear?.seg == g.id ? Layout.clear(box.layout, st.shown(g), clear!.range, Multiverse.body(Multiverse.face(for: g.ink, in: st))) : box.layout.glyphs
                 let mat = g.clip.map { Float(slice(material(of: $0, st)) + 1) } ?? 0
