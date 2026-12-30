@@ -1351,6 +1351,31 @@ final class WordUITests: XCTestCase {
         print("新样子 完", probe)
     }
 
+    /// 五种后添的纸：手卷、白页各一屏，大字看得出洇；花笺切成一张张，换上换下停在同一个字；硬黄配磁青经是褐的界栏
+    func testSheets() {
+        func words() -> [XCUIElement] { app.staticTexts.matching(identifier: "print").allElementsBoundByIndex }
+        func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
+        func paper(_ m: String) { panel { find(app.buttons["材质-\(m)"], "材质-"); app.buttons["材质-\(m)"].tap(); sleep(1) } }
+        for f in ["scroll", "page"] { for m in ["xuan-raw", "xuan-sized", "tiger", "yellow-waxed", "letter"] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "chun", m, f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6); shot("p-\(f)-\(m)")
+            print("新纸 \(f) \(m)", probe)
+        } }
+        // 生宣上的墨：普通墨、洇墨、焦墨
+        for k in ["wash", "ink"] { panel { app.buttons["样子-scroll"].tap(); sleep(1); find(app.buttons["材质-xuan-raw"], "材质-"); app.buttons["材质-xuan-raw"].tap(); sleep(1); find(app.buttons["字材-\(k)"], "字材-"); app.buttons["字材-\(k)"].tap(); sleep(1) }; sleep(8); shot("p-生宣-\(k)") }
+        app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "红楼梦-头两回.txt"]; app.launch()
+        XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+        func top() -> String { String((words().filter { $0.frame.maxY > 90 }.min { $0.frame.minY < $1.frame.minY }?.label ?? "").prefix(12)) }
+        app.buttons["目录"].tap(); XCTAssertTrue(app.buttons["章-1"].waitForExistence(timeout: 10)); app.buttons["章-1"].tap(); sleep(3); swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(3); let was = top()
+        paper("letter"); shot("q-花笺-白页"); XCTAssertEqual(top(), was, "换上花笺，挪了地方")
+        for _ in 0..<3 { paper("paper-new"); paper("letter") }; print("新纸 换来换去", was, top()); XCTAssertEqual(top(), was, "来回换，越换越往前")
+        for n in 0..<3 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(3); shot("q-花笺-往下-\(n)") }; let a = Int(probe[0]) ?? 0; sleep(4); XCTAssertLessThanOrEqual((Int(probe[0]) ?? 0) - a, 2, "停住了还在画"); print("新纸 显卡", probe[10], probe[16])
+        panel { app.buttons["样子-scroll"].tap(); sleep(2); find(app.buttons["材质-letter"], "材质-"); app.buttons["材质-letter"].tap(); sleep(1) }; shot("q-花笺-手卷"); swipe(at(0.2, 0.5), at(0.8, 0.5)); sleep(3); shot("q-花笺-手卷-往后")
+        at(0.5, 0.3).tap(); XCTAssertTrue(item("拷贝").waitForExistence(timeout: 6)); shot("q-花笺-选中"); at(0.5, 0.97).tap(); sleep(1)
+        app.buttons["沉浸阅读"].tap(); sleep(4); app.buttons["横排"].tap(); sleep(3); shot("q-花笺-手卷横"); app.buttons["竖排"].tap(); sleep(2); app.buttons["离开沉浸阅读"].tap(); sleep(3)
+        for f in ["sutra", "bound", "folds", "album", "vellum", "slips"] { panel { app.buttons["样子-\(f)"].tap(); sleep(2); find(app.buttons["材质-letter"], "材质-"); app.buttons["材质-letter"].tap(); sleep(1) }; if f == "album" { swipe(at(0.5, 0.75), at(0.5, 0.3)); sleep(3) }; shot("q-花笺-\(f)") }
+        panel { app.buttons["样子-sutra"].tap(); sleep(2); find(app.buttons["材质-yellow-waxed"], "材质-"); app.buttons["材质-yellow-waxed"].tap(); sleep(1) }; shot("q-磁青经-硬黄")
+    }
+
     /// 页码：四种样子都印在最下面；往下读跟着变，换字体换字号、横竖排都不变；写字时收起，沉浸里也有，短稿没有
     func testFolio() {
         let no = app.staticTexts["页码"]

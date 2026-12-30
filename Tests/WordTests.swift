@@ -392,6 +392,30 @@ final class WordTests: XCTestCase {
         for form in Form.new { var u = form.dress; u.dress(Theme.Look(su: true, dark: false, ground: .theme).picks, body: nil); XCTAssertTrue(Form.old.contains(u.shape)); XCTAssertNil(Lanes(u)); XCTAssertNil(Ruled(u)); u.undress(); XCTAssertEqual(u.base, form) }
     }
 
+    /// 花笺：一行字不跨两张纸，点哪个字是哪个字；别的新纸只换颜色，字的位置一点不动；自己上传的材质，超出范围的数夹回来
+    func testLetterPaper() throws {
+        defer { Layout.zoom = 1 }
+        let text = String(repeating: "见余大喜曰：「湖中焉得更有此人！」拉余同饮。", count: 9)
+        for f in [Form.scroll, .page] { for lying in f == .page ? [false] : [false, true] { for z in [0.8, 1, 1.6] as [CGFloat] {
+            Layout.zoom = z; var u = f.dress; u.material = "letter"; u.lying = lying; let p = Paper(), tag = "\(f)\(lying ? "横" : "") \(z)"
+            p.addStream(title: "书", x: 0, y: 0, segs: [p.makeSeg(.title, "湖心亭看雪 · 张岱")] + (0..<6).map { _ in p.makeSeg(.print, text) } + [p.makeSeg(.mine, "我也去过")], universe: u)
+            var b = Board(); b.build(p); let s = b.scrolls[0]; var bad = 0
+            for x in b.boxes { for g in x.layout.glyphs where !g.key.inked {
+                let q = CGPoint(x: x.x + g.x, y: x.y + g.y), h = g.key.size * 0.4
+                if s.form == .scroll { let d = (-q.x - Board.brink).truncatingRemainder(dividingBy: Board.note1 + Board.crack); if d < h || d > Board.note1 - h { bad += 1 } }
+                else { let d = (q.y - Ruled.brow).truncatingRemainder(dividingBy: Ruled.sheet + Ruled.crack); if d < h || d > Ruled.sheet - h { bad += 1 } }
+                if x.ink == .print, g.char % 9 == 4 { XCTAssertEqual(b.hit(CGPoint(x: q.x - (x.layout.flat ? 2 : 0), y: q.y - (x.layout.flat ? 0 : 3)), in: p.streams[0].id), .char(seg: x.seg, index: g.char), tag) }
+            } }
+            XCTAssertEqual(bad, 0, "\(tag) 有字写到纸外面了"); XCTAssertGreaterThan(s.count + (s.rule?.leaf ?? 0), 1)
+        } } }
+        Layout.zoom = 1
+        for id in ["xuan-raw", "xuan-sized", "tiger", "yellow-waxed", "letter"] { XCTAssertEqual(Multiverse.material(id).id, id); XCTAssertGreaterThan(Multiverse.material(id).habit.sum(), 0) }
+        for m in Multiverse.materials where !["xuan-raw", "xuan-sized", "tiger", "yellow-waxed", "letter"].contains(m.id) { XCTAssertEqual(m.habit, .zero, m.id); XCTAssertNil(m.sheets) }
+        for f in Form.old where f != .page { let one = { (m: String) -> [CGPoint] in var u = f.dress; u.material = m; let p = Paper(); p.addStream(title: "书", x: 0, y: 0, segs: [p.makeSeg(.title, "雪"), p.makeSeg(.print, text)], universe: u); var b = Board(); b.build(p); return b.boxes.flatMap { x in x.layout.glyphs.map { CGPoint(x: x.x + $0.x, y: x.y + $0.y) } } }
+            XCTAssertEqual(one("tiger"), one(f.dress.material), "\(f)") }
+        XCTAssertNotNil(Multiverse.material("yellow-waxed").lines); XCTAssertTrue(Multiverse.material("slip-wood").strips)
+    }
+
     func testHitTesting() {
         let (p, s) = book("一二三四五六七八九十")
         var b = Board()
