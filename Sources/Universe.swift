@@ -81,6 +81,16 @@ struct Material: Identifiable {
     let folder: URL
     /// 会反光的实物底才有；没有的就是一张照片
     let ground: Ground?
+    /// 横着排了几枚木简，做简册时一枚取一条
+    private(set) var strips = false
+    /// 墨在上面怎么落：往外洇、干了边上深、蜡面漏一点，都是 0 到 1
+    private(set) var habit = SIMD3<Float>(0, 0, 0)
+    private(set) var temper0: SIMD4<Float>?
+    /// 硬黄：原卷的界栏是什么颜色
+    private(set) var lines: SIMD3<Float>?
+    /// 花笺：一张张小纸贴在白衬纸上，每张印一幅淡画
+    struct Sheets { struct Motif { let file: URL, size: CGSize, opacity: Float }; let mat: SIMD3<Float>, motifs: [Motif] }
+    private(set) var sheets: Sheets?
     /// 换上这种底时，字先配哪门手艺
     let pair: String?
     var own: Bool { id.hasPrefix("own-") }
@@ -89,7 +99,7 @@ struct Material: Identifiable {
     /// 底的脾气。quiet：小字底下的花纹淡几成；kind：0 平常，1 洒金，2 孔雀羽，3 绸缎，4 金箔；look：高光、凹凸、磨得多平、明暗；temper：吸水、软、顺纹、脆（负的是韧）
     struct Ground { let kind: Int, look: SIMD4<Float>, temper: SIMD4<Float>; var quiet: Float = 0 }
     /// 原来几种底的脾气：漆不吸水也不软，绢软，纸吸水
-    var temper: SIMD4<Float> { craft == .shell ? .zero : craft == .silk ? SIMD4(0.4, 1, 0, 0) : SIMD4(0.9, 0.8, 0, 0) }
+    var temper: SIMD4<Float> { temper0 ?? (craft == .shell ? .zero : craft == .silk ? SIMD4(0.4, 1, 0, 0) : SIMD4(0.9, 0.8, 0, 0)) }
     /// 纯白、纯黑：整张一个颜色
     let pure: Bool
     /// 照片从哪里来
@@ -112,11 +122,11 @@ struct Material: Identifiable {
         switch craft { case .ink: "水墨"; case .gold: "泥金"; case .silk: "绢上写墨"; case .shell: "螺钿"; case .press: "新墨" }
     }
 
-    /// 交给着色器的 5 个 float4
+    /// 交给着色器的 6 个 float4
     var packed: [SIMD4<Float>] {
         // 泥金有自己的深浅；别的和铺满一卷时一样，也要够深：贴在深色纸上的浅纸条用的就是这里的墨
         let gilt = craft.rawValue == 1 || craft.rawValue == 3, ink = { (c: SIMD3<Float>) in gilt ? c : Maker.deep(c, on: base, 7, depth: depth) }
-        return [SIMD4(base, Float(craft.rawValue)), SIMD4(ink(text), depth), SIMD4(ink(mine), pure ? 1 : 0), SIMD4(note, dark ? 1 : 0), SIMD4(painting, strength)]
+        return [SIMD4(base, Float(craft.rawValue)), SIMD4(ink(text), depth), SIMD4(ink(mine), pure ? 1 : 0), SIMD4(note, dark ? 1 : 0), SIMD4(painting, strength + (strips ? 2 : 0)), SIMD4(habit, 0)]
     }
     static func color(_ c: SIMD3<Float>) -> Color { Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z)) }
 
@@ -147,6 +157,15 @@ struct Material: Identifiable {
         strength = (value("painting_strength") as? NSNumber)?.floatValue ?? 1
         func four(_ v: Any?) -> SIMD4<Float>? { (v as? [NSNumber]).flatMap { $0.count == 4 ? SIMD4($0[0].floatValue, $0[1].floatValue, $0[2].floatValue, $0[3].floatValue) : nil } }
         if let g = value("ground") as? [String: Any], let k = (g["kind"] as? NSNumber)?.intValue, (0...4).contains(k), let l = four(g["look"]), let t = four(g["temper"]) { ground = Ground(kind: k, look: l, temper: t, quiet: min(0.8, max(0, (g["quiet"] as? NSNumber)?.floatValue ?? 0))) } else { ground = nil }
+        strips = !mineOwn && value("strips") != nil
+        if ground == nil, let t = four(value("temper")) { temper0 = simd_clamp(t, .zero, .one) }
+        if let v = value("habit") as? [NSNumber], v.count == 3 { habit = simd_clamp(SIMD3(v[0].floatValue, v[1].floatValue, v[2].floatValue), .zero, .one) }
+        if !mineOwn, let l = value("lines") as? [String: Any], let v = l["rgb"] as? [NSNumber], v.count == 3 { lines = SIMD3(v[0].floatValue, v[1].floatValue, v[2].floatValue) / 255 }
+        if !mineOwn, let g = value("sheets") as? [String: Any], let m = g["mat"] as? [NSNumber], m.count == 3, let all = g["motifs"] as? [[String: Any]] {
+            sheets = Sheets(mat: SIMD3(m[0].floatValue, m[1].floatValue, m[2].floatValue), motifs: all.compactMap { x in
+                guard let f = x["file"] as? String, let z = x["size"] as? [NSNumber], z.count == 2, let o = x["opacity"] as? NSNumber else { return nil }
+                return .init(file: folder.appending(path: f), size: CGSize(width: z[0].doubleValue, height: z[1].doubleValue), opacity: o.floatValue) })
+        }
         pair = value("pair") as? String
         pure = value("pure") as? Bool ?? false
         let s = j["source"] as? [String: Any]

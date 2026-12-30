@@ -22,7 +22,7 @@ struct Inst {
 // 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸；
 // 横排的格子：头一行多低、行高、框的下沿、哪一种（0 没有 1 手卷 2 白页 3 磁青经 4 线装书）；格线和边框的浓淡、颜色；后添的四种（5 简册 6 经折装 7 册页 8 羊皮）怎么弯、有几叶，见 Books.h
 // h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的）。正文那格的最后一个数：小数是小字底下的花纹淡几成；再一格的最后是闪光能比白纸亮多少；最后一格是眼前两个题目各从哪里到哪里
-constant int SEL = 24, ROW = 32, EACH = 7, ST = 5, HS = 7;
+constant int SEL = 24, ROW = 32, EACH = 7, ST = 6, HS = 7;
 constant float PXPT = 2.975, DRY = 5.;                                  // 照片里 2600 像素 = 画心 874 点
 
 static float hash1(float x) { return fract(abs(sin(x * 127.1 + 3.7)) * 437.585453); }
@@ -184,6 +184,23 @@ vertex V glyphV(uint vid [[vertex_id]], uint iid [[instance_id]], const device I
 constant float3 SHELL[8] = { float3(.63, .58, .47), float3(.78, .75, .66), float3(.66, .72, .60), float3(.80, .68, .64),
                              float3(.58, .64, .62), float3(.86, .84, .74), float3(.70, .66, .50), float3(.62, .74, .70) };
 
+// 墨在这种纸上怎么落：洇多远、干了边上深几分、蜡面漏几丝。三样都是零的纸不走这里。now 是刚落笔时洇到了几分
+static float soak(texture2d_array<float> gly, float2 uv, uint pg, float2 lo, float cell, float3 habit, float A, float cov, float inner, float fb, float2 px, float size, float S, float now) {
+    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge); float d = A;
+    if (habit.x > 0.) {
+        float big = smoothstep(30., 90., size), R = habit.x * size * (.030 + .012 * big) * (.35 + .65 * now), L = clamp(log2(max(R * S * 1.25, 1.)), 1., 4.), o = .5 * exp2(L) / 2048., m = .5 * exp2(ceil(L)) / 2048., far = 0.;
+        for (int k = 0; k < 4; k++) far += .25 * gly.sample(s, clamp(uv + o * float2(k & 1 ? 1. : -1., k & 2 ? 1. : -1.), lo + m, lo + cell - m), pg, level(L)).x;          // 四下取平均，不然看得出方块
+        float f = .5 + .05 * fb + .16 * vnoise(px / 5.) + .12 * vnoise(px / 14.);                    // 纸浆厚薄不匀
+        float run = smoothstep(.06, .70, far + (f - .5) * (.34 + .10 * big)) * smoothstep(0., .10, far) * now; d *= .90 + .10 * f; d = max(d, run * (.42 + .30 * habit.x) * (1. - cov) + d * cov);
+        if (big > .2 && habit.x > .5) {                                 // 大字外面再有一圈很淡的水
+            float z = 0., w = 16. / 2048., q = 8. / 2048.; for (int k = 0; k < 4; k++) z += .25 * gly.sample(s, clamp(uv + w * float2(k & 1 ? 1. : -1., k & 2 ? 1. : -1.), lo + q, lo + cell - q), pg, level(4.)).x;
+            d = max(d, smoothstep(.05, .30, z + (f - .5) * .05) * .09 * big * now);
+        }
+    }
+    d *= 1. - habit.y * (1. - min(1., 2. * (1. - inner) + .25));
+    return d * (1. - habit.z * .30 * smoothstep(.9, 2.2, vnoise(float2(px.x / 2.2, px.y / 9.)) * 1.4 + fb * .6));
+}
+
 fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> ra [[texture(5)]], texture2d_array<float> rb [[texture(6)]], texture2d_array<float> ids [[texture(7)]], texture2d_array<float> fires [[texture(8)]],
                        constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]], constant float4 *hs [[buffer(3)]], const device float4 *cuts [[buffer(4)]]) {
     constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);
@@ -232,6 +249,8 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         float d = depth * (1. + .05 * vnoise(px / 26.)) * (1. - .08 * (1. - inner));
         if (kind == 2) d *= .96 + .05 * clamp(fb, -2., 1.);             // 绢：墨留在丝线高处
         a = mix(cov, e, near) * d; col = tone * (.65 + .35 * rel);
+        float3 habit = q[5].rgb; int hand = int(h[0].w + .5);
+        if (habit.x + habit.y + habit.z > 0. && near > 0. && (!worn || hand == 3 || hand == 20)) a = mix(a, soak(gly, uv, pg, i.lo, i.cell, habit, a, cov, inner, fb, px, i.size, u[3].x, i.ink == 2 && i.age < 1.5 ? 1. - pow(1. - i.age / 1.5, 2.4) : 1.), near);
     }
     if (i.dry > 0 && kind != 3) {                                       // 毛笔：越写越枯。毛一根根干掉，露出纸；字小的只变淡，不断开。螺钿是拼的，没有枯笔
         float grain = clamp(fb, -2., 2.) * .13 + vnoise(px / 1.7) * .05;
@@ -252,7 +271,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         shine = saturate(dn - up) * w * .20 * cov;
     }
     float3 under = float3(0.); float veil = 0.;                         // 垫在小字底下的：烧焦的边、洇开的水、没扫掉的金箔
-    if (i.relief < -.5 && i.age < BODY && i.ink != 3 && i.ink <= 5 && near > 0) {
+    if (i.relief < -.5 && i.age < BODY && (worn || i.ink != 2) && i.ink != 3 && i.ink <= 5 && near > 0) {
         float wide = gly.sample(s, uv, pg, level(3.6)).x;
         smallMove(worn ? int(h[0].w + .5) : -1 - kind, i.age, i.seed, px, (uv - i.lo) / i.cell, cov, wide, q[3].w > .5, col, a, under, veil);
     }
