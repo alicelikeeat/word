@@ -30,7 +30,13 @@ struct Theme: Codable, Hashable {
 
 extension Theme.Look {
     /// 底在材质库里的名字
-    var material: String { switch ground { case .theme: glass ? (su ? (dark ? "black" : "white") : "dusk") : su ? "su" : "qi"; case .white: "white"; case .black: "black" } }
+    var material: String {
+        switch ground {
+        case .white: return "white"
+        case .black: return "black"
+        case .theme: if glass { return !su ? "dusk" : dark ? "black" : "white" }; return su ? "su" : "qi"
+        }
+    }
     /// 书上的字、自己写的字
     var picks: Universe.Picks { Universe.Picks(face: su ? "song" : "duobao", material: material, hand: "kai", skin: su || glass ? nil : "inlaid") }
     /// 漆的题目用多宝颜楷，正文还是宋体；素从头到尾是宋体
@@ -59,20 +65,29 @@ enum Hue {
     static func main(_ px: [SIMD3<Float>]) -> Float? {
         var bins = [Float](repeating: 0, count: 36), all: Float = 0
         for p in px {
-            func lin(_ v: Float) -> Float { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-            func root(_ v: Float) -> Float { pow(max(0, v), 1 / 3) }
-            let r = lin(p.x), g = lin(p.y), b = lin(p.z)
-            let l = root(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = root(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = root(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-            let a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, d = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s, c = (a * a + d * d).squareRoot()
-            guard c > 0.035 else { continue }          // 灰的不算；特别艳的也不多算
-            var h = atan2(d, a) * 180 / .pi; if h < 0 { h += 360 }
+            guard let (c, h) = polar(p), c > 0.035 else { continue }          // 灰的不算；特别艳的也不多算
             let w = min(c, 0.12); bins[min(35, Int(h / 10))] += w; all += w
         }
-        guard all > Float(px.count) * 0.035 * 0.04 else { return nil }
+        guard all > Float(px.count) * 0.0014 else { return nil }
         // 一块颜色常跨两三格：连着三格一起比，再取它们的中心
-        let best = (0..<36).max { a, b in [35, 0, 1].reduce(0) { $0 + bins[(a + $1) % 36] } < [35, 0, 1].reduce(0) { $0 + bins[(b + $1) % 36] } } ?? 0
-        let w = [-1, 0, 1].map { bins[(best + $0 + 36) % 36] }, sum = max(1e-6, w[0] + w[1] + w[2])
-        let h = Float(best * 10 + 5) + (w[2] - w[0]) / sum * 10
+        func three(_ i: Int) -> Float { bins[(i + 35) % 36] + bins[i] + bins[(i + 1) % 36] }
+        var best = 0
+        for i in 1..<36 where three(i) > three(best) { best = i }
+        let left: Float = bins[(best + 35) % 36], right: Float = bins[(best + 1) % 36], sum: Float = max(1e-6, three(best))
+        let h: Float = Float(best * 10 + 5) + (right - left) / sum * 10
         return h < 0 ? h + 360 : h >= 360 ? h - 360 : h
+    }
+    /// 一个颜色有多浓、是哪个色相
+    private static func polar(_ p: SIMD3<Float>) -> (Float, Float)? {
+        func lin(_ v: Float) -> Float { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        func dot(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float { let m = a * b; return m.x + m.y + m.z }
+        let rgb = SIMD3<Float>(lin(p.x), lin(p.y), lin(p.z))
+        let l: Float = pow(max(0, dot(rgb, SIMD3(0.4122214708, 0.5363325363, 0.0514459929))), 1 / 3)
+        let m: Float = pow(max(0, dot(rgb, SIMD3(0.2119034982, 0.6806995451, 0.1073969566))), 1 / 3)
+        let s: Float = pow(max(0, dot(rgb, SIMD3(0.0883024619, 0.2817188376, 0.6299787005))), 1 / 3)
+        let lms = SIMD3<Float>(l, m, s)
+        let a = dot(lms, SIMD3(1.9779984951, -2.4285922050, 0.4505937099)), b = dot(lms, SIMD3(0.0259040371, 0.7827717662, -0.8086757660))
+        var h: Float = atan2(b, a) * 180 / .pi; if h < 0 { h += 360 }
+        return ((a * a + b * b).squareRoot(), h)
     }
 }
