@@ -54,7 +54,7 @@ final class WordTests: XCTestCase {
             let c = Array("湖心亭看雪 · 张岱"), l = Layout.title(c, face: f, small: Multiverse.face("kai"))
             XCTAssertEqual(l.carets.count, c.count + 1, f.name)
             XCTAssertEqual(l.glyphs.count, 7, f.name)
-            XCTAssertEqual(l.glyphs.filter { Atlas.kind($0.key.size) == 2 }.count, 5, f.name)
+            XCTAssertEqual(l.glyphs.filter { Atlas.kind($0.key.size) == 3 }.count, 5, f.name)
             XCTAssertLessThan(l.glyphs[5].x, l.glyphs[0].x)              // 作者在题目左边
             XCTAssertEqual(l.glyphs[0].x, -65, accuracy: 0.5)
         }
@@ -205,6 +205,31 @@ final class WordTests: XCTestCase {
         }
         for g in Layout.seg(chars, face: face, style: .print).glyphs { XCTAssertEqual(a.slot(g).span, 38, accuracy: 0.5) }
         XCTAssertEqual(a.generation, 0)
+    }
+
+    /// 纸上的字多到怎么也住不下：给出去的格子一个也不会被别人占掉；清空以后先来的住得好好的，旧的都认得出不作数了
+    func testAtlasNeverMixesUpGlyphs() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), a = try XCTUnwrap(Atlas(device: device, scale: 3))
+        let chars = (0..<3000).compactMap { UnicodeScalar(0x4E00 + $0).map(Character.init) }
+        let books = [("kai", 27.0), ("song", 21), ("xuan", 33), ("kai", 40), ("song", 19), ("xuan", 24)].map { f, z in Layout.seg(chars, face: Multiverse.face(f), style: Layout.Style(size: z, pitch: 40, track: 1)).glyphs }
+        var out: [Atlas.Slot] = []
+        func apart() {
+            // 不光号码要对得上，格子之间也不能有一点重叠
+            var seen: [Int: [(Int, Int, Int)]] = [:]
+            for s in Dictionary(grouping: out.filter { !$0.void }, by: \.tag).compactMap(\.value.first) {
+                let k = Float(Atlas.side), b = (Int((s.u * k).rounded()), Int((s.v * k).rounded()), Int((s.cell * k).rounded())); XCTAssertLessThan(Int(s.page), Atlas.pages); XCTAssertLessThanOrEqual(max(b.0, b.1) + b.2, Atlas.side)
+                seen[Int(s.page), default: []].append(b)
+            }
+            for (p, l) in seen { XCTAssertEqual(Set(l.map(\.2)).count, 1, "第\(p)页混着两种格子"); XCTAssertEqual(Set(l.map { $0.0 << 12 | $0.1 }).count, l.count, "第\(p)页有两个字住一格"); for b in l { XCTAssertEqual(b.0 % b.2 + b.1 % b.2, 0) } }
+        }
+        for b in books { for g in b { out.append(a.slot(g)) } }
+        XCTAssertEqual(a.generation, 0); XCTAssertTrue(out.allSatisfy(a.holds)); XCTAssertTrue(out.contains(where: \.rough)); apart()
+        let old = out; a.wipe(); XCTAssertFalse(old.contains { !$0.void && a.holds($0) })
+        out = books[0].prefix(1500).map { a.slot($0) }; XCTAssertFalse(out.contains(where: \.rough), "正在读的没住好")
+        for i in [1, 2, 4] { for g in books[i] { out.append(a.slot(g, main: false)) } }
+        XCTAssertEqual(a.generation, 1); XCTAssertTrue(out.allSatisfy(a.holds)); apart()
+        // 清空以后，别的书变成正在读的：原来凑合的换成大的
+        let again = books[1].prefix(250).map { a.slot($0) }; XCTAssertFalse(again.contains(where: \.rough)); XCTAssertTrue(again.allSatisfy(a.holds)); XCTAssertTrue(out.allSatisfy { a.holds($0) })
     }
 
     // MARK: 毛笔

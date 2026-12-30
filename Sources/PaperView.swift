@@ -221,8 +221,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let was = here?.index
         board.build(paper)
         let t = now
-        let gen = atlas.generation
+        if regenerating { claim(paper) }
         var next: [UInt64: Live] = [:]
+        rough = [:]
         next.reserveCapacity(live.count + 64)
         var born = 0, latest = t
         spans = [:]
@@ -250,7 +251,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                     let to = SIMD2(Float(box.x + pg.x), Float(box.y + pg.y))
                     // 正拖着三角形：看不见的先不换，看得见的先不照手艺做，松手再说
                     let same = quick && !near(to, st.id) ? live[key].flatMap { $0.row == Float(row) ? $0.slot : nil } : nil
-                    let slot = same ?? atlas.slot(pg, skin: quick || pg.note || mat > 0 || g.ink == .ai || g.ink == .twin ? nil : skin)
+                    let slot = same ?? atlas.slot(pg, skin: quick || pg.note || mat > 0 || g.ink == .ai || g.ink == .twin ? nil : skin, main: st.id == current)
+                    if slot.rough { rough[st.id, default: []].append(to) }
                     let ink = pg.note ? 3 : tint[id] ?? Float(g.ink.rawValue)
                     var n: Live, known = false
                     if let old = live[key], old.row == Float(row) {
@@ -299,7 +301,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 // 出处：不是纸上的字，跟着纸条走
                 if let p = box.slip {
                     for (i, pg) in p.from.glyphs.enumerated() {
-                        let key = 1 << 63 | UInt64(g.id) << 12 | UInt64(min(i, 4095)), slot = atlas.slot(pg, skin: nil), to = SIMD2(Float(p.at.x + pg.x), Float(p.at.y + pg.y))
+                        let key = 1 << 63 | UInt64(g.id) << 12 | UInt64(min(i, 4095)), slot = atlas.slot(pg, skin: nil, main: st.id == current), to = SIMD2(Float(p.at.x + pg.x), Float(p.at.y + pg.y))
+                        if slot.rough { rough[st.id, default: []].append(to) }
                         var n = live[key].flatMap { $0.row == Float(row) ? $0 : nil } ?? Live(from: to, to: to, t0: t, dur: animated ? 0.38 : 0, a0: 0, a1: 0.62, slot: slot, ink: 0, row: Float(row), born: -1, seed: Float(i))
                         if simd_distance_squared(n.to, to) > 0.01 { n.from = n.pos(t); n.to = to; n.t0 = t; n.dur = animated ? 0.42 : 0 }
                         if flown[g.id] != nil, let f = flights[g.id] { n.from = to + f.off; n.t0 = f.t0; n.dur = 0.62; n.a0 = 0.62 }
@@ -308,11 +311,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 }
             }
         }
-        if atlas.generation != gen {
-            // 字模表刚被清空过：前面排的位置作废，重排一遍
-            ghosts = []
-            live = next
-            if !regenerating { regenerating = true; refresh(paper, tint: tint, animated: false); regenerating = false }
+        if !regenerating, blurred {
+            // 字模表住满了，眼前有字没住上：清空，从眼前的字住起，再摆一遍。第二遍里字模表不会再清空，摆出来的一定都对
+            ghosts = []; live = next
+            atlas.wipe(); regenerating = true
+            refresh(paper, tint: tint, animated: false)
+            regenerating = false
+            if blurred { gaveUp = (current, eye(current)[0]) }
             return
         }
         if animated, turning == nil {
@@ -343,9 +348,52 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         wake()
     }
     private var regenerating = false
+
+    // MARK: 字模不够住的时候
+
+    /// 凑合着住的字在哪里，一卷一份
+    private var rough: [Int: [SIMD2<Float>]] = [:]
+    /// 清空重来过了还是住不下（没见过）：在这附近别再试，免得一直重来
+    private var gaveUp: (id: Int, at: CGFloat)?
+    /// 读到哪里；正飞过去的，也算那边
+    private func eye(_ id: Int) -> [CGFloat] {
+        let flat = board.scroll(id)?.form.flat == true, f = flight.flatMap { $0.id == id ? (flat ? $0.d1 : $0.o1) : nil }
+        return [(flat ? down[id] : off[id]) ?? 0] + (f.map { [$0] } ?? [])
+    }
+    /// 这个字离眼前几屏，0 是就在眼前
+    private func gap(_ p: SIMD2<Float>, _ flat: Bool, _ eyes: [CGFloat]) -> CGFloat {
+        let one = flat ? Layout.height : bounds.width / baseK
+        return eyes.map { e in let u = flat ? (CGFloat(p.y) - e) / one : -(CGFloat(p.x) + e) / one; return max(0, max(-u, u - 1)) }.min() ?? 9
+    }
+    /// 正在读的这一卷，眼前或者马上要滑到的地方，有字是凑合着住的
+    private var blurred: Bool {
+        guard !isFar, let r = rough[current], !r.isEmpty, let s = board.scroll(current) else { return false }
+        let e = eye(current)
+        if let g = gaveUp, g.id == current, abs(g.at - e[0]) < 200 { return false }
+        return r.contains { gap($0, s.form.flat, e) < 0.3 }
+    }
+    /// 刚清空，先给正在读的这一卷留格子：离眼前近的先住
+    private func claim(_ paper: Paper) {
+        guard let st = paper.streams.first(where: { $0.id == current }), let s = board.scroll(current) else { return }
+        let e = eye(current), flat = s.form.flat, r = flat ? reach(current) : nil, skin = Skin.find(st.universe.skin)
+        var all: [(CGFloat, PlacedGlyph, Skin?)] = []
+        for g in st.laid {
+            guard let box = board.box(g.id) else { continue }
+            if let r, !r.contains(where: { $0.overlaps(box.y...box.y + max(1, box.layout.height)) }) { continue }
+            for p in box.layout.glyphs { all.append((gap(SIMD2(Float(box.x + p.x), Float(box.y + p.y)), flat, e), p, p.note || g.clip != nil || g.ink == .ai || g.ink == .twin ? nil : skin)) }
+        }
+        for (_, p, k) in all.sorted(by: { $0.0 < $1.0 }) { _ = atlas.slot(p, skin: k) }
+    }
+
     /// 手指正拖着三家体的三角形
     var nimble = false
-    func free(but keep: Set<String>) { atlas?.free(but: keep) }
+    func free(but keep: Set<String>) {
+        guard let atlas else { return }
+        atlas.free(but: keep)
+        // 正在淡下去的旧字，格子要是腾给了别人，就不画了
+        let n = ghosts.count; ghosts.removeAll { !atlas.holds($0.slot) }
+        if ghosts.count != n { fillInstances() }
+    }
 
     // MARK: 会动的材质
     // 写下题目、换一种材质、按住题目的时候，题目动；正文照自己的材质动一遍；快快划一次，停下来眼前这一屏从头再来一遍，慢慢划着读就静静的。动完就静下来，不会一直动
@@ -519,9 +567,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 下一页的一段先排好、字模先备好。回答排了多高
     func warm(_ st: Stream, _ i: Int) {
         guard atlas != nil else { return }
-        let gen = atlas.generation, l = board.warm(st, i), g = st.segs[i], skin = Skin.find(st.universe.skin)
-        for p in l.glyphs { _ = atlas.slot(p, skin: p.note || g.ink == .ai || g.ink == .twin ? nil : skin) }
-        if atlas.generation != gen { desk?.rebuild() }              // 字模表满了，刚清空过
+        let l = board.warm(st, i), g = st.segs[i], skin = Skin.find(st.universe.skin)
+        for p in l.glyphs { _ = atlas.slot(p, skin: p.note || g.ink == .ai || g.ink == .twin ? nil : skin) }          // 住不下也不要紧，滑到跟前会重新安排
     }
     func cool() { board.cool() }
 
@@ -535,10 +582,26 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 第 n 页从多低的地方开始
     func start(_ id: Int, _ n: Int) -> CGFloat? { board.scroll(id)?.starts.first { $0.page == n }?.y }
 
+    #if DEBUG
+    /// 真正交给显卡去画的那些字，用的是哪个格子。给测试核对画出来的是不是该画的字
+    private var drawn: [Atlas.Slot] = []
+    private(set) var mixedMost = 0
+    var mixed: Int { let n = drawn.reduce(0) { $0 + (atlas.holds($1) ? 0 : 1) }; mixedMost = max(mixedMost, n); return n }
+    var crowd: String { "\(mixed),\(mixedMost),\(drawn.count),\(atlas?.count ?? 0),\(atlas?.generation ?? 0),\(soft)" }
+    /// 屏幕上有几个字是糊的、没画的
+    private var soft: Int { guard !isFar, let s = board.scroll(current) else { return 0 }; return (rough[current] ?? []).filter { gap($0, s.form.flat, eye(current)) <= 0 }.count }
+    #endif
     private func fillInstances() {
         var a: [Inst] = []
         a.reserveCapacity(live.count + ghosts.count)
+        #if DEBUG
+        drawn = []
+        #endif
         func put(_ l: Live, top: Bool = false) {
+            guard !l.slot.void else { return }
+            #if DEBUG
+            drawn.append(l.slot)
+            #endif
             a.append(Inst(from: l.from, to: l.to, uv: SIMD2(l.slot.u, l.slot.v), page: l.slot.page, cell: l.slot.cell, span: l.slot.span, ink: l.ink,
                           t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry, relief: l.slot.relief, gem: l.slot.gem, act: l.act, layer: top ? 1 : 0, size: l.size, pad: l.mat))
         }
@@ -941,7 +1004,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if hypot(inertia.x, inertia.y) <= 8 || outside() { inertia = .zero; tidyUp() }
         }
         if !isFar, desk?.unroll(rush: false) == true { busy = true }
-        if !ready { desk?.rebuild() }
+        if !ready || blurred { desk?.rebuild() }
         let up = max(0, keyboard - safeAreaInsets.bottom)
         lifted += (up - lifted) * CGFloat(1 - exp(-Double(dt) * 14))
         if abs(up - lifted) < 0.5 { lifted = up } else { busy = true }
@@ -1020,6 +1083,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // 前面两张还没画完就先不要新的：硬要会停在这里等，手和键盘都跟着卡住
         guard flying < 2, let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let pipe = pipes[drawable.texture.pixelFormat], let cb = queue.makeCommandBuffer() else { return false }
         frames += 1
+        #if DEBUG
+        if frames % 6 == 0 { _ = mixed }
+        #endif
         let f = { (v: CGFloat) in Float(v) }
         let e = opened(k)
         var u = [SIMD4<Float>](repeating: .zero, count: 24), t = t
