@@ -234,29 +234,69 @@ struct Board {
         guard g.ink == .print, !g.cont, g.clip == nil, look(st, i) != Things.head, let c = g.chars.first(where: { !Things.silent($0) }), !c.isWhitespace else { return 0 }
         if case .some = Things.index(c), g.chars.count <= 3 { return 0 }          // 只有一张图
         let en = Latin.english(g.chars)
-        return s.inset + Layout.step(Multiverse.face(for: g.ink, in: st, english: en), s.size) * (en ? 1.5 : 2)
+        guard let r = Layout.rule, r.lead > 0 else { return s.inset }
+        return s.inset + Layout.step(Multiverse.face(for: g.ink, in: st, english: en), s.size) * (r.lead < 1 ? r.lead : en ? 1.5 : r.lead)
+    }
+
+    /// 每一页（章）从一叶的第几行起。前面接上一页、收走一页，眼前这一叶的格子都不能挪
+    private var anchors: [Int: (key: String, rows: [Int: Int])] = [:]
+    /// 一段排好的字放到第 n 行起，遇到一叶的末尾就跳到下一叶。回来的是挪过的字、从第几行起、下一段从第几行起
+    private static func flow(_ l: SegLayout, _ r: Ruled, _ n: Int, whole: Bool = false) -> (SegLayout, Int, Int) {
+        let rows = Int(r.count(l.height))
+        guard r.leaf > 0 else { return (l, n, n + rows) }
+        if whole, rows <= r.leaf { let m = r.room(n, rows); return (l, m, m + rows) }
+        let step = l.pitch > r.pitch * 1.5 ? 2 : 1
+        var dy: [CGFloat] = [], m = n, start = n
+        while dy.count < rows {
+            let i = dy.count, mid = (CGFloat(i) + 0.5) * r.pitch
+            let block = l.blocks.first { $0.rect.minY - 1 < mid + r.pitch * 0.5 && $0.rect.midY > CGFloat(i) * r.pitch && Int((($0.rect.midY - r.full($0.rect.height + 16) / 2) / r.pitch).rounded()) == i }
+            let c = min(r.leaf, block.map { Int(r.count($0.rect.height + 16)) } ?? step); m = r.room(m, c)
+            if i == 0 { start = m }
+            dy += (0..<c).map { r.at(m + $0) - r.at(start) - CGFloat(i + $0) * r.pitch }; m += c
+        }
+        var out = l
+        func at(_ y: CGFloat) -> CGFloat { dy[min(dy.count - 1, max(0, Int((y / r.pitch + 0.01).rounded(.down))))] }
+        if dy.contains(where: { abs($0) > 0.01 }) {
+            out.glyphs = l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + at($0.y), char: $0.char, mid: $0.mid, picture: $0.picture, note: $0.note) }
+            out.carets = l.carets.map { CGPoint(x: $0.x, y: $0.y + at($0.y)) }
+            out.blocks = l.blocks.map { PlacedBlock(char: $0.char, thing: $0.thing, rect: $0.rect.offsetBy(dx: 0, dy: at($0.rect.midY))) }
+            out.height = r.at(m - 1) + r.pitch - r.at(start)
+        }
+        return (out, start, m)
     }
 
     /// 横排，有格子：一切高度都是整数行。题目、图、表、纸条占若干整行，里面居中
     private mutating func ruled(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ r: Ruled) {
+        let key = "\(r.form)\(r.pitch)", known = anchors[st.id].flatMap { $0.key == key ? $0.rows : nil } ?? [:], page0 = st.segs.first?.page ?? 0, base = boxes.count, blank = s
+        var pad = r.leaf > 0 ? known[page0] ?? 0 : 0, tries = 0
+        while true {
+            let starts = lines(st, &s, tries == 0 ? old : cache, r, pad)
+            guard r.leaf > 0, tries < 3, known[page0] == nil, let a = starts.keys.filter({ $0 > page0 && known[$0] != nil }).min(), let want = known[a], let now = starts[a], now != want else { anchors[st.id] = (key, starts); return }
+            // 前面新接来的一页：多出来的空行留在它的上面，后面的一格不动
+            pad = ((pad + want - now) % r.leaf + r.leaf) % r.leaf; tries += 1
+            boxes.removeSubrange(base...); s = blank
+        }
+    }
+    /// 真正去排。回来的是每一页从一叶的第几行起
+    private mutating func lines(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ r: Ruled, _ pad: Int) -> [Int: Int] {
         let own = st.mine && !st.article, x = -(Layout.pageWidth - r.left), first = r.first(titled: !own && st.segs.first?.ink == .title)
         s.first = first
-        var n: CGFloat = 0, stop: CGFloat = 0
-        func y() -> CGFloat { first + n * r.pitch }
+        var n = pad, stop: CGFloat = 0, starts: [Int: Int] = [:]
+        func y() -> CGFloat { first + r.at(n) }
         // 手卷：一章的末尾放一幅山水
-        let picture = r.count(Ruled.ease + Ruled.picture + Ruled.after)
+        let picture = Int(r.count(Ruled.ease + Ruled.picture + Ruled.after))
         for (i, g) in st.segs.enumerated() {
             let tuck = tucked(st, i)
             if tuck || runs(st, i) {
-                let l = tuck ? note(st, i, stop, old) : layout(of: g, in: st, Self.style(st, i, own: own, tail: false), stop, old)
-                n -= 1
-                boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: y(), layout: l, count: g.chars.count, tuck: tuck))
-                n += r.count(l.height); stop = Self.end(l)
+                let l = Self.flow(tuck ? note(st, i, stop, old) : layout(of: g, in: st, Self.style(st, i, own: own, tail: false), stop, old), r, n - 1)
+                boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: first + r.at(l.1), layout: l.0, count: g.chars.count, tuck: tuck))
+                n = l.2; stop = Self.end(l.0)
                 continue
             }
             if g.clip != nil {
-                var low = y(); let top = low; strip(st, g, &low, old)
-                let b = boxes.removeLast(), rows = r.count(low - top + 12), dy = (rows * r.pitch - (low - top)) / 2
+                var low: CGFloat = 0; strip(st, g, &low, old)
+                let b = boxes.removeLast(), rows = Int(r.count(low + 12)); n = r.room(n, rows)
+                let dy = y() + (CGFloat(rows) * r.pitch - low) / 2
                 var m = Box(stream: b.stream, seg: b.seg, ink: b.ink, x: b.x, y: b.y + dy, layout: b.layout, count: b.count)
                 m.slip = b.slip.map { .init(rect: $0.rect.offsetBy(dx: 0, dy: dy), from: $0.from, at: CGPoint(x: $0.at.x, y: $0.at.y + dy), spot: $0.spot.offsetBy(dx: 0, dy: dy), clip: $0.clip) }
                 boxes.append(m); n += rows; stop = 0
@@ -264,24 +304,34 @@ struct Board {
             }
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), turned = i > 0 && st.segs[i - 1].page != g.page, title = g.ink == .title
             let above = y()
-            if turned, title { n += r.framed ? 1 : r.form == .scroll ? picture : 2 } else if end { n += 1 }
-            if st.book != nil, i == 0 || turned { s.starts.append((g.page, i == 0 ? 0 : y() - first)) }
-            let l = layout(of: g, in: st, style, title ? 0 : Self.lead(st, i, style), old), rows = r.count(l.height)
-            if title { s.heads.append(i == 0 ? -1e5...y() + rows * r.pitch : (r.framed ? y() : above)...y() + rows * r.pitch) }
+            if turned, title { n = r.leaf > 0 ? r.next(n) : n + (r.framed || r.form == .slips ? 1 : r.form == .scroll ? picture : 2) } else if end { n += 1 }
+            if i == 0 || turned { starts[g.page] = r.leaf > 0 ? n % r.leaf : 0; if st.book != nil { s.starts.append((g.page, i == 0 ? 0 : y() - first)) } }
+            if title, r.form == .vellum { n += 1 }
+            let l = Self.flow(layout(of: g, in: st, style, title ? 0 : Self.lead(st, i, style), old), r, n, whole: title), rows = l.2 - l.1; n = l.1
+            let foot = y() + r.at(n + rows - 1) - r.at(n) + r.pitch
+            if title { s.heads.append(i == 0 ? -1e5...foot : (r.framed || r.leaf > 0 ? y() : above)...foot) }
             if end { s.tail = y() }
-            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: y() + (title ? (rows * r.pitch - l.height) / 2 : 0), layout: l, count: g.chars.count, of: g.ink == .twin && i > 0 ? (st.segs[i - 1].id, st.segs[i - 1].chars.count) : nil))
-            n += rows; stop = Self.end(l)
+            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: x, y: y() + (title ? (CGFloat(rows) * r.pitch - l.0.height) / 2 : 0), layout: l.0, count: g.chars.count, of: g.ink == .twin && i > 0 ? (st.segs[i - 1].id, st.segs[i - 1].chars.count) : nil))
+            n = l.2; stop = Self.end(l.0)
+            if title {
+                if r.form == .vellum { n += 1 }
+                if r.form == .album { n = (n + r.leaf - 1) / r.leaf * r.leaf; if g.page == 0 || st.book == nil { n += r.leaf } }          // 头一章的下半开是画
+            }
             if i == 0, title { s.head = y() }
         }
         if s.heads.isEmpty { s.heads = [-1e5...first] }
         if s.tail == 0 { s.tail = own ? first : y() + r.pitch }
         s.text = y(); s.length = Layout.pageWidth
         if r.framed {
-            let all = max(CGFloat(r.rows), n + (s.after ? 0 : 3)); s.height = Layout.height + (all - CGFloat(r.rows)) * r.pitch
+            let all = max(r.rows, n + (s.after ? 0 : 3)); s.height = Layout.height + CGFloat(all - r.rows) * r.pitch
+        } else if r.leaf > 0 {
+            let leaves = max(1, (n + (s.after ? 0 : 1) + r.leaf - 1) / r.leaf)
+            s.height = r.form == .vellum ? max(Layout.height, 8 + CGFloat(leaves) * r.tall) : Layout.height + CGFloat((r.form == .album ? (leaves + 1) / 2 : leaves) - 1) * r.tall
         } else {
             if r.form == .scroll, !own, !s.after { let top = y(); n += picture; s.heads.append(top...top + 1e5) }
-            s.height = max(Layout.height, y() + (s.after ? 40 : r.form == .scroll && !own ? 110 : 260))
+            s.height = max(Layout.height, y() + (s.after ? 40 : r.form == .slips || r.form == .scroll && !own ? 110 : 260))
         }
+        return starts
     }
 
     /// 一张纸条：原句，后面一行出处。at 是从哪里开始，回来的是到哪里为止
@@ -334,7 +384,7 @@ struct Board {
     }
 
     private mutating func layout(of g: Seg, in st: Stream, _ style: Layout.Style, _ from: CGFloat, _ old: Cache, tuck: Bool = false) -> SegLayout {
-        let face = g.clip.map { Self.face($0, Latin.english(g.chars)) } ?? Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(Layout.rule.map { "格\($0.form.rawValue)" } ?? "")\(tuck ? "注" : "")\(g.clip.map { "条\($0.simple == true)\($0.plain == true)" } ?? "")\(st.universe.trad ? "繁" : st.simple ? "简" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
+        let face = g.clip.map { Self.face($0, Latin.english(g.chars)) } ?? Multiverse.face(for: g.ink, in: st, english: Latin.english(g.chars)), form = st.universe.shape, key = "\(Layout.rule.map { "格\($0.form.rawValue)\($0.lower)" } ?? "")\(tuck ? "注" : "")\(g.clip.map { "条\($0.simple == true)\($0.plain == true)" } ?? "")\(st.universe.trad ? "繁" : st.simple ? "简" : "")\(Foundry.turn)\(Layout.zoom)\(form)\(face.id)\(face.latin?.id ?? "")\(style.size)\(style.pitch)\(style.inset)\(style.top)\(style.heavy)\(g.ink.rawValue)\(from)"
         let spot = face.id == "sanjia" ? face.spot ?? .middle : nil
         if var c = old[g.id], c.key == key, c.ids == g.ids {
             // 三家体只是挪了一处：字宽不变，不用重排，换一款字就行
@@ -346,7 +396,7 @@ struct Board {
         case (.title, _) where g.chars.isEmpty: l = Layout.blank(form)
         case _ where tuck: l = Layout.tuck(text, face: face, style: style, from: from, flat: form.flat)
         case (.title, .scroll): l = Layout.title(text, face: face, small: small)
-        case (.title, .page): l = Layout.poster(text, face: face, small: small)
+        case (.title, .page): l = Layout.rule.map { r in r.form == .album ? Layout.plaque(text, face: face, small: small, r) : [.slips, .folds, .vellum].contains(r.form) ? Layout.caption(text, face: face, small: small, r) : nil } ?? Layout.poster(text, face: face, small: small)
         case (.title, _): l = Layout.heading(text, face: face, small: small, form: form)
         case (_, .page): l = Layout.lines(text, face: face, style: style, from: from, bag: st.bag)
         default: l = Layout.seg(text, face: face, style: style, from: from, bag: st.bag)

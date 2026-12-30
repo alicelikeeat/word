@@ -3,14 +3,20 @@ import Foundation
 /// 一篇东西摊开来是什么样子
 enum Form: String, CaseIterable, Identifiable {
     case scroll, page, sutra, bound
+    // 0.24 添的四种，编号接在后面，着色器认的就是这个先后
+    case slips, folds, album, vellum
     var id: String { rawValue }
-    var name: String { switch self { case .scroll: "手卷"; case .page: "白页"; case .sutra: "磁青经"; case .bound: "线装书" } }
+    var name: String { switch self { case .scroll: "手卷"; case .page: "白页"; case .sutra: "磁青经"; case .bound: "线装书"; case .slips: "简册"; case .folds: "经折装"; case .album: "册页"; case .vellum: "羊皮抄本" } }
     var hint: String {
         switch self {
         case .scroll: "竖排，左右滑，字写在画里"
         case .page: "横排，上下滑，大题目，最好读"
         case .sutra: "竖排，银栏金字，自己写的是银"
         case .bound: "竖排，木板边栏，朱笔批在书眉"
+        case .slips: "竖排，一行一枚木简，两道绳，左右滑"
+        case .folds: "竖排，一折六行，折着拉开"
+        case .album: "竖排，一开一开往上掀，适合短文"
+        case .vellum: "横排，先压线再写，朱笔分段，最省电"
         }
     }
     /// 换成这种样子时，先配上最合适的字和纸
@@ -20,6 +26,10 @@ enum Form: String, CaseIterable, Identifiable {
         case .page: Universe(face: "xia", material: "paper-new", form: rawValue)
         case .sutra: Universe(face: "xuan", material: "indigo-gold", form: rawValue, hand: "zhimang")
         case .bound: Universe(face: "qiu", material: "paper-book", form: rawValue, hand: "xia")
+        case .slips: Universe(face: "qiu", material: "slip-wood", form: rawValue, hand: "xia")
+        case .folds: Universe(face: "duobao", material: "sutra-paper", form: rawValue, hand: "chun")
+        case .album: Universe(face: "chun", material: "album-paper", form: rawValue, hand: "zhimang")
+        case .vellum: Universe(face: "fang", material: "parchment", form: rawValue, hand: "kai")
         }
     }
     /// 0.6 配的那一套。没动过它的，跟着换成新的
@@ -29,10 +39,16 @@ enum Form: String, CaseIterable, Identifiable {
         case .page: Universe(face: "song", material: "paper-new", form: rawValue)
         case .sutra: Universe(face: "mashan", material: "indigo-gold", form: rawValue)
         case .bound: Universe(face: "song", material: "paper-book", form: rawValue)
+        default: dress
         }
     }
     /// 横着写，往下翻
     var flat: Bool { self == .page }
+    /// 往下翻的。册页竖着写，也往下翻
+    var rolls: Bool { self == .page || self == .album }
+    /// 新添的四种只在「纸」里有；穿着主题的时候，先当成最近的一种老样子
+    var plain: Form { switch self { case .slips, .folds, .album: .scroll; case .vellum: .page; default: self } }
+    static let old: [Form] = [.scroll, .page, .sutra, .bound], new: [Form] = [.slips, .folds, .album, .vellum]
 }
 
 struct Universe: Codable, Hashable {
@@ -104,7 +120,7 @@ struct Universe: Codable, Hashable {
     /// 本来是什么样子
     var base: Form { form.flatMap(Form.init) ?? .scroll }
     var shape: Form {
-        get { lying ? .page : base }
+        get { lying || base == .vellum ? .page : own != nil ? base.plain : base }
         set { form = newValue.rawValue }
     }
 }

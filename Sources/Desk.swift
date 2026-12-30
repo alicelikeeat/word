@@ -1266,10 +1266,10 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 删掉一款，正用着它的卷子换回旧字体
     func drop(_ f: Face) {
         for i in paper.streams.indices {
-            if paper.streams[i].universe.face == f.id { paper.streams[i].universe.face = paper.streams[i].universe.shape.dress.face }
+            if paper.streams[i].universe.face == f.id { paper.streams[i].universe.face = paper.streams[i].universe.base.dress.face }
             if paper.streams[i].universe.hand == f.id { paper.streams[i].universe.hand = nil }
         }
-        if universe.face == f.id { universe.face = universe.shape.dress.face }
+        if universe.face == f.id { universe.face = universe.base.dress.face }
         if universe.hand == f.id { universe.hand = nil }
         Foundry.remove(f.id); faces = Multiverse.faces
         refresh(animated: false); save()

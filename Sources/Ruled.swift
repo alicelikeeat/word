@@ -10,6 +10,8 @@ struct Ruled: Hashable {
     let pitch: CGFloat
     /// 框里几行；没有框的是零
     let rows: Int
+    /// 一叶（一折、半开）几行；不分叶的是零
+    let leaf: Int
     /// 框的内沿
     static let top: CGFloat = 66, low: CGFloat = 770
 
@@ -18,25 +20,59 @@ struct Ruled: Hashable {
     /// 黄金、玻璃两套主题里不加。空灵和空白另有自己的排法，不走这里
     init?(_ u: Universe, zoom: CGFloat = Layout.zoom) {
         guard Self.on, u.shape.flat, u.own == nil else { return nil }
-        form = u.base
-        if form == .bound || form == .sutra { rows = Int(((Self.low - Self.top) / (36 * zoom)).rounded()); pitch = (Self.low - Self.top) / CGFloat(rows) }
-        else { rows = 0; pitch = (form == .page ? 35.5 : 36) * zoom }
+        form = u.base; let z = zoom
+        var n = 0, m = 0, p: CGFloat = 36 * z
+        switch form {
+        case .bound, .sutra: n = Int(((Self.low - Self.top) / p).rounded()); p = (Self.low - Self.top) / CGFloat(n)
+        case .page: p = 35.5 * z
+        case .slips: p = 37.4 * z + 2.4
+        case .folds: p = 37.9 * z; m = Int((380 / p).rounded())
+        case .album: p = 41.2 * z; m = Int(((349 - 39.2 * z) / p).rounded(.down))
+        case .vellum: p = 35.7 * z; m = Int((700 / p).rounded())
+        case .scroll: break
+        }
+        rows = n; leaf = m; pitch = p
     }
 
     /// 线装书和磁青经：四面的框定在屏幕上，字和格线从框里走过，停下来总是整行
     var framed: Bool { rows > 0 }
     /// 白页是横格纸：字站在线上，别的居中
     var sits: Bool { form == .page }
+    /// 字心比一行的正中低多少：简册一枚前面有道缝，羊皮的字略高一点
+    var lower: CGFloat { switch form { case .slips: 1.2; case .vellum: -0.03 * pitch; default: 0 } }
     /// 字的左右边
-    var left: CGFloat { switch form { case .page: 50; case .scroll: 32; default: 34 } }
-    var right: CGFloat { switch form { case .page: 378; case .scroll: 370; default: 368 } }
+    var left: CGFloat { switch form { case .page: 50; case .scroll: 32; case .slips: 45; case .folds: 41; case .album: 45.7; case .vellum: 52; default: 34 } }
+    var right: CGFloat { switch form { case .page: 378; case .scroll: 370; case .slips: 357; case .folds: 361; case .album: 356.3; case .vellum: 368; default: 368 } }
+    /// 正文、自己写的字多大
+    var size: CGFloat { switch form { case .slips: 21; case .folds, .vellum: 20.5; case .album: 24.5; default: 19.5 } }
+    var hand: CGFloat { switch form { case .vellum: 23; case .album: 28; default: 24 } }
+    /// 段首空几个字
+    var lead: CGFloat { switch form { case .slips, .folds, .album: 0; case .vellum: 0.95; default: 2 } }
     /// 头一行从多低的地方开始
-    func first(titled: Bool) -> CGFloat { framed ? Self.top : form == .scroll ? 70 : titled ? 58 : 92 }
+    func first(titled: Bool) -> CGFloat { switch form { case .bound, .sutra: Self.top; case .scroll: 70; case .page: titled ? 58 : 92; case .slips: 75; case .folds: 96; case .album: 62 + pad; case .vellum: 78 } }
+    /// 册页半开里，头一行离画心上边多远
+    private var pad: CGFloat { (349 - CGFloat(leaf) * pitch) / 2 }
+    /// 一叶多高：一折、一开、一张皮
+    var tall: CGFloat { switch form { case .folds: CGFloat(leaf) * pitch + 16; case .album: 874; case .vellum: 74 + CGFloat(leaf) * pitch + 118 + 7; default: 0 } }
+    /// 第 n 行的上沿，从头一行量起
+    func at(_ n: Int) -> CGFloat {
+        guard leaf > 0 else { return CGFloat(n) * pitch }
+        let p = n / leaf, r = CGFloat(n % leaf) * pitch
+        return form == .album ? CGFloat(p / 2) * 874 + (p % 2 == 1 ? 367 : 0) + r : CGFloat(p) * tall + r
+    }
+    /// 这么高的一块放在第 n 行放不放得下；放不下挪到下一叶
+    func room(_ n: Int, _ rows: Int) -> Int { leaf > 0 && n % leaf + min(rows, leaf) > leaf ? (n / leaf + 1) * leaf : n }
+    /// 新的一章从哪一行起：新的一叶；册页是新的一开
+    func next(_ n: Int) -> Int { let m = form == .album ? leaf * 2 : leaf; return (n + m - 1) / m * m }
+    /// 图最高多高
+    var most: CGFloat { leaf > 0 ? min(520, CGFloat(leaf) * pitch - 16) : 520 }
+    /// 停在整行、整折、整开
+    var stop: CGFloat { framed ? pitch : form == .folds || form == .album ? tall : 0 }
     /// 这么高要占几行
     func count(_ h: CGFloat) -> CGFloat { max(1, (h / pitch - 0.01).rounded(.up)) }
     func full(_ h: CGFloat) -> CGFloat { count(h) * pitch }
     /// 最近的整行。没有框的，停在哪里都行
-    func row(_ d: CGFloat) -> CGFloat { framed ? (d / pitch).rounded() * pitch : d }
+    func row(_ d: CGFloat) -> CGFloat { stop > 0 ? (d / stop).rounded() * stop : d }
     /// 键盘把底下的东西抬高了 up，框的下沿跟着收到整行
     func low(_ up: CGFloat) -> CGFloat { up < 0.5 ? Self.low : Self.top + max(3, ((Self.low - up - Self.top) / pitch + 0.01).rounded(.down)) * pitch }
 
@@ -62,6 +98,13 @@ struct Ruled: Hashable {
         case (.scroll, 0): ink((60, 44, 30, 0.22), (60, 44, 30, 0.50))
         case (.scroll, 1): ink((60, 44, 30, 0.16), (60, 44, 30, 0.50))
         case (.scroll, _): ink((170, 160, 146, 0.24), (170, 160, 146, 0.50))
+        case (.vellum, 0): ink((116, 88, 60, 0.30), (116, 88, 60, 0.30))
+        case (.vellum, 1): ink((60, 50, 42, 0.34), (60, 50, 42, 0.34))
+        case (.vellum, _): ink((158, 143, 112, 0.34), (158, 143, 112, 0.34))
+        case (.folds, 0): ink((27, 21, 18, 0), (27, 21, 18, 0.94))
+        case (.folds, 1), (.slips, 1), (.album, 1): ink((60, 50, 42, 0.30), (60, 50, 42, 0.94))
+        case (.folds, 2), (.slips, 2), (.album, 2): ink((158, 143, 112, 0.30), (158, 143, 112, 0.94))
+        case (.slips, _), (.album, _), (.folds, _): ink((60, 50, 42, 0), (60, 50, 42, 0.45))
         }
     }
     /// 这张纸上用什么颜色的线。原来配的纸、纯白、纯黑照定好的；别的纸先挑一组，再把浓淡调到看得见又不吵眼

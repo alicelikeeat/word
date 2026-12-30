@@ -86,7 +86,7 @@ extension Desk {
     /// 拿着这几条去写。fresh：新起一篇；不然放进写着的那一篇
     func weave(_ all: [Gather.Piece], from x: Source, fresh: Bool) {
         guard let s = here else { return }
-        let id = paper.streams[s].id, look = paper.streams[s].universe.shape.dress, from = all.map { spots[$0.id] }
+        let id = paper.streams[s].id, look = paper.streams[s].universe.base.dress, from = all.map { spots[$0.id] }
         contents = false; footnote = nil
         if noting != nil { endNoting() }
         if calm { immerse(false, quiet: true) }

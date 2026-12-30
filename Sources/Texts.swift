@@ -25,7 +25,7 @@ enum Texts {
         for (t, face, material, new) in [("墨梅", "longcang", "silk", "youran"), ("春江花月夜", "mashan", "lacquer-shell", "dongpo"), ("桃花源记", "mashan", "silk", "chun"),
                                          ("江雪", "mashan", "paper-old", "liujian"), ("陋室铭", "kai", "paper-new", "qiu")]
         where title.hasPrefix(t) && u.face == face && u.material == material { u.face = new; return u }
-        return u == u.shape.worn ? u.shape.dress : u
+        return u == u.base.worn ? u.base.dress : u
     }
 
     static func first(_ p: Paper) {
