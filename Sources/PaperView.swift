@@ -969,13 +969,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     var top: UIViewController? { var v = window?.rootViewController; while let n = v?.presentedViewController, !n.isBeingDismissed { v = n }; return v }
     private weak var scene: UIWindowScene?
     /// 系统现在是深是浅。玻璃主题会把自己这扇窗固定成一面，所以要问窗口外面
-    var outside: Bool? { (scene ?? window?.windowScene).map { $0.traitCollection.userInterfaceStyle == .dark } }
+    var systemDark: Bool? { (scene ?? window?.windowScene).map { $0.traitCollection.userInterfaceStyle == .dark } }
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { isPaused = false } else { isPaused = true }
         if let s = window?.windowScene, scene !== s {
             scene = s
-            s.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in guard let self, let d = self.outside else { return }; self.desk?.dusk(d) }
+            s.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in guard let self, let d = self.systemDark else { return }; self.desk?.dusk(d) }
         }
         watchTilt(window != nil)
     }

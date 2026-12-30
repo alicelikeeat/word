@@ -55,7 +55,7 @@ struct RootView: View {
         .statusBarHidden().task { desk.greet() }
         // 玻璃主题的深浅交给系统去变；系统自己是深是浅，要从窗口外面看
         .preferredColorScheme(desk.look.flatMap { $0.glass ? ($0.dark ? .dark : .light) : nil })
-        .onChange(of: scheme, initial: true) { desk.dusk(desk.view.outside ?? (scheme == .dark)) }
+        .onChange(of: scheme, initial: true) { desk.dusk(desk.view.systemDark ?? (scheme == .dark)) }
         .onChange(of: desk.busy) { desk.refolio() }          // 纸条一开一合纸不一定动，页码自己跟上
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
         .animation(Motion.ui(.easeOut(duration: 0.18)), value: desk.footnote)
