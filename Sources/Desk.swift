@@ -10,7 +10,7 @@ final class Desk: NSObject, UITextViewDelegate {
     @ObservationIgnored let pen = Pen()
 
     // 界面要看的状态
-    private(set) var writing = false
+    private(set) var writing = false { didSet { view.pinned = writing } }
     private(set) var choice: Choice?          // 圈起来的字
     var pending: Pending?        // AI 改完等你定夺
     private(set) var working: Upgrade? { didSet { view.working = working != nil } }

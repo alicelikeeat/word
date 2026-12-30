@@ -55,7 +55,7 @@ struct Skin: Identifiable, Hashable {
     static func vivid(_ c: SIMD3<Float>) -> Float { (c.max() - c.min()) / max(c.max(), 0.001) }
 
     /// 一卷要交给着色器的 6 格：手艺、底的脾气、小字的颜色
-    static func packed(_ s: Skin?, on m: Material, blaze: Float = 0, head: CGFloat = 0, quiet: Bool = false, clear: Bool = false, hue: Float = 245) -> [SIMD4<Float>] {
+    static func packed(_ s: Skin?, on m: Material, blaze: Float = 0, head: CGFloat = 0, quiet: Bool = false, clear: Bool = false, veil: Float = -2, hue: Float = 245) -> [SIMD4<Float>] {
         let g = m.ground, depth = m.depth
         // 正文先要读得清：和底的反差到 7，做不到就到这种底能给的最深（最亮）
         func ink(_ c: SIMD3<Float>) -> SIMD3<Float> { Maker.deep(c, on: m.base, 7, depth: depth) }
@@ -65,6 +65,6 @@ struct Skin: Identifiable, Hashable {
         // quiet：主题里只有题目是金的，正文和自己写的照底子的墨色或象牙色
         let small = quiet ? nil : s
         return [SIMD4(s?.c1 ?? .zero, s.map { Float($0.craft) } ?? -1), SIMD4(s?.c2 ?? .zero, m.id == "dusk" ? -3 : g.map { Float($0.kind) } ?? (m.pure ? -2 : -1)), g?.look ?? SIMD4(0, 1, 0, m.id == "dusk" ? hue : 0), g?.temper ?? m.temper,
-                SIMD4(ink(chalk ? m.text : small?.text ?? m.text), Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(ink(chalk ? m.note : small?.mine ?? m.mine), quiet && s?.stone != true ? (clear ? -2 : -1) : s?.stone == true ? blaze : 0)]
+                SIMD4(ink(chalk ? m.text : small?.text ?? m.text), Float(max(0, head).rounded()) + (m.ground?.quiet ?? 0)), SIMD4(ink(chalk ? m.note : small?.mine ?? m.mine), quiet && s?.stone != true ? (clear ? veil : -1) : s?.stone == true ? blaze : 0)]
     }
 }

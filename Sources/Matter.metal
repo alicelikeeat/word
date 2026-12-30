@@ -259,7 +259,8 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     }
     float fade = i.alpha * (i.ink == 5 ? .55 : i.ink == 4 ? .5 : i.ink == 6 ? .86 : 1.);
     float4 page = u[ROW + int(i.row + .5) * EACH + 1]; float y = i.lp.y - page.w;          // 翻出这一卷上下边的不画
-    if (page.z == 1) fade *= 1 - (1 - u[1].z) * smoothstep(744., 784., y + u[3].w);      // 白页的字到了印章那里就淡进纸里，不压着印章；键盘起来，印章抬高多少它也抬高多少
+    if (page.z == 1 && h[5].w < -1.9) fade *= 1 - (1 - u[1].z) * saturate(-2. - h[5].w) * smoothstep(792., 822., y);             // 玻璃主题：工具栏在的时候一直铺到底，从玻璃底下过
+    else if (page.z == 1) fade *= 1 - (1 - u[1].z) * smoothstep(744., 784., y + u[3].w);      // 白页的字到了印章那里就淡进纸里，不压着印章；键盘起来，印章抬高多少它也抬高多少
     fade *= step(0., y) * step(y, u[3].y);
     return float4(out * night(u, q) + float3(1., .99, .965) * blaze, a) * fade;       // 屏幕亮得过白纸时，钻石的闪光真的比纸亮；别处一点不变
 }

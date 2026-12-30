@@ -774,9 +774,20 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var sunk = false
     func sink(_ on: Bool) {
         guard sunk != on else { return }
-        sunk = on; UIView.animate(withDuration: Motion.fade(0.7), delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.folio.frame.origin.y = self.foot }
+        sunk = on; wake()
+        let hid = folio.isHidden || printed == nil
+        if !hid { UIView.animate(withDuration: Motion.fade(0.7), delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.folio.frame.origin.y = self.foot } }
+        imprint(said)
     }
-    func imprint(_ t: String?) {
+    /// 玻璃主题里字怎样淡掉：0 是一直铺到屏幕最底下，从工具栏底下过；1 是工具栏收了，到页码上面淡掉。写着字的时候照旧
+    private var dip: CGFloat = 0
+    private var veil: Float { pinned ? -1.7 : -2 - Float(dip) }
+    var pinned = false { didSet { if pinned != oldValue { wake() } } }
+    private var said: String?
+    func imprint(_ text: String?) {
+        said = text
+        // 玻璃主题的横排，工具栏在的时候字一直铺到底，页码先不印，收起来了再印在页脚
+        let t = Kit.look?.glass == true && !sunk && here?.form.flat == true ? nil : text
         guard let s = here, let t else {
             if folio.superview != nil, folio.alpha > 0, !folio.isHidden { UIView.animate(withDuration: Motion.fade(0.2)) { self.folio.alpha = 0 } completion: { _ in if self.folio.alpha == 0 { self.folio.isHidden = true } } }
             printed = nil; return
@@ -1027,6 +1038,8 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let up = max(0, keyboard - safeAreaInsets.bottom)
         lifted += (up - lifted) * CGFloat(1 - exp(-Double(dt) * 14))
         if abs(up - lifted) < 0.5 { lifted = up } else { busy = true }
+        let to: CGFloat = sunk ? 1 : 0
+        if dip != to { if abs(to - dip) < 0.02 || !Motion.shared.on(.ui) { dip = to } else { dip += (to - dip) * CGFloat(1 - exp(-Double(dt) * 9)); busy = true } }
         light += (lightGoal - light) * Float(1 - exp(-Double(dt) * 7))
         if simd_distance(light, lightGoal) < 0.004 { light = lightGoal } else { busy = true }
         busy = busy || t < animEnd || flight != nil
@@ -1132,7 +1145,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.form.flat ? inset * e : 0)))
         }
-        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head, quiet: $0.universe.own != nil, clear: $0.universe.clear, hue: Cover.hue($0.cover)) + [titles($0)] } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 7)
+        let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head, quiet: $0.universe.own != nil, clear: $0.universe.clear, veil: veil, hue: Cover.hue($0.cover)) + [titles($0)] } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 7)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
 
         atlas.clock = t; atlas.upload(cb)
