@@ -414,8 +414,8 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
             if (t >= 0) { float g = (x1 - p.x + p.y * .15) / max(x1 - x0, 60.) - mix(-.3, 1.6, t); w += 1.6 * exp(-g * g * 22.); }
             float3 z = dark ? v + float3(.075, .070, .055) * w : v * (1 - float3(.075, .115, .160) * w);
             bool gold = h[5].w < -.5; if (gold) z = mix(v, dark ? float3(1., .859, .596) : float3(.937, .851, .659), saturate((dark ? .19 : .60) * w));      // 黄金主题：圈起来的一句垫一层淡金
+            if (h[5].w < -1.5) z = mix(v, float3(dark ? 1. : 0.), saturate(.10 * w));                       // 玻璃主题：只垫一层黑白的淡底
             v = mix(v, z, a);
-            if (h[5].w < -1.5) { z = mix(v, float3(dark ? 1. : 0.), saturate(.10 * w)); gold = true; }                       // 玻璃主题：只垫一层黑白的淡底
             float ln = saturate(1. - abs(d) * px * .6); if (!gold) v = mix(v, float3(.66, .27, .20), ln * .55 * (t >= 0 ? .4 : 1.));
         }
         col = mix(col, v * night(u, q), in); if (pure(q)) rough = 1. - in;
