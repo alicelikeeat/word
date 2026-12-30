@@ -1,0 +1,86 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "slip-wood",
+  "name": "木简",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "八枚木简的空白处拉直、拉长，加上木牍的顺纹细线；底色照居延木简的照片量"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        202,
+        160,
+        126
+      ],
+      "evidence": "computed",
+      "note": "base.jpg 的平均颜色"
+    },
+    "write_style": "ink",
+    "text": {
+      "value": [
+        23,
+        18,
+        15
+      ],
+      "evidence": "estimated",
+      "note": "照实物的墨色调到看得清"
+    },
+    "mine": {
+      "value": [
+        28,
+        20,
+        14
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        132,
+        26,
+        18
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 0.94,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色；浅色材料上就是墨"
+    },
+    "painting_strength": {
+      "value": 1.0,
+      "evidence": "estimated"
+    },
+    "strips": {
+      "value": 8,
+      "evidence": "reconstructed",
+      "note": "横着排了八枚，每枚 192 像素宽、整 2048 像素长；做简册时一枚取一条"
+    }
+  },
+  "source": {
+    "name": "Gary Todd 拍摄，维基共享资源",
+    "license": "CC0-1.0",
+    "work": "东汉木简、三国吴朱然墓木牍",
+    "number": "10336766293、9979061665",
+    "url": "https://commons.wikimedia.org/wiki/File:Eastern_Han_Bamboo_Writing_Slips_(10336766293).jpg"
+  }
+}

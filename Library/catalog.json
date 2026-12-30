@@ -142,6 +142,60 @@
       "path": "dusk/material.json",
       "license": "CC0-1.0",
       "theme": true
+    },
+    {
+      "id": "slip-wood",
+      "name": "木简",
+      "path": "slip-wood/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "sutra-paper",
+      "name": "经纸",
+      "path": "sutra-paper/material.json",
+      "license": "公有领域（PD）"
+    },
+    {
+      "id": "album-paper",
+      "name": "册页纸",
+      "path": "album-paper/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "parchment",
+      "name": "羊皮",
+      "path": "parchment/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "xuan-raw",
+      "name": "生宣",
+      "path": "xuan-raw/material.json",
+      "license": "公有领域（PD）"
+    },
+    {
+      "id": "xuan-sized",
+      "name": "熟宣",
+      "path": "xuan-sized/material.json",
+      "license": "公有领域（PD）"
+    },
+    {
+      "id": "tiger",
+      "name": "虎皮宣",
+      "path": "tiger/material.json",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "yellow-waxed",
+      "name": "硬黄",
+      "path": "yellow-waxed/material.json",
+      "license": "公有领域（PD）"
+    },
+    {
+      "id": "letter",
+      "name": "花笺",
+      "path": "letter/material.json",
+      "license": "公有领域（PD）"
     }
   ]
 }

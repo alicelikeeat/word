@@ -1,0 +1,81 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "album-paper",
+  "name": "册页纸",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        227,
+        206,
+        190
+      ],
+      "evidence": "computed",
+      "note": "base.jpg 的平均颜色"
+    },
+    "write_style": "ink",
+    "text": {
+      "value": [
+        29,
+        25,
+        23
+      ],
+      "evidence": "estimated",
+      "note": "照实物的墨色调到看得清"
+    },
+    "mine": {
+      "value": [
+        36,
+        28,
+        24
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        150,
+        34,
+        22
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 0.94,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色；浅色材料上就是墨"
+    },
+    "painting_strength": {
+      "value": 1.0,
+      "evidence": "estimated"
+    }
+  },
+  "source": {
+    "name": "大都会艺术博物馆",
+    "license": "CC0-1.0",
+    "work": "清，传高凤翰《书画合璧册》",
+    "number": "DP161122",
+    "url": "https://commons.wikimedia.org/wiki/File:%E6%B8%85_%E5%82%B3%E9%AB%98%E9%B3%B3%E7%BF%B0_%E6%9B%B8%E7%95%AB%E5%90%88%E7%92%A7_%E5%86%8A_MET_DP161122.jpg"
+  }
+}

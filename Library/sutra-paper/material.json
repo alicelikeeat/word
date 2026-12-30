@@ -1,0 +1,81 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "sutra-paper",
+  "name": "经纸",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        216,
+        187,
+        158
+      ],
+      "evidence": "computed",
+      "note": "base.jpg 的平均颜色"
+    },
+    "write_style": "ink",
+    "text": {
+      "value": [
+        27,
+        21,
+        18
+      ],
+      "evidence": "estimated",
+      "note": "照实物的墨色调到看得清"
+    },
+    "mine": {
+      "value": [
+        34,
+        24,
+        20
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        150,
+        34,
+        22
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色，按看得清调过"
+    },
+    "depth": {
+      "value": 0.94,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "画落在这种材料上的颜色；浅色材料上就是墨"
+    },
+    "painting_strength": {
+      "value": 1.0,
+      "evidence": "estimated"
+    }
+  },
+  "source": {
+    "name": "维基共享资源，ウィキ太郎 拍摄",
+    "license": "公有领域（PD）",
+    "work": "江户时代刊《法华经》折本",
+    "number": "维基共享资源页面 99611811",
+    "url": "https://commons.wikimedia.org/wiki/File:Big_%E6%96%B9%E4%BE%BF%E5%93%81%E7%AC%AC%E4%BA%8C_Accordion_Book_of_Hokekyou_or_Lotus_Sutra_printed_in_Edo_Era_28cm_%E6%B3%95%E8%8F%AF%E7%B5%8C_%E6%8A%98%E3%82%8A%E6%9C%AC_%E6%B1%9F%E6%88%B8%E6%9C%9F_%E5%88%8A%E6%9C%AC_01.jpg"
+  }
+}

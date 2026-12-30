@@ -1,0 +1,110 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "yellow-waxed",
+  "name": "硬黄",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上。馆方只写纸本，没写是硬黄；细纸纹借自托纸"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        188,
+        154,
+        94
+      ],
+      "evidence": "computed",
+      "note": "base.jpg 的平均颜色"
+    },
+    "write_style": "ink",
+    "text": {
+      "value": [
+        24,
+        18,
+        12
+      ],
+      "evidence": "estimated",
+      "note": "App 会再调到反差 7"
+    },
+    "mine": {
+      "value": [
+        126,
+        24,
+        14
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        150,
+        34,
+        22
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色"
+    },
+    "depth": {
+      "value": 0.94,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "estimated"
+    },
+    "painting_strength": {
+      "value": 1.0,
+      "evidence": "estimated"
+    },
+    "temper": {
+      "value": [
+        0.14,
+        0.6,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "吸水、软、顺纹、脆。没有 ground 时也要读"
+    },
+    "habit": {
+      "value": [
+        0,
+        0.12,
+        1
+      ],
+      "evidence": "estimated",
+      "note": "墨怎么落：往外洇、干了边上深、蜡面漏一点"
+    },
+    "lines": {
+      "value": {
+        "rgb": [
+          122,
+          87,
+          40
+        ]
+      },
+      "evidence": "estimated",
+      "note": "照原卷的淡褐界栏。只有配在磁青经那种样子上才用，替掉浅底时的红栏线"
+    }
+  },
+  "source": {
+    "name": "台北故宫博物院",
+    "license": "公有领域（PD）",
+    "work": "《唐人写妙法莲华经》卷的天头地脚",
+    "number": "贈書000127",
+    "url": "https://commons.wikimedia.org/wiki/File:NPM-贈書000127_唐人寫妙法蓮華經_卷.pdf"
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "format": "word-material",
+  "version": 1,
+  "id": "letter",
+  "name": "花笺",
+  "textures": {
+    "base": {
+      "value": "base.jpg",
+      "evidence": "reconstructed",
+      "note": "从实物照片的空白处拼出来的，1536×2048，四边能接上。样本，没有写过字"
+    },
+    "height": {
+      "value": "height.jpg",
+      "evidence": "estimated",
+      "note": "由照片明暗推出"
+    }
+  },
+  "look": {
+    "base": {
+      "value": [
+        228,
+        221,
+        187
+      ],
+      "evidence": "computed",
+      "note": "base.jpg 的平均颜色"
+    },
+    "write_style": "ink",
+    "text": {
+      "value": [
+        36,
+        30,
+        27
+      ],
+      "evidence": "estimated",
+      "note": "App 会再调到反差 7"
+    },
+    "mine": {
+      "value": [
+        150,
+        40,
+        30
+      ],
+      "evidence": "estimated",
+      "note": "自己写的字"
+    },
+    "note": {
+      "value": [
+        150,
+        34,
+        22
+      ],
+      "evidence": "estimated",
+      "note": "AI 写的字和改动，朱砂色"
+    },
+    "depth": {
+      "value": 0.94,
+      "evidence": "estimated"
+    },
+    "painting": {
+      "value": [
+        0,
+        0,
+        0
+      ],
+      "evidence": "estimated"
+    },
+    "painting_strength": {
+      "value": 0.0,
+      "evidence": "estimated",
+      "note": "花笺自己有画，不再叠山水"
+    },
+    "temper": {
+      "value": [
+        0.5,
+        0.8,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "吸水、软、顺纹、脆。没有 ground 时也要读"
+    },
+    "habit": {
+      "value": [
+        0.4,
+        0,
+        0
+      ],
+      "evidence": "estimated",
+      "note": "墨怎么落：往外洇、干了边上深、蜡面漏一点"
+    },
+    "sheets": {
+      "value": {
+        "mat": [
+          1.053,
+          1.068,
+          1.197
+        ],
+        "motifs": [
+          {
+            "file": "star.webp",
+            "size": [
+              760,
+              1067
+            ],
+            "opacity": 0.62
+          },
+          {
+            "file": "flower.webp",
+            "size": [
+              620,
+              1012
+            ],
+            "opacity": 0.3
+          }
+        ]
+      },
+      "evidence": "reconstructed",
+      "note": "画从照片上揭下来，底是透明的"
+    }
+  },
+  "source": {
+    "name": "故宫博物院",
+    "license": "公有领域（PD）",
+    "work": "《木版水印十竹斋五色笺谱册》105 页的笺纸，127、105 页的画",
+    "url": "https://commons.wikimedia.org/wiki/File:木版水印十竹斋五色笺谱册105.png"
+  }
+}
