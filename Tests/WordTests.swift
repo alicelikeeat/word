@@ -211,7 +211,7 @@ final class WordTests: XCTestCase {
     func testAtlasNeverMixesUpGlyphs() throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), a = try XCTUnwrap(Atlas(device: device, scale: 3))
         let chars = (0..<3000).compactMap { UnicodeScalar(0x4E00 + $0).map(Character.init) }
-        let books = [("kai", 27.0), ("song", 21), ("xuan", 33), ("kai", 40), ("song", 19), ("xuan", 24)].map { f, z in Layout.seg(chars, face: Multiverse.face(f), style: Layout.Style(size: z, pitch: 40, track: 1)).glyphs }
+        let books = [("kai", 27.0), ("song", 21), ("xuan", 28), ("kai", 40), ("song", 19), ("xuan", 24)].map { f, z in Layout.seg(chars, face: Multiverse.face(f), style: Layout.Style(size: z, pitch: 40, track: 1)).glyphs }
         var out: [Atlas.Slot] = []
         func apart() {
             // 不光号码要对得上，格子之间也不能有一点重叠
