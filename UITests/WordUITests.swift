@@ -877,6 +877,15 @@ final class WordUITests: XCTestCase {
         } }
     }
 
+    /// 试系统玻璃能不能折射显卡画的字：字从工具栏底下慢慢经过，一路截图
+    func testRefract() {
+        for (n, a) in [("白", ["-world", "song", "white", "page"]), ("黑", ["-world", "song", "black", "page", "-dark"]), ("竖", ["-world", "duobao", "white", "scroll"])] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-refract"] + a; app.launch(); XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 60)); sleep(8); shot("r-\(n)-0")
+            for i in 1...4 { at(0.5, 0.6).press(forDuration: 0.05, thenDragTo: at(n == "竖" ? 0.56 : 0.5, n == "竖" ? 0.6 : 0.585), withVelocity: .slow, thenHoldForDuration: 0.3); sleep(3); shot("r-\(n)-\(i)") }
+            app.buttons["更多"].tap(); sleep(2); shot("r-\(n)-菜单")
+        }
+    }
+
     /// 纸上摊着好几本书，字号又大，字模表装不下：画出来的必须还是该画的那个字，存着的原文一个不变
     func testCrowd() {
         continueAfterFailure = true

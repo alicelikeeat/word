@@ -7,7 +7,11 @@ struct WordApp: App {
     init() { Multiverse.registerFonts() }
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-refract") { Refract() } else { RootView() }
+            #else
             RootView()
+            #endif
         }
     }
 }
@@ -28,6 +32,28 @@ struct PaperHost: UIViewRepresentable {
         }
     }
 }
+
+#if DEBUG
+/// 试一件事：系统工具栏的玻璃，能不能折射纸上（显卡画的）字
+struct Refract: View {
+    @State private var desk = Desk()
+    private let dark = ProcessInfo.processInfo.arguments.contains("-dark")
+    var body: some View {
+        NavigationStack {
+            PaperHost(desk: desk).ignoresSafeArea().toolbar(.hidden, for: .navigationBar)
+                .overlay(alignment: .bottom) { Text("系统写的字，也从玻璃底下过，好对着看").font(.system(size: 21)).padding(.bottom, 4).ignoresSafeArea() }
+                .toolbar {
+                    ToolbarItem(placement: .bottomBar) { Button("看全部", systemImage: "square.grid.2x2") {} }
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItemGroup(placement: .bottomBar) { Button("目录", systemImage: "list.bullet") {}; Button("换字换纸", systemImage: "textformat") {}; Menu("更多", systemImage: "ellipsis") { Button("沉浸阅读") {} } }
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) { Button("升级", systemImage: "sparkles") {} }
+                }
+        }
+        .statusBarHidden().preferredColorScheme(dark ? .dark : .light)
+    }
+}
+#endif
 
 struct RootView: View {
     @State private var desk = Desk()

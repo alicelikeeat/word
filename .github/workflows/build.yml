@@ -47,6 +47,7 @@ jobs:
             {"part": "gold", "only": "-only-testing:WordUITests/WordUITests/testGold"},
             {"part": "gild", "only": "-only-testing:WordUITests/WordUITests/testGoldBack"},
             {"part": "crowd", "only": "-only-testing:WordUITests/WordUITests/testCrowd"},
+            {"part": "refract", "only": "-only-testing:WordUITests/WordUITests/testRefract"},
             {"part": "hands", "only": "-only-testing:WordUITests/WordUITests/testHands"},
             {"part": "folio", "only": "-only-testing:WordUITests/WordUITests/testFolio"},
             {"part": "blank", "only": "-only-testing:WordUITests/WordUITests/testBlank"},
