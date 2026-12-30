@@ -1303,6 +1303,54 @@ final class WordUITests: XCTestCase {
         }
     }
 
+    /// 四种后添的书的样子：横竖、三种底、大小字号都截图；弯着折着的地方点哪儿选哪儿；写字、图、英文、对照各一屏；换来换去停在同一个字；停住不再画
+    func testBooks() {
+        func words() -> [XCUIElement] { app.staticTexts.matching(identifier: "print").allElementsBoundByIndex }
+        func open(_ f: String, _ more: [String] = []) {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
+            XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1); (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+        }
+        func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
+        func paper(_ m: String) { panel { find(app.buttons["材质-\(m)"], "材质-"); app.buttons["材质-\(m)"].tap(); sleep(1) } }
+        /// 屏幕上这里选中的是哪个词
+        func pick(_ x: CGFloat, _ y: CGFloat, _ w: String) -> String {
+            at(x, y).tap(); guard item("拷贝").waitForExistence(timeout: 6) else { print("新样子 没选中", w, x, y, probe); shot("k-没选中-\(w)"); XCTFail("没选中 " + w); return "" }
+            shot("k-\(w)"); UIPasteboard.general.string = ""; _ = choose("拷贝"); sleep(1); at(0.5, 0.97).tap(); sleep(1); let t = UIPasteboard.general.string ?? ""; print("新样子 选中", w, t); return t
+        }
+        func quiet(_ w: String) { sleep(3); let a = Int(probe[0]) ?? -1; sleep(4); let b = Int(probe[0]) ?? -2; print("新样子 停住", w, a, b); XCTAssertLessThanOrEqual(abs(b - a), 2, "停住了还在画 " + w) }
+        open("红楼梦-头两回.txt")
+        for (f, m) in [("slips", "slip-wood"), ("folds", "sutra-paper"), ("album", "album-paper"), ("vellum", "parchment")] {
+            panel { app.buttons["样子-\(f)"].tap(); sleep(2); if f == "slips" { shot("n-面板") } }; shot("n-\(f)-开头"); quiet(f)
+            let flat = f == "vellum", side = !(f == "album" || flat)
+            func on() { side ? swipe(at(0.3, 0.55), at(0.75, 0.55)) : swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(3) }
+            on(); on(); shot("n-\(f)-往后"); _ = pick(0.5, 0.3, "\(f)-中间"); _ = pick(side ? 0.06 : 0.5, side ? 0.3 : 0.62, "\(f)-边上")
+            // 拖到一半停着：看得见纸怎么弯
+            let a = side ? at(0.35, 0.5) : at(0.5, 0.7); a.press(forDuration: 0.05, thenDragTo: side ? at(0.68, 0.5) : at(0.5, 0.42), withVelocity: 260, thenHoldForDuration: 0.1); usleep(120_000); shot("n-\(f)-半路"); sleep(3)
+            for p in ["white", "black"] { paper(p); shot("n-\(f)-\(p)") }; paper(m)
+            app.buttons["沉浸阅读"].tap(); sleep(4); shot("n-\(f)-沉浸")
+            if !flat {
+                XCTAssertTrue(app.buttons["横排"].exists); app.buttons["横排"].tap(); sleep(3); shot("n-\(f)-横"); swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(3); shot("n-\(f)-横-往下"); quiet(f + " 横"); swipe(at(0.5, 0.62), at(0.5, 0.35)); sleep(3)
+                let b = app.buttons["竖排"]; b.tap(); sleep(3); app.buttons["横排"].tap(); sleep(3); app.buttons["竖排"].tap(); sleep(3); shot("n-\(f)-横竖来回")
+            } else { XCTAssertFalse(app.buttons["横排"].exists, "羊皮只有横排") }
+            app.buttons["离开沉浸阅读"].tap(); sleep(3)
+        }
+        // 八种样子换一圈，再回来还是那一段
+        func top() -> String { String((words().filter { $0.frame.maxY > 90 && $0.frame.minY < app.frame.height * 0.5 }.min { $0.frame.minY < $1.frame.minY }?.label ?? "").prefix(12)) }
+        panel { app.buttons["样子-page"].tap(); sleep(2) }; swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(3); let was = top(); XCTAssertFalse(was.isEmpty)
+        for f in ["slips", "scroll", "folds", "sutra", "album", "bound", "vellum", "page"] { panel { app.buttons["样子-\(f)"].tap(); sleep(2) } }; print("新样子 换一圈", was, top()); XCTAssertEqual(top(), was, "换一圈，挪了地方"); shot("n-换一圈")
+        // 写字：键盘不挡，收起还在
+        for f in ["slips", "folds", "album", "vellum"] {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "chun", f == "slips" ? "slip-wood" : f == "folds" ? "sutra-paper" : f == "album" ? "album-paper" : "parchment", f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6); shot("m-\(f)-短文")
+            if f == "album" { swipe(at(0.5, 0.75), at(0.5, 0.3)); sleep(3); shot("m-album-第二开") }
+            pen(app.frame.width * 0.5, app.frame.height * 0.3); XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 15), f); write("雪夜读到这里"); sleep(2); seenAboveKeyboard("雪夜读到"); shot("m-\(f)-写字"); at(0.5, 0.1).tap(); sleep(2); if app.keyboards.firstMatch.exists { swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(2) }; XCTAssertTrue(book("雪夜读到").exists, f); shot("m-\(f)-写完")
+        }
+        for z in ["0.8", "1.6"] { for f in ["slips", "folds", "album", "vellum"] { app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-zoom", z, "-world", "chun", f == "slips" ? "slip-wood" : f == "folds" ? "sutra-paper" : f == "album" ? "album-paper" : "parchment", f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(5); if f == "album" { swipe(at(0.5, 0.75), at(0.5, 0.3)); sleep(3) }; shot("z-\(f)-\(z.replacingOccurrences(of: ".", with: "_"))") } }
+        for (n, b) in [("图", "u-pictures.epub"), ("英文", "w-英文.txt"), ("对照", "v-对照.txt")] {
+            open(b); for f in ["slips", "folds", "album", "vellum"] { panel { app.buttons["样子-\(f)"].tap(); sleep(2) }; f == "album" || f == "vellum" ? swipe(at(0.5, 0.75), at(0.5, 0.3)) : swipe(at(0.2, 0.5), at(0.85, 0.5)); sleep(4); shot("b-\(n)-\(f)") }
+        }
+        print("新样子 完", probe)
+    }
+
     /// 页码：四种样子都印在最下面；往下读跟着变，换字体换字号、横竖排都不变；写字时收起，沉浸里也有，短稿没有
     func testFolio() {
         let no = app.staticTexts["页码"]

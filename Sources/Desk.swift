@@ -82,7 +82,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var zoom = Desk.kept
     private static var kept: CGFloat {
         let z = UserDefaults.standard.double(forKey: "zoom")
-        return z > 0 && !ProcessInfo.processInfo.arguments.contains("-fresh") ? min(Layout.zooms.upperBound, max(Layout.zooms.lowerBound, z)) : 1
+        let a = ProcessInfo.processInfo.arguments; return z > 0 && (!a.contains("-fresh") || a.contains("-zoom")) ? min(Layout.zooms.upperBound, max(Layout.zooms.lowerBound, z)) : 1
     }
     /// 换个字号重排，还停在原来读到的那个字
     func wear(zoom z: CGFloat) {
