@@ -4,13 +4,20 @@ import UIKit
 import ImageIO
 
 /// 字模：每个字只画一次，存进显存，之后不管怎么动都不用重画。
-/// 一张贴图里四种格子：正文住小格，自己写的大字住中格，题目住大格，白页的题目住特大格
+/// 一张贴图里五种格子：正文住小格，字号调大了的正文住小二格，自己写的大字住中格，题目住大格，白页的题目住特大格。
+/// 还有一种最小的凑合格：纸上摊的书太多、住不下时，不在眼前的字先挤在这里，走近了再换大的。
+/// 格子一旦住进了字，就不会不声不响地换成别的字：要清空重来，只有 wipe 一条路，叫它的人当场把画面重摆一遍
 final class Atlas {
     /// cell：字格占贴图的几分之几；span：放到纸上有多大
     /// relief：大字的起伏量在第几页，-1 是没量
-    struct Slot { let u: Float; let v: Float; let page: Float; let cell: Float; let span: Float; var relief: Float = -1; var gem: Float = -1; var tag: UInt32 = 0 }
+    struct Slot { let u: Float; let v: Float; let page: Float; let cell: Float; let span: Float; var relief: Float = -1; var gem: Float = -1; var tag: UInt32 = 0
+        /// 格子不够，凑合着住的：糊一点，或者干脆没地方（void）。眼前的字不能这样
+        var rough = false
+        var void: Bool { cell == 0 }
+    }
     static let side = 2048, pages = 12
-    static let spans: [CGFloat] = [38, 57, 114, 300]
+    static let spans: [CGFloat] = [38, 44, 57, 114, 300]
+    private static let tiny = 40, tinies = 4                  // 凑合格多大，最多占几页
 
     let texture: MTLTexture
     private let scale: CGFloat
@@ -18,10 +25,12 @@ final class Atlas {
     /// 每个格子里现在住着谁。画的时候号码对不上，就是把别人的字画出来了
     private var home: [Int: UInt32] = [:], tags: UInt32 = 0
     private static func door(_ s: Slot) -> Int { Int(s.page) << 24 | Int((s.u * Float(side)).rounded()) << 12 | Int((s.v * Float(side)).rounded()) }
-    func holds(_ s: Slot) -> Bool { home[Self.door(s)] == s.tag }
+    func holds(_ s: Slot) -> Bool { s.void || home[Self.door(s)] == s.tag }
     var count: Int { slots.count }
     private var open: [Int: (page: Int, used: Int)] = [:]     // 每种格子正在用的那一页
-    private var used = 0
+    private var used = 0, crumbs = 0                         // 一共用了几页，其中几页是凑合格
+    /// 住不下过：不是正在读的那几卷，字都先住凑合格
+    private(set) var tight = false
     /// 三角形上拖过去的那些，用完就腾出来的格子
     private var loose: [Int: [(page: Int, x: Int, y: Int)]] = [:]
     /// 等着送进显存的字。不能让 CPU 直接写正在用的贴图，所以排在下一帧前面由 GPU 自己拷
@@ -53,7 +62,7 @@ final class Atlas {
     private let bench: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 3; q.qualityOfService = .userInitiated; return q }()
     /// 量好了一个，叫画面再画一张
     var measured: () -> Void = {}
-    /// 满了就清空重来；世代变了，调用方要重排
+    /// 清空过几回
     private(set) var generation = 0
 
     init?(device: MTLDevice, scale: CGFloat) {
@@ -78,7 +87,7 @@ final class Atlas {
         return device.makeTexture(descriptor: d)
     }
 
-    static func kind(_ size: CGFloat) -> Int { size <= 25 ? 0 : size <= 47 ? 1 : size <= 92 ? 2 : 3 }
+    static func kind(_ size: CGFloat) -> Int { size <= 25 ? 0 : size <= 34 ? 1 : size <= 47 ? 2 : size <= 92 ? 3 : 4 }
     /// 取双数：起伏图小一半、切面图大一倍，格子才对得齐
     private func cell(_ kind: Int) -> Int { Int((Self.spans[kind] * scale / 2).rounded()) * 2 }
 
@@ -88,11 +97,30 @@ final class Atlas {
         let n = cell(kind), row = Self.side / n
         var o = open[kind] ?? (0, .max)
         if o.used >= row * row {
-            guard used < Self.pages - (kind == 0 ? 0 : 4) else { return nil }        // 总给正文留四页
+            guard used < Self.pages, used - crumbs < Self.pages - (kind <= 1 ? 2 : 4) else { return nil }        // 总给正文留两页，给凑合格留两页
             o = (used, 0); used += 1
         }
         open[kind] = (o.page, o.used + 1)
         return (o.page, o.used % row * n, o.used / row * n)
+    }
+
+    /// 凑合格。连它都住满了就没地方了
+    private var crumb: (page: Int, used: Int) = (0, .max)
+    private func nook() -> (page: Int, x: Int, y: Int)? {
+        let row = Self.side / Self.tiny
+        if crumb.used >= row * row {
+            guard used < Self.pages, crumbs < Self.tinies else { return nil }
+            crumb = (used, 0); used += 1; crumbs += 1
+        }
+        defer { crumb.used += 1 }
+        return (crumb.page, crumb.used % row * Self.tiny, crumb.used / row * Self.tiny)
+    }
+
+    /// 全部腾空。以前给出去的格子从这一刻起都不作数，叫的人要当场把画面上的字全部重摆一遍
+    func wipe() {
+        slots = [:]; home = [:]; open = [:]; loose = [:]; used = 0; crumbs = 0; crumb = (0, .max); waiting = []; generation += 1; tight = true
+        fold = [:]; done = []; fresh = []; seen = []; blank = true; bare = true; cutUsed = 0
+        if cuts.length > 64, let k = texture.device.makeBuffer(length: cuts.length) { cuts = k }      // 旧的那块可能还在画，换一块新的
     }
 
     /// 三家体拖到哪一处就是一款新字，只留还用着的几处，别的格子腾出来，拖多久也不会满
@@ -107,30 +135,35 @@ final class Atlas {
     private struct Which: Hashable { let key: GlyphKey, gem: Int }
 
     /// skin：这个字要照哪门手艺做出来，除了字形还要量起伏，钻石还要切
-    func slot(_ g: PlacedGlyph, skin: Skin? = nil) -> Slot {
+    /// main：正在读的那一卷。住不下的时候它先挑，别的卷先凑合。这里从不清空，住不下就给一个凑合的（rough），由叫的人决定要不要 wipe
+    func slot(_ g: PlacedGlyph, skin: Skin? = nil, main: Bool = true) -> Slot {
         let craft = skin.map(\.craft) ?? -1, gem = ((15...17).contains(craft) || craft == 24) && g.key.size >= 36 ? craft : 0, made = skin != nil && g.key.size >= 36, id = Which(key: g.key, gem: gem)
-        if var s = slots[id] {
-            guard made, s.relief < 0 else { return s }
-            measure(g, &s, gem); slots[id] = s
-            return s
+        let want = Self.kind(g.key.size), old = slots[id]
+        if var s = old {
+            if !s.rough || tight && !main {
+                guard made, s.relief < 0, !s.rough || s.cell * Float(Self.side) > Float(Self.tiny) + 1 else { return s }
+                measure(g, &s, gem); slots[id] = s
+                return s
+            }
+            guard let at = room(want) else { return s }                  // 原来是凑合的，现在有地方了就换大的
+            return settle(g, id, at, cell(want), made, gem, rough: false)
         }
-        let want = Self.kind(g.key.size)
         // 大格子用完了，就画小一点住进小格子，总比没有好
-        for kind in stride(from: want, through: 0, by: -1) {
-            guard let at = room(kind) else { continue }
-            let n = cell(kind), shrink = Self.spans[kind] / Self.spans[want]
-            waiting.append((g, scale * shrink, n, MTLOrigin(x: at.x, y: at.y, z: 0), at.page))
-            var s = Slot(u: Float(at.x) / Float(Self.side), v: Float(at.y) / Float(Self.side), page: Float(at.page),
-                         cell: Float(n) / Float(Self.side), span: Float(CGFloat(n) / (scale * shrink)))
-            tags &+= 1; s.tag = tags; home[Self.door(s)] = tags
-            if made { measure(g, &s, gem) }
-            slots[id] = s
-            return s
+        for kind in stride(from: tight && !main ? 0 : want, through: 0, by: -1) where !tight || main || g.key.size >= 36 {
+            if let at = room(kind) { return settle(g, id, at, cell(kind), made, gem, rough: kind < want) }
         }
-        slots = [:]; home = [:]; open = [:]; loose = [:]; used = 0; waiting = []; generation += 1
-        fold = [:]; done = []; fresh = []; seen = []; blank = true; bare = true; cutUsed = 0
-        if cuts.length > 64, let k = texture.device.makeBuffer(length: cuts.length) { cuts = k }      // 旧的那块可能还在画，换一块新的
-        return slot(g, skin: skin)
+        if let at = nook() { return settle(g, id, at, Self.tiny, false, gem, rough: true) }
+        return Slot(u: 0, v: 0, page: 0, cell: 0, span: 0, rough: true)
+    }
+    private func settle(_ g: PlacedGlyph, _ id: Which, _ at: (page: Int, x: Int, y: Int), _ n: Int, _ made: Bool, _ gem: Int, rough: Bool) -> Slot {
+        let shrink = CGFloat(n) / CGFloat(cell(Self.kind(g.key.size)))
+        waiting.append((g, scale * shrink, n, MTLOrigin(x: at.x, y: at.y, z: 0), at.page))
+        var s = Slot(u: Float(at.x) / Float(Self.side), v: Float(at.y) / Float(Self.side), page: Float(at.page),
+                     cell: Float(n) / Float(Self.side), span: Float(CGFloat(n) / (scale * shrink)), rough: rough)
+        tags &+= 1; s.tag = tags; home[Self.door(s)] = tags
+        if made { measure(g, &s, gem) }
+        slots[id] = s
+        return s
     }
 
     /// 在后台量，量好了下一张画面就用上。回答放在哪一页；没有页了就不量，照平常写
@@ -320,7 +353,7 @@ final class Atlas {
         let jobs = waiting, starts = jobs.reduce(into: [0]) { $0.append($0.last! + $1.n * $1.n * 2) }
         guard let buf = texture.device.makeBuffer(length: starts.last!), let b = cb.makeBlitCommandEncoder() else { return }
         nonisolated(unsafe) let into = buf.contents().assumingMemoryBound(to: UInt8.self), work = jobs
-        DispatchQueue.concurrentPerform(iterations: work.count) { i in autoreleasepool { Self.raster(work[i].glyph, work[i].n, work[i].scale, into + starts[i]) } }
+        DispatchQueue.concurrentPerform(iterations: work.count) { i in autoreleasepool { Self.raster(work[i].glyph, work[i].n, work[i].scale, into + starts[i], hair: work[i].n > Self.tiny) } }
         if !wiped, let zero = texture.device.makeBuffer(length: Self.side * Self.side * 2) {
             // 新贴图里原来是什么没有保证，先擦干净，缩小时旁边的格子才不会带进杂点
             wiped = true
