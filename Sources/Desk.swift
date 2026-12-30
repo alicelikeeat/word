@@ -1847,10 +1847,14 @@ final class Desk: NSObject, UITextViewDelegate {
         guard l != look else { return }
         let go = { [weak self] in
             guard let self else { return }
-            self.look = l; Kit.look = l
-            for i in self.paper.streams.indices { if let l { self.paper.streams[i].universe.dress(l.picks, body: l.body, glass: l.glass) } else { self.paper.streams[i].universe.undress() } }
-            self.universe = self.paper.streams.first { $0.id == self.view.current }?.universe ?? self.universe
-            self.refresh(animated: false); if self.penSeg != nil { self.moveCaret() }
+            let change = {
+                self.look = l; Kit.look = l
+                for i in self.paper.streams.indices { if let l { self.paper.streams[i].universe.dress(l.picks, body: l.body, glass: l.glass) } else { self.paper.streams[i].universe.undress() } }
+                self.universe = self.paper.streams.first { $0.id == self.view.current }?.universe ?? self.universe
+            }
+            // 字体跟着换，一行几个字就不一样了：正读着的，还停在原来那个字
+            if self.opened, !self.view.isFar, self.penSeg == nil { self.hold(self.view.current, nil, change) }
+            else { change(); self.refresh(animated: false); if self.penSeg != nil { self.moveCaret() } }
             self.save()
         }
         guard opened, let l else { return go() }
