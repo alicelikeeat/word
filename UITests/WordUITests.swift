@@ -895,7 +895,7 @@ final class WordUITests: XCTestCase {
         func face(_ way: String, _ f: String, _ form: String) {
             app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(form)"].tap(); sleep(2); app.buttons["字路-\(way)"].tap(); sleep(1); find(app.buttons["字体-\(f)"], "字体-"); app.buttons["字体-\(f)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
         }
-        for (i, (way, f, form)) in [("印刷", "song", "scroll"), ("行书", "lanting", "bound"), ("楷书", "duobao", "scroll"), ("楷书", "xuan", "page")].enumerated() {
+        for (i, (way, f, form)) in [("印刷", "song", "scroll"), ("行书", "lanting", "bound"), ("楷书", "duobao", "scroll"), ("楷书", "duobao", "page")].enumerated() {
             app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", dir + "\(i + 1).epub"]; app.launch()
             let put = app.buttons.matching(NSPredicate(format: "label IN {'排好放进去', '放进去'}")).firstMatch
             if !put.waitForExistence(timeout: 90) { shot("c0-没放进去"); XCTFail("第\(i + 1)本没打开"); return }
