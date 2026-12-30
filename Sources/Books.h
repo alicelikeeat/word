@@ -179,8 +179,8 @@ static float3 corded(float3 v, float2 p, constant float4 *r, bool pure, float di
             v = mix(v, v.x > .5 ? float3(138., 106., 75.) / 255. : float3(151., 120., 90.) / 255., a * bare); continue;
         }
         float lod = max(0., -log2(u[0].z * u[0].w / 3.)); float2 k = float2((lying ? 1. : -1.) * t / 348.192, clamp((q + 8.) / 16., .02, .98));
-        float4 c = rope.sample(sm, float2(fract(k.x), k.y * .5), level(lod)); v = mix(v, c.rgb, c.a);
-        if (abs(n) < 7.5) { c = rope.sample(sm, float2((8. + n * (lying ? 1. : -1.)) / 348., .5 + k.y * .5), level(lod)); v = mix(v, c.rgb, c.a); }
+        float4 c = rope.sample(sm, float2(fract(k.x), k.y * .5), level(lod)); v = v * (1. - c.a) + c.rgb;
+        if (abs(n) < 7.5) { c = rope.sample(sm, float2((8. + n * (lying ? 1. : -1.)) / 348., .5 + k.y * .5), level(lod)); v = v * (1. - c.a) + c.rgb; }
     }
     return v;
 }

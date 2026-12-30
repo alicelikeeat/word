@@ -22,6 +22,8 @@ struct PlacedGlyph {
     var picture: URL? = nil
     /// 注释的记号
     var note = false
+    /// 朱笔画的，不是字
+    var red = false
 }
 
 /// 排在字中间的一块：图、表格
@@ -64,6 +66,8 @@ enum Layout {
         var inset: CGFloat = 0, heavy = false
         /// 横排有格线时，字站在线上，不居中
         var sits = false, lower: CGFloat = 0
+        /// 竖排：一行分成几段（简册让开绳）；每个字占一格、标点点在字旁（经折装）；一折几行、这一段从折里第几行起，图不跨折；whole：图占整个半开
+        var bands: [ClosedRange<CGFloat>] = [], cells = false, leaf = 0, phase = 0, whole = false
         /// 横排的格子：一行一格，大字占两行
         func ruled(_ r: Ruled, _ ink: Ink, grand: Bool) -> Style {
             var s = self; s.pitch = r.pitch; s.sits = r.sits
@@ -110,7 +114,7 @@ enum Layout {
         static var sutraSlip: Style { Style(size: 27, pitch: Grid.sutra.pitch, track: 1.22, top: 107, bottom: 488).big(column: true) }
         static var boundSlip: Style { Style(size: 26, pitch: Grid.bound.pitch, track: 1.12, top: 210, bottom: 506).big(column: true) }
         /// 出处那一行小字
-        static func from(_ form: Form, _ s: Style) -> Style { form.flat ? Style(size: 14, pitch: 22, track: 1) : Style(size: 14, pitch: form == .scroll ? 27 : s.pitch, track: 1.06, top: s.top, bottom: s.bottom) }
+        static func from(_ form: Form, _ s: Style) -> Style { form.flat ? Style(size: 14, pitch: 22, track: 1) : Style(size: 14, pitch: form == .scroll || form == .album ? 27 : s.pitch, track: 1.06, top: s.top, bottom: s.bottom) }
         /// 译文：小一号，跟在原文下面
         static var pageTwin: Style { Style(size: 16, pitch: 25.5, track: 1).big() }
     }
@@ -339,9 +343,9 @@ enum Layout {
     }
 
     /// 文章还没写题目：给题目留的一块空地
-    static func blank(_ form: Form) -> SegLayout {
+    static func blank(_ form: Form, lanes: Lanes? = nil) -> SegLayout {
         var o = SegLayout(); o.flat = form.flat
-        let wide: CGFloat = switch form { case .page: measure; case .scroll: 62; case .sutra: Grid.sutra.pitch * 2; case .bound: Grid.bound.pitch }
+        let wide: CGFloat = switch form { case .page: measure; case .scroll: 62; case .sutra: Grid.sutra.pitch * 2; case .bound: Grid.bound.pitch; default: lanes?.pitch ?? 62 }
         o.size = form.flat ? 38 : min(wide * 0.76, 50); o.pitch = form.flat ? 56 : wide; o.width = wide; o.height = form.flat ? 56 : 240
         o.carets = [form.flat ? .zero : CGPoint(x: -wide / 2, y: 0)]
         return o
@@ -427,6 +431,13 @@ enum Layout {
             for (j, c) in l.carets.enumerated() where dot + 1 + lead + j < out.carets.count { out.carets[dot + 1 + lead + j] = CGPoint(x: c.x + dx, y: c.y + dy) }
         }
         return out
+    }
+
+    /// 羊皮抄本的段落号：每段开头一个，朱笔画的
+    static func pilcrow(_ size: CGFloat, _ pitch: CGFloat) -> PlacedGlyph? {
+        guard let u = Bundle.main.url(forResource: "pilcrow", withExtension: "png") else { return nil }
+        let s = size * 0.98, f = CTFontCreateWithName("Helvetica" as CFString, s, nil)
+        return PlacedGlyph(key: GlyphKey(font: "段落号", size: s, glyph: 0), font: f, x: size * 0.38, y: pitch / 2 - size * 0.02, char: 0, mid: CGPoint(x: s / 2, y: s / 2), picture: u, red: true)
     }
 
     /// 英文题目：一个词不拆开，排成几行大字，最长的词正好放得下；作者小字在下面
@@ -600,7 +611,9 @@ enum Layout {
     /// 像古书里的注：两行小字并排夹在正文的一栏里，先右后左（横排是先上后下），两行一样长，注完了正文接着往下写。
     /// from：从这一栏多低的地方接起；next 是正文从哪里接着写
     static func tuck(_ given: [Character], face: Face, style s: Style, from: CGFloat, flat: Bool) -> SegLayout {
-        let start = flat ? s.inset : 0, room = flat ? measure : s.bottom - s.top, q = min(s.size * 0.62, s.pitch * 0.46), gap = s.size * 0.2, half = min(q * 0.6, s.pitch * 0.24)
+        var start = flat ? s.inset : 0, room = flat ? measure : s.bottom - s.top, band = max(0, s.bands.lastIndex { $0.lowerBound <= from + 0.5 } ?? 0)
+        if !s.bands.isEmpty { start = s.bands[band].lowerBound; room = s.bands[band].upperBound }
+        let q = s.cells ? s.size * s.track * 0.46 : min(s.size * 0.62, s.pitch * 0.46), gap = s.size * 0.2, half = min(q * 0.6, s.pitch * 0.24)
         let chars = given.indices.map { i -> Character in given[i].isNewline ? " " : flat || given[i] == "’" && i > 0 && given[i - 1].isASCII && given[i - 1].isLetter ? given[i] : upright[given[i]] ?? given[i] }
         let pieces = shape(chars, face.font(q), face.latin), kinds = chars.map { kind($0) }, one = q * (flat ? 1.06 : 1.12)
         var out = SegLayout(); out.flat = flat; out.pitch = s.pitch; out.size = q
@@ -623,6 +636,8 @@ enum Layout {
         let long = bits.map { r in r.reduce(0) { $0 + wide[$1] } }
         var at = 0, col = 0, y = from > start ? from + gap : start
         out.carets = Array(repeating: .zero, count: chars.count + 1)
+        // 这一段写满了：绳下面还有就接着写，没有就换一行
+        func turn() { if band + 1 < s.bands.count { band += 1 } else { band = 0; col += 1 }; if !s.bands.isEmpty { start = s.bands[band].lowerBound; room = s.bands[band].upperBound }; y = start }
         func row(_ r: Range<Int>, _ side: CGFloat) {
             var v = y
             for b in r { for i in bits[b] {
@@ -641,7 +656,7 @@ enum Layout {
         }
         while at < bits.count {
             let left = room - y
-            if y > start, left < one * 1.02 { out.height = max(out.height, flat ? 0 : y); col += 1; y = start; continue }
+            if y > start, left < one * 1.02 { out.height = max(out.height, flat ? 0 : y); turn(); continue }
             // 剩下的够不够在这一栏里分成两行
             let all = long[at...].reduce(0, +); var m = at, sum: CGFloat = 0
             while m < bits.count, sum + long[m] / 2 < all / 2 || m == at { sum += long[m]; m += 1 }
@@ -651,11 +666,11 @@ enum Layout {
             } else {
                 func fill(_ a: Int) -> Int { var n = a, t: CGFloat = 0; while n < bits.count, t + long[n] <= left + 0.5 || n == a && y <= start { t += long[n]; n += 1 }; return n }
                 let a = fill(at)
-                if a == at { out.height = max(out.height, flat ? 0 : y); col += 1; y = start; continue }
+                if a == at { out.height = max(out.height, flat ? 0 : y); turn(); continue }
                 let b = fill(a)
                 row(at..<a, -1); row(a..<b, 1)
                 out.height = max(out.height, flat ? 0 : room); at = b
-                if at < bits.count { col += 1; y = start } else { y = room }
+                if at < bits.count { turn() } else { y = room }
             }
         }
         out.next = y + gap
@@ -674,12 +689,18 @@ enum Layout {
         let chars = given.indices.map { i -> Character in given[i] == "’" && i > 0 && given[i - 1].isASCII && given[i - 1].isLetter ? given[i] : Things.special(given[i]) ? "\u{2060}" : upright[given[i]] ?? given[i] }
         var out = SegLayout()
         out.pitch = s.pitch; out.size = s.size
-        let pieces = shape(chars, font, latin), kinds = given.indices.map { Things.special(given[$0]) ? kind(given[$0], bag) : kind(chars[$0]) }, room = s.bottom - s.top, one = s.size * s.track
+        let pieces = shape(chars, font, latin), kinds = given.indices.map { Things.special(given[$0]) ? kind(given[$0], bag) : kind(chars[$0]) }, one = s.size * s.track
+        var band = s.bands.lastIndex { $0.lowerBound <= from + 0.5 } ?? 0, room = s.bands.isEmpty ? s.bottom - s.top : s.bands[band].upperBound
+        let head = s.bands.first?.lowerBound ?? 0, tall = s.bottom - s.top
         out.carets.reserveCapacity(chars.count + 1)
         var col = 0, y = from, filled = false
         var cx: CGFloat { -(CGFloat(col) + 0.5) * s.pitch }
         func wide(_ i: Int) -> CGFloat { pieces[i].reduce(0) { $0 + $1.adv } }
-        func next() { out.height = max(out.height, y); col += 1; y = 0 }
+        func next() { out.height = max(out.height, y); col += 1; y = head; if !s.bands.isEmpty { band = 0; room = s.bands[0].upperBound } }
+        /// 写到绳跟前：跳过去接着写；到底了才换一行
+        func turn() { if band + 1 < s.bands.count { band += 1; y = s.bands[band].lowerBound; room = s.bands[band].upperBound } else { next() } }
+        var fresh: Bool { y <= (s.bands.isEmpty ? 0 : s.bands[band].lowerBound) }
+        var last: (x: CGFloat, y: CGFloat, hung: Int, ask: Bool)?          // 守格子的：前一个字的字心，标点挂在它旁边
 
         for (i, c) in chars.enumerated() {
             let k = kinds[i]
@@ -687,10 +708,13 @@ enum Layout {
             if k == .block, let bag, let n = Things.index(given[i]) {
                 // 图占整整几行的地方，后面的字照旧站在栏里
                 if y > 0 { next() }
-                let z = fit(bag.list[n], max(s.pitch * 2, 338), room, face ?? Multiverse.face("song")), rows = ((z.width + min(18, s.pitch * 0.4)) / s.pitch).rounded(.up), wide = rows * s.pitch
+                let most = s.leaf > 0 ? CGFloat(s.leaf) * s.pitch - (s.whole ? 0 : 16) : 338, z = fit(bag.list[n], s.leaf > 0 ? most : max(s.pitch * 2, 338), tall, face ?? Multiverse.face("song"))
+                let rows = s.whole ? CGFloat(s.leaf) : ((z.width + min(18, s.pitch * 0.4)) / s.pitch).rounded(.up), wide = rows * s.pitch
+                // 这一折（半开）剩的不够，挪到下一折
+                if s.leaf > 0, (s.phase + col) % s.leaf + Int(rows) > s.leaf { col += s.leaf - (s.phase + col) % s.leaf }
                 out.carets.append(CGPoint(x: cx, y: 0))
-                out.blocks.append(PlacedBlock(char: i, thing: n, rect: CGRect(x: -CGFloat(col) * s.pitch - wide + (wide - z.width) / 2, y: (room - z.height) * 0.42, width: z.width, height: z.height)))
-                out.height = max(out.height, room)
+                out.blocks.append(PlacedBlock(char: i, thing: n, rect: CGRect(x: -CGFloat(col) * s.pitch - wide + (wide - z.width) / 2, y: (tall - z.height) * 0.42, width: z.width, height: z.height)))
+                out.height = max(out.height, tall)
                 col += Int(rows) - 1; filled = true
                 continue
             }
@@ -707,18 +731,38 @@ enum Layout {
             case .side: h = wide(i)
             case .full: h = max(one, min(wide(i), s.size * widest) * 0.96)
             }
+            if s.cells {
+                switch k {
+                case .point, .mark, .open, .close: h = 0
+                case .full, .glyph: h = one
+                case .space: h = c == "　" ? one : s.size * 0.32
+                default: break
+                }
+                // 洋文占整数格：写完一个词，下一个字从新的一格起
+                if k == .full || k == .open || k == .glyph { y = (y / one - 0.02).rounded(.up) * one }
+                if k == .open, y + one > room + 0.5 { next() }
+            }
             if k == .side, i == 0 || kinds[i - 1] != .side {       // 一个洋文词不从中间折断
                 var n = h, j = i + 1
                 while j < chars.count, kinds[j] == .side { n += wide(j); j += 1 }
-                if y > 0, y + n > room, n <= room { next() }
+                if !fresh, y + n > room, n <= room - (s.bands.isEmpty ? 0 : s.bands[band].lowerBound) { turn() }
             }
             // 点号、问号和收尾的引号可以挂在行外；开头的引号不留在行尾
             // 中文和英文挨着，中间空一点
-            if latin != nil, y > 0, i > 0, (k == .side) != (kinds[i - 1] == .side), k == .full || kinds[i - 1] == .full { y += s.size * 0.14 }
-            if y > 0 {
-                if k == .open { if y + h + one > room + 0.5 { next() } }
-                else if ![.point, .mark, .close, .newline, .space, .silent, .note].contains(k), y + h > room + 0.5 { next() }
+            if latin != nil, !s.cells, !fresh, i > 0, (k == .side) != (kinds[i - 1] == .side), k == .full || kinds[i - 1] == .full { y += s.size * 0.14 }
+            if !fresh {
+                if s.cells, k == .open {} else if k == .open { if y + h + one > room + 0.5 { turn() } }
+                else if ![.point, .mark, .close, .newline, .space, .silent, .note].contains(k), y + h > room + 0.5 { turn() }
             }
+            if s.cells, [.point, .mark, .open, .close].contains(k) {
+                // 标点不占格：点号、收尾的引号在前一个字的右下角外面，开头的引号在后一个字的右上角
+                let open = k == .open, u = open ? (x: cx, y: y + one / 2, hung: 0, ask: false) : last ?? (x: cx, y: y - one / 2, hung: 0, ask: false), twice = !open && u.hung > 0 && !u.ask
+                out.carets.append(CGPoint(x: cx, y: open ? y : max(0, y - one * 0.3)))
+                hang(pieces[i], i, k, u.x + s.size * (twice ? 0.94 : open ? 0.72 : 0.66), open ? y + one * 0.14 : u.ask && u.hung > 0 ? u.y + s.size * 0.62 : u.y + s.size * (k == .close ? 0.46 : 0.4), &out)
+                if !open { last = (u.x, u.ask ? u.y + s.size * 0.2 : u.y, u.hung + 1, k == .mark) }
+                continue
+            }
+            if s.cells { last = (cx, y + h / 2, 0, false) }
             out.carets.append(CGPoint(x: cx, y: y))
             if k == .newline { next(); continue }
             if k == .note { if let g = mark(s.size, cx + s.size * 0.44, y + s.size * 0.06, i) { out.glyphs.append(g) } }
@@ -733,6 +777,15 @@ enum Layout {
         out.height = max(out.height, y)
         out.width = CGFloat(col + 1) * s.pitch
         return out
+    }
+
+    /// 点在字旁的标点：小一号，按墨迹自己的中心放
+    private static func hang(_ ps: [Piece], _ i: Int, _ k: Kind, _ x: CGFloat, _ y: CGFloat, _ out: inout SegLayout) {
+        for p in ps {
+            let fs = CTFontGetSize(p.font) * 0.62, f = CTFontCreateCopyWithAttributes(p.font, fs, nil, nil), name = CTFontCopyPostScriptName(p.font) as String, turned = k == .open || k == .close
+            var g = p.glyph; let r = CTFontGetBoundingRectsForGlyphs(f, .horizontal, &g, nil, 1)
+            out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: p.glyph, turned: turned, inked: true, thin: p.thin * 0.62), font: f, x: x, y: y, char: i, mid: CGPoint(x: r.midX, y: r.midY)))
+        }
     }
 
     private static func place(_ ps: [Piece], _ i: Int, _ k: Kind, _ cx: CGFloat, _ y: CGFloat, _ h: CGFloat, _ size: CGFloat, _ out: inout SegLayout) {

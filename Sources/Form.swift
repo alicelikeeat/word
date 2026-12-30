@@ -44,8 +44,12 @@ enum Form: String, CaseIterable, Identifiable {
     }
     /// 横着写，往下翻
     var flat: Bool { self == .page }
+    /// 只有横排，不能换横竖
+    var fixed: Bool { self == .page || self == .vellum }
     /// 往下翻的。册页竖着写，也往下翻
     var rolls: Bool { self == .page || self == .album }
+    /// 横过来是今人的改法，古时没有
+    var recast: Bool { self == .slips || self == .folds }
     /// 新添的四种只在「纸」里有；穿着主题的时候，先当成最近的一种老样子
     var plain: Form { switch self { case .slips, .folds, .album: .scroll; case .vellum: .page; default: self } }
     static let old: [Form] = [.scroll, .page, .sutra, .bound], new: [Form] = [.slips, .folds, .album, .vellum]
@@ -117,6 +121,8 @@ struct Universe: Codable, Hashable {
         try c.encode(u.face, forKey: .face); try c.encode(u.material, forKey: .material); try c.encodeIfPresent(u.form, forKey: .form); try c.encodeIfPresent(u.hand, forKey: .hand); try c.encodeIfPresent(u.skin, forKey: .skin)
         try c.encodeIfPresent(u.latin, forKey: .latin); try c.encodeIfPresent(u.plain, forKey: .plain); try c.encodeIfPresent(u.spot, forKey: .spot); try c.encodeIfPresent(u.gold, forKey: .gold); try c.encodeIfPresent(u.glass, forKey: .glass)
     }
+    /// 往下翻着读的
+    var rolls: Bool { shape.rolls }
     /// 本来是什么样子
     var base: Form { form.flatMap(Form.init) ?? .scroll }
     var shape: Form {

@@ -31,6 +31,23 @@ enum Photos {
         return texture(device, queue, buf, .r8Unorm, 1, i.width, i.height, 1)
     }
 
+    /// 带颜色的一张图（绳、册页头一开的画），透明的地方已经乘好
+    static func colour(_ u: URL, _ most: Int, _ device: MTLDevice, _ queue: MTLCommandQueue) -> MTLTexture? {
+        guard let s = CGImageSourceCreateWithURL(u as CFURL, nil),
+              let i = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: most] as CFDictionary) else { return nil }
+        let w = i.width, h = i.height; var p = [UInt8](repeating: 0, count: w * h * 4)
+        guard p.withUnsafeMutableBytes({ raw -> Bool in
+            guard let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h)); return true
+        }), let buf = device.makeBuffer(bytes: p, length: p.count) else { return nil }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: true)
+        d.usage = .shaderRead; d.storageMode = .private
+        guard let t = device.makeTexture(descriptor: d), let cb = queue.makeCommandBuffer(), let b = cb.makeBlitCommandEncoder() else { return nil }
+        b.copy(from: buf, sourceOffset: 0, sourceBytesPerRow: w * 4, sourceBytesPerImage: w * h * 4, sourceSize: MTLSize(width: w, height: h, depth: 1), to: t, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
+        b.generateMipmaps(for: t); b.endEncoding(); cb.commit()
+        return t
+    }
+
     private static func texture(_ device: MTLDevice, _ queue: MTLCommandQueue, _ buf: MTLBuffer, _ f: MTLPixelFormat, _ px: Int, _ w: Int, _ h: Int, _ n: Int) -> MTLTexture? {
         let d = MTLTextureDescriptor()
         d.textureType = .type2DArray; d.pixelFormat = f

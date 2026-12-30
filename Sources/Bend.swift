@@ -1,94 +1,85 @@
 import Foundation
 
 /// 纸是弯着的：简册两头卷起来，经折装一折折立起来，册页往上掀。这里算纸上一点在屏幕哪里，和反过来。
-/// 坐标都是屏幕上的点（宽 402、高 874），已经减掉滑过的距离。Bend.metal 里有一份一样的，改一处要两处一起改
-enum Bend: Equatable {
-    case flat
-    /// 简册。near、far：读的方向上，开头那一边、末尾那一边卷不卷（没有简的那边不卷）。across：横过来排，上下卷
-    case curl(near: Bool, far: Bool, across: Bool)
-    /// 经折装。at：滑到第几折，整数就是停在正中一折。across：上下折
-    case fold(at: CGFloat, across: Bool)
+/// 坐标是纸面上的点：竖着左右滑的从屏幕左边量起，别的从那一页的左边量起，都已经减掉滑过的距离；册页的点印在自己那半开上。
+/// Books.h 里有一份一样的，改一处要两处一起改
+struct Bend: Equatable {
+    enum Kind: Int { case flat, curl, curlAcross, fold, foldAcross, flip }
+    var kind = Kind.flat
+    /// 卷：开头那边、末尾那边卷不卷（1、0），弯的半径。折：屏幕正中（横排是折痕停的地方）是第几折，立起来多少，一折多宽。掀：掀了几分，从第几开掀起
+    var a: CGFloat = 0, b: CGFloat = 0, c: CGFloat = 0
+    /// 纸面看得见多宽
+    var wide: CGFloat = 402
 
     static let eye: CGFloat = 1500, leaf: CGFloat = 268
-    /// 横排的一折多高
-    static var high: CGFloat = 395
+    var packed: SIMD4<Float> { SIMD4(Float(kind.rawValue), Float(a), Float(b), Float(c)) }
 
-    // MARK: 简册
+    static func curl(near: Bool, far: Bool, across: Bool, wide: CGFloat, open: CGFloat = 1) -> Bend { Bend(kind: across ? .curlAcross : .curl, a: near ? 1 : 0, b: far ? 1 : 0, c: (across ? 70 : 78) * open, wide: wide) }
+    /// at：第几折，小数是拉到一半。立起来 1.2 度到 16.2 度
+    static func fold(at: CGFloat, part: CGFloat, size: CGFloat, across: Bool, wide: CGFloat, open: CGFloat = 1) -> Bend {
+        Bend(kind: across ? .foldAcross : .fold, a: at, b: (1.2 + 15 * sin(.pi * part)) * .pi / 180 * open, c: size, wide: wide)
+    }
+    /// 翻到第几开，小数是掀了几分
+    static func flip(_ at: CGFloat, wide: CGFloat) -> Bend { let n = (at + 0.0005).rounded(.down), f = at - n; return Bend(kind: .flip, a: f < 0.001 ? 0 : f, b: n, wide: wide) }
 
-    private static func radius(_ across: Bool) -> CGFloat { across ? 70 : 78 }
-    /// 离边 c 的地方转过了多少；到 1.45 就看不见了
-    static func turn(_ c: CGFloat, _ r: CGFloat) -> CGFloat { min(1.45, max(0, (r - c) / r)) }
-    private static func shrink(_ t: CGFloat, _ r: CGFloat) -> CGFloat { eye / (eye + 1.5 * r * (1 - cos(t))) }
-    /// 沿着读的方向的那一维。横排时 62 到 778 是整册
-    private static func rim(_ v: CGFloat, _ across: Bool) -> (lo: CGFloat, hi: CGFloat) { across ? (62, 778) : (0, 402) }
+    private func rim(_ v: CGFloat, _ across: Bool) -> (lo: CGFloat, hi: CGFloat) { across ? (62, 778) : (0, wide) }
+    private func shrink(_ t: CGFloat) -> CGFloat { Self.eye / (Self.eye + 1.5 * c * (1 - cos(t))) }
+    /// 折：这一点在第几折、离近的那道折痕多远（0 到 1）
+    private func part(_ p: CGPoint) -> (odd: Bool, away: CGFloat) {
+        let u = kind == .foldAcross ? a + (p.y - 88) / c : a + (wide / 2 - p.x) / c, n = u.rounded(.down), q = u - n, odd = Int(n) & 1 != 0
+        return (odd, odd ? 1 - q : q)
+    }
 
-    // MARK: 经折装
-
-    /// 立起来几分
-    static func lift(_ at: CGFloat) -> CGFloat { (1.2 + 15 * sin(.pi * (at - at.rounded(.down)))) * .pi / 180 }
-    /// 离近的那道折痕多远，0 到 1。n 是第几折，p 是在这一折里走了几分（往后读的方向）
-    static func away(_ n: Int, _ p: CGFloat) -> CGFloat { n % 2 == 0 ? p : 1 - p }
-
-    // MARK: 来回
-
-    /// 纸到屏幕
-    func out(_ p: CGPoint) -> CGPoint {
-        switch self {
-        case .flat: return p
-        case .curl(let near, let far, let across):
-            let r = Self.radius(across), v = across ? p.y : p.x, w = across ? p.x : p.y, e = Self.rim(v, across), mid: CGFloat = across ? 201 : 420
-            // 竖着读，开头在右；横着读，开头在上
-            let lo = across ? near : far, hi = across ? far : near
-            let a = v - e.lo, b = e.hi - v, low = a < b
-            guard low ? lo : hi else { return p }
-            let c = min(a, b); guard c < r else { return p }
-            let t = Self.turn(c, r), s = r * (1 - sin(t)), k = Self.shrink(t, r), v1 = low ? e.lo + s : e.hi - s, w1 = mid + (w - mid) * k
-            return across ? CGPoint(x: w1, y: v1) : CGPoint(x: v1, y: w1)
-        case .fold(let at, let across):
-            let t = Self.lift(at), (n, q) = part(p, at, across), k = Self.eye / (Self.eye + size(across) * sin(t) * Self.away(n, q))
-            if across { let c = 88 + size(true) / 2; return CGPoint(x: 201 + (p.x - 201) * k, y: c + (p.y - c) * cos(t)) }
-            return CGPoint(x: 201 + (p.x - 201) * cos(t), y: 437 + (p.y - 437) * k)
+    /// 纸到屏幕。leaf 是册页的第几个半开。seen：看不看得见（卷到背面、让别的半开盖住了）
+    func out(_ p: CGPoint, leaf: Int = 0) -> (p: CGPoint, seen: Bool) {
+        switch kind {
+        case .flat: return (p, true)
+        case .curl, .curlAcross:
+            let across = kind == .curlAcross, v = across ? p.y : p.x, w = across ? p.x : p.y, e = rim(v, across), mid: CGFloat = across ? 201 : Flip.seam, low = v - e.lo < e.hi - v, d = low ? v - e.lo : e.hi - v
+            guard (low == across ? a : b) > 0.5, c > 0.5 else { return (p, !across || d >= 0) }
+            guard d < c else { return (p, true) }
+            let t0 = (c - d) / c, t = min(1.45, t0), s = c * (1 - sin(t)), v1 = low ? e.lo + s : e.hi - s, w1 = mid + (w - mid) * shrink(t)
+            return (across ? CGPoint(x: w1, y: v1) : CGPoint(x: v1, y: w1), t0 <= 1.45)
+        case .fold, .foldAcross:
+            let z = Self.eye / (Self.eye + c * sin(b) * part(p).away)
+            if kind == .foldAcross { let m = 88 + c / 2; return (CGPoint(x: 201 + (p.x - 201) * z, y: m + (p.y - m) * cos(b)), true) }
+            return (CGPoint(x: wide / 2 + (p.x - wide / 2) * cos(b), y: 437 + (p.y - 437) * z), true)
+        case .flip:
+            let i = Int(b) * 2
+            guard a > 0.001, a < 0.999 else { return (p, leaf / 2 == (a > 0.5 ? i / 2 + 1 : i / 2)) }
+            if leaf == i || leaf == i + 3 { return (p, true) }
+            guard leaf == i + 1 && a < 0.498 || leaf == i + 2 && a > 0.502 else { return (p, false) }
+            let q = Flip.out(abs(p.y - Flip.seam), p.x - 201, a); return (CGPoint(x: 201 + q.x, y: Flip.seam + q.v), true)
         }
     }
     /// 屏幕到纸
-    func back(_ s: CGPoint) -> CGPoint {
-        switch self {
-        case .flat: return s
-        case .curl(let near, let far, let across):
-            let r = Self.radius(across), v = across ? s.y : s.x, w = across ? s.x : s.y, e = Self.rim(v, across), mid: CGFloat = across ? 201 : 420
-            let lo = across ? near : far, hi = across ? far : near, a = v - e.lo, b = e.hi - v, low = a < b
-            guard low ? lo : hi else { return s }
-            let d = min(a, b); guard d < r else { return s }
-            let t = min(1.45, asin(min(1, max(0, (r - d) / r)))), c = r - r * t, k = Self.shrink(t, r), v1 = low ? e.lo + c : e.hi - c, w1 = mid + (w - mid) / k
-            return across ? CGPoint(x: w1, y: v1) : CGPoint(x: v1, y: w1)
-        case .fold(let at, let across):
-            let t = Self.lift(at); var p = s
-            if across { let c = 88 + size(true) / 2; p.y = c + (s.y - c) / cos(t) } else { p.x = 201 + (s.x - 201) / cos(t) }
-            let (n, q) = part(p, at, across), k = Self.eye / (Self.eye + size(across) * sin(t) * Self.away(n, q))
-            if across { p.x = 201 + (s.x - 201) / k } else { p.y = 437 + (s.y - 437) / k }
-            return p
-        }
-    }
-    private func size(_ across: Bool) -> CGFloat { across ? Self.high : Self.leaf }
-    /// 这一点在第几折、走了几分
-    private func part(_ p: CGPoint, _ at: CGFloat, _ across: Bool) -> (Int, CGFloat) {
-        let u = across ? at + (p.y - 88) / Self.high : at + 0.5 + (201 - p.x) / Self.leaf, n = u.rounded(.down)
-        return (Int(n), u - n)
-    }
-    /// 压暗几分
-    func shade(_ s: CGPoint) -> CGFloat {
-        switch self {
-        case .flat: return 0
-        case .curl(let near, let far, let across):
-            let r = Self.radius(across), v = across ? s.y : s.x, e = Self.rim(v, across), low = v - e.lo < e.hi - v
-            guard low ? (across ? near : far) : (across ? far : near) else { return 0 }
-            return 0.42 * asin(min(1, max(0, (r - min(v - e.lo, e.hi - v)) / r)))
-        case .fold(let at, let across): return (part(back(s), at, across).0 % 2 == 0 ? 0.25 : 0.95) * sin(Self.lift(at))
+    func back(_ s: CGPoint) -> (p: CGPoint, leaf: Int) {
+        switch kind {
+        case .flat: return (s, 0)
+        case .curl, .curlAcross:
+            let across = kind == .curlAcross, v = across ? s.y : s.x, w = across ? s.x : s.y, e = rim(v, across), mid: CGFloat = across ? 201 : Flip.seam, low = v - e.lo < e.hi - v, d = low ? v - e.lo : e.hi - v
+            guard (low == across ? a : b) > 0.5, d < c, c > 0.5 else { return (s, 0) }
+            let t = min(1.45, asin(min(1, max(0, (c - d) / c)))), u = c - c * t, v1 = low ? e.lo + u : e.hi - u, w1 = mid + (w - mid) / shrink(t)
+            return (across ? CGPoint(x: w1, y: v1) : CGPoint(x: v1, y: w1), 0)
+        case .fold, .foldAcross:
+            var p = s
+            if kind == .foldAcross { let m = 88 + c / 2; p.y = m + (s.y - m) / cos(b) } else { p.x = wide / 2 + (s.x - wide / 2) / cos(b) }
+            let z = Self.eye / (Self.eye + c * sin(b) * part(p).away)
+            if kind == .foldAcross { p.x = 201 + (s.x - 201) / z } else { p.y = 437 + (s.y - 437) / z }
+            return (p, 0)
+        case .flip:
+            let i = Int(b) * 2, v = s.y - Flip.seam
+            guard a > 0.001, a < 0.999 else { return (s, (a > 0.5 ? i + 2 : i) + (v > 0 ? 1 : 0)) }
+            if (a < 0.5) == (v > 0), abs(a - 0.5) > 0.002 {
+                let q = Flip.back(v, s.x - 201, a)
+                if q.d >= 0, q.d <= (a < 0.5 ? 454 : Flip.seam), abs(q.x) <= wide / 2 { return (CGPoint(x: 201 + q.x, y: a < 0.5 ? Flip.seam + q.d : Flip.seam - q.d), a < 0.5 ? i + 1 : i + 2) }
+            }
+            return (s, v > 0 ? i + 3 : i)
         }
     }
 }
 
-/// 册页：一开两半，往上掀。d 是离折缝多远，f 是掀了几分
+/// 册页：一开两半，往上掀
 enum Flip {
     static let seam: CGFloat = 420
     /// 掀着的那半开上的一点（离折缝 d、离正中 x）到了屏幕哪里；正的在折缝下面
@@ -96,9 +87,9 @@ enum Flip {
     static func back(_ v: CGFloat, _ x: CGFloat, _ f: CGFloat) -> (d: CGFloat, x: CGFloat) { let a = .pi * f, d = Bend.eye * v / (Bend.eye * cos(a) + v * sin(a)); return (d, x * (Bend.eye - d * sin(a)) / Bend.eye) }
 }
 
-/// 经折装滑到第几折：头一折靠着屏幕右边，往后每一折停在正中
+/// 经折装滑到第几折：头一折靠着屏幕右边，往后每一折停在正中。wide 是看得见多宽
 enum Folds {
-    static let lead: CGFloat = 201
-    static func at(_ off: CGFloat) -> CGFloat { off < lead ? off / lead : 1 + (off - lead) / Bend.leaf }
-    static func off(_ at: CGFloat) -> CGFloat { at < 1 ? at * lead : lead + (at - 1) * Bend.leaf }
+    static func lead(_ wide: CGFloat) -> CGFloat { max(1, Bend.leaf * 1.5 - wide / 2) }
+    static func at(_ off: CGFloat, _ wide: CGFloat) -> CGFloat { let l = lead(wide); return off < l ? off / l : 1 + (off - l) / Bend.leaf }
+    static func off(_ at: CGFloat, _ wide: CGFloat) -> CGFloat { let l = lead(wide); return at < 1 ? at * l : l + (at - 1) * Bend.leaf }
 }

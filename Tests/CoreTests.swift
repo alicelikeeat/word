@@ -40,17 +40,24 @@ final class CoreTests: XCTestCase {
 
     /// 弯着的纸：纸到屏幕再回来，还是那一点；停住的时候几乎是平的
     func testBendGoesThereAndBack() {
-        let bends: [Bend] = [.curl(near: true, far: true, across: false), .curl(near: false, far: true, across: false), .curl(near: true, far: true, across: true)] + [0, 0.1, 0.5, 0.93, 3, 3.4, 8.75].flatMap { [.fold(at: $0, across: false), .fold(at: $0, across: true)] }
+        let bends: [Bend] = [.curl(near: true, far: true, across: false, wide: 402), .curl(near: false, far: true, across: false, wide: 402), .curl(near: true, far: true, across: true, wide: 402)]
+            + [0.75, 1.5, 1.6, 2.5, 3.2, 8.75].flatMap { u in [0, 0.1, 0.5, 0.93].flatMap { [Bend.fold(at: u, part: $0, size: 268, across: false, wide: 402), .fold(at: u, part: $0, size: 395, across: true, wide: 402)] } }
+            + [0, 2, 2.1, 2.3, 2.45, 2.55, 2.8, 2.95].map { Bend.flip($0, wide: 402) }
         for b in bends { for x in stride(from: CGFloat(4), through: 398, by: 9.7) { for y in stride(from: CGFloat(70), through: 770, by: 23.3) {
-            let s = CGPoint(x: x, y: y), p = b.back(s), q = b.out(p)
-            XCTAssertEqual(q.x, x, accuracy: 0.5, "\(b) \(s)"); XCTAssertEqual(q.y, y, accuracy: 0.5, "\(b) \(s)"); XCTAssertGreaterThanOrEqual(b.shade(s), 0)
+            let s = CGPoint(x: x, y: y), p = b.back(s), q = b.out(p.p, leaf: p.leaf)
+            XCTAssertTrue(q.seen, "\(b) \(s)"); XCTAssertEqual(q.p.x, x, accuracy: 0.5, "\(b) \(s)"); XCTAssertEqual(q.p.y, y, accuracy: 0.5, "\(b) \(s)")
         } } }
         // 没有简的那一边不弯
-        XCTAssertEqual(Bend.curl(near: false, far: true, across: false).out(CGPoint(x: 390, y: 100)), CGPoint(x: 390, y: 100))
-        // 停在整折：离得不到半点到几点，折痕接得上
-        for i in 1...4 { let b = Bend.fold(at: 2.5, across: false), x = 201 + (2.5 + 0.5 - CGFloat(i)) * 268; let l = b.out(CGPoint(x: x - 0.01, y: 130)), r = b.out(CGPoint(x: x + 0.01, y: 130)); XCTAssertEqual(l.y, r.y, accuracy: 0.1, "第 \(i) 道折痕断开了") }
+        XCTAssertEqual(Bend.curl(near: false, far: true, across: false, wide: 402).out(CGPoint(x: 390, y: 100)).p, CGPoint(x: 390, y: 100))
+        // 折痕接得上
+        for i in 1...4 { let b = Bend.fold(at: 3.0, part: 0.5, size: 268, across: false, wide: 402), x = 201 + (3.0 - CGFloat(i)) * 268; let l = b.out(CGPoint(x: x - 0.01, y: 130)).p, r = b.out(CGPoint(x: x + 0.01, y: 130)).p; XCTAssertEqual(l.y, r.y, accuracy: 0.1, "第 \(i) 道折痕断开了") }
         for f in [0.1, 0.3, 0.45, 0.55, 0.8] as [CGFloat] { for d in stride(from: CGFloat(5), through: 358, by: 31) { let s = Flip.out(d, -120, f), p = Flip.back(s.v, s.x, f); XCTAssertEqual(p.d, d, accuracy: 0.01); XCTAssertEqual(p.x, -120, accuracy: 0.01); XCTAssertEqual(s.v > 0, f < 0.5) } }
-        for u in stride(from: CGFloat(0), through: 5, by: 0.13) { XCTAssertEqual(Folds.at(Folds.off(u)), u, accuracy: 0.0001) }
+        for w in [402, 440] as [CGFloat] { for u in stride(from: CGFloat(0), through: 5, by: 0.13) { XCTAssertEqual(Folds.at(Folds.off(u, w), w), u, accuracy: 0.0001) } }
+        // 停在整折，那一折正好在正中
+        XCTAssertEqual((Folds.off(3, 402) + 201) / 268, 3.5, accuracy: 0.0001)
+        // 掀着的时候，盖住了的半开看不见
+        XCTAssertFalse(Bend.flip(1.2, wide: 402).out(CGPoint(x: 100, y: 200), leaf: 4).seen); XCTAssertTrue(Bend.flip(1.2, wide: 402).out(CGPoint(x: 100, y: 500), leaf: 5).seen)
+
     }
 
     /// 批注记在旁边：原文不动，前后改字、排版、拆开合上、存了再读，都还指着原来那句

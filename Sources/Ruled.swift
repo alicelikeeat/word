@@ -108,7 +108,8 @@ struct Ruled: Hashable {
         }
     }
     /// 这张纸上用什么颜色的线。原来配的纸、纯白、纯黑照定好的；别的纸先挑一组，再把浓淡调到看得见又不吵眼
-    func ink(on m: Material) -> Ink {
+    func ink(on m: Material) -> Ink { Self.ink(form, on: m) }
+    static func ink(_ form: Form, on m: Material) -> Ink {
         if m.id == form.dress.material { return Self.set(form, 0) }
         if m.pure { return Self.set(form, m.dark ? 2 : 1) }
         let i = Self.set(form, m.dark ? 2 : form == .sutra ? 1 : 0)
@@ -133,11 +134,17 @@ struct Ruled: Hashable {
     static func shows(_ n: String, _ f: Form, _ d: UserDefaults = .standard) -> Bool { d.object(forKey: key(n, f)) as? Bool ?? true }
     static func show(_ n: String, _ f: Form, _ on: Bool, _ d: UserDefaults = .standard) { d.set(on, forKey: key(n, f)) }
 
+    /// 竖排的新样子交给显卡的那两格
+    static func packed(_ f: Form, pitch: CGFloat, on m: Material) -> [SIMD4<Float>] {
+        let i = ink(f, on: m), kind = Float(Form.allCases.firstIndex(of: f) ?? 0) + 1
+        return [SIMD4(0, Float(pitch), 0, kind), SIMD4(i.line.w, i.rim.w, hex(i.line), hex(i.rim))]
+    }
+    private static func hex(_ c: SIMD4<Float>) -> Float { Float((Int(c.x * 255 + 0.5) << 16) | (Int(c.y * 255 + 0.5) << 8) | Int(c.z * 255 + 0.5)) }
+
     /// 交给显卡的两格：头一行多高、行高、框的下沿、哪一种；格线和边框的浓淡、颜色
     func packed(first: CGFloat, low: CGFloat, on m: Material) -> [SIMD4<Float>] {
         let i = ink(on: m), kind = Float(Form.allCases.firstIndex(of: form) ?? 0) + 1
-        func hex(_ c: SIMD4<Float>) -> Float { Float((Int(c.x * 255 + 0.5) << 16) | (Int(c.y * 255 + 0.5) << 8) | Int(c.z * 255 + 0.5)) }
-        return [SIMD4(Float(first), Float(pitch), Float(low), kind), SIMD4(Self.shows("格线", form) ? i.line.w : 0, Self.shows("边框", form) ? i.rim.w : 0, hex(i.line), hex(i.rim))]
+        return [SIMD4(Float(first), Float(pitch), Float(low), kind), SIMD4(Self.shows("格线", form) ? i.line.w : 0, Self.shows("边框", form) ? i.rim.w : 0, Self.hex(i.line), Self.hex(i.rim))]
     }
 }
 
@@ -171,11 +178,13 @@ struct RuleRow: View {
     @State private var rim = true
     var body: some View {
         let f = desk.universe.base
-        HStack(spacing: 0) {
+        if f != .slips, f != .album { HStack(spacing: 0) {
             Text(desk.universe.shape.flat ? "横排" : "横过来时").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.7)).padding(.horizontal, 16)
-            pick("格线", $line, f); pick(f == .page ? "竖线" : f == .scroll ? "界线" : "边框", $rim, f, "边框")
+            if f != .folds { pick("格线", $line, f) }
+            pick(f == .page ? "竖线" : f == .scroll ? "界线" : "边框", $rim, f, "边框")
             Spacer(minLength: 0)
-        }.onAppear { line = Ruled.shows("格线", f); rim = Ruled.shows("边框", f) }
+        } }
+        Color.clear.frame(height: 0).onAppear { line = Ruled.shows("格线", f); rim = Ruled.shows("边框", f) }
     }
     private func pick(_ s: String, _ on: Binding<Bool>, _ f: Form, _ key: String? = nil) -> some View {
         Button { on.wrappedValue.toggle(); Ruled.show(key ?? s, f, on.wrappedValue); desk.view.wake() } label: {

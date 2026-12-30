@@ -433,7 +433,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));
         if (more) {
             bool album = r[3].w > 6.5 && r[3].w < 7.5; if (album && on.across > .5 && !pure(q)) {} else if (album && !pure(q)) v *= float3(1.03, 1.05, 1.05);          // 托纸比画心浅一点
-            float4 pic = float4(0.); if (album && spot.leaf == 1 && r[6].w > .5) { constexpr sampler ps(filter::linear, mip_filter::linear, address::clamp_to_edge); float2 z = float2(art.get_width(), art.get_height()), a = float2(362., 349.); float j = max(a.x / z.x, a.y / z.y); float2 w = a / j / z; pic = float4(art.sample(ps, (1. - w) * float2(.45, .8) + w * (flat - float2(20., 429.)) / a, level(max(0., -log2(j * k * px)))).rgb, 1.); }
+            float4 pic = float4(0.); if (album && spot.leaf == 1 && r[6].x > .5) { constexpr sampler ps(filter::linear, mip_filter::linear, address::clamp_to_edge); float2 z = float2(art.get_width(), art.get_height()), a = float2(362., 349.); float j = max(a.x / z.x, a.y / z.y); float2 w = a / j / z; pic = float4(art.sample(ps, (1. - w) * float2(.45, .8) + w * (flat - float2(20., 429.)) / a, level(max(0., -log2(j * k * px)))).rgb, 1.); }
             v = dressed(v, flat, on, r, h + 6, pure(q), spot.dim, k * px, pic, u);
         } else if (r[1].z > 1.5) v = rules(v, lp, r, dark, pure(q), h[5].w < -.5 && h[5].w > -1.5, k * px, u);
         else if (r[3].w > .5) v = ruled(v, lp, lp.y - r[1].w, r, h + 6, k * px, u);

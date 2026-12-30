@@ -472,17 +472,18 @@ struct UniversePanel: View {
     private var all: some View {
         let now = Multiverse.material(desk.universe.material)
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 0) {
-                ForEach(Form.allCases) { f in
-                    let on = desk.universe.shape == f
+            // 新添的四种只在「纸」里有
+            VStack(spacing: 2) { ForEach(desk.theme.kind == .paper ? [Form.old, Form.new] : [Form.old], id: \.self) { row in HStack(spacing: 0) {
+                ForEach(row) { f in
+                    let on = (desk.theme.kind == .paper ? desk.universe.base : desk.universe.shape) == f
                     Button { desk.wear(form: f) } label: {
-                        Text(f.name).font(Kit.font(18)).foregroundStyle(on ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 40)
+                        Text(f.name).font(Kit.font(18)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(on ? Kit.red : Kit.ink).frame(maxWidth: .infinity).frame(height: 40)
                             .overlay(alignment: .bottom) { Rectangle().fill(Kit.line.opacity(on ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 14) }
                             .contentShape(.rect)
                     }
                     .buttonStyle(Press()).accessibilityIdentifier("样子-\(f.id)")
                 }
-            }.padding(.horizontal, 8)
+            } } }.padding(.horizontal, 8)
             // 矮的手机放不下整张，中间这一截就能上下滑；「就这样」总在底下
             ViewThatFits(in: .vertical) { middle(now); ScrollView(.vertical) { middle(now) } }
             foot
@@ -494,7 +495,7 @@ struct UniversePanel: View {
         VStack(alignment: .leading, spacing: 12) {
             ThemeRow(desk: desk)
             if desk.theme.kind == .paper { RuleRow(desk: desk).id(desk.universe.base) }
-            Text(desk.universe.shape.hint).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
+            Text((desk.theme.kind == .paper ? desk.universe.base : desk.universe.shape).hint + (desk.theme.kind == .paper && desk.universe.base.recast ? "。横排是今人的改法" : "")).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(desk.materials.filter { !$0.own && (!$0.themed || $0.id == now.id) }) { piece($0, now) }

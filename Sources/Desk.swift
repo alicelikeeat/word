@@ -53,7 +53,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 沉浸时竖排的卷子横过来排，上下滑着读。选过就记住
     private(set) var across = UserDefaults.standard.bool(forKey: "across") && !ProcessInfo.processInfo.arguments.contains("-fresh")
     /// 眼前这一卷本来是竖的，才有横竖可换
-    var turnable: Bool { !universe.base.flat }
+    var turnable: Bool { !universe.base.fixed }
     func flip() {
         across.toggle(); UserDefaults.standard.set(across, forKey: "across")
         lay(); buzz(); save()
@@ -61,13 +61,13 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 照现在的选择排眼前这一卷。换了排法，还停在原来读到的那个字
     private func lay() {
         guard opened, let i = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
-        let want = calm && across && !paper.streams[i].universe.base.flat, id = paper.streams[i].id
+        let want = calm && across && !paper.streams[i].universe.base.fixed, id = paper.streams[i].id
         guard paper.streams.contains(where: \.universe.lying) || want, paper.streams[i].universe.lying != want else { return }
         endNoting(); stopWriting()
         hold(id) {
             for j in paper.streams.indices { paper.streams[j].universe.lying = j == i && want }
             universe = paper.streams[i].universe
-            if !universe.shape.flat { fold(i) }
+            if !universe.rolls { fold(i) }
         }
     }
     /// 竖着排只摊开一页：别的先存好，收起来
@@ -101,9 +101,12 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 滑杆按下去的时候读到哪个字
     @ObservationIgnored private var mark: UInt32?
     func sizing(_ on: Bool) { mark = on ? word(view.current) : nil }
+    /// 上回停在哪个字上、停在哪里
+    @ObservationIgnored private var stuck: (id: Int, at: CGPoint, key: UInt32?)?
     /// 换个排法重排，还停在原来读到的那个字
     private func hold(_ id: Int, _ kept: UInt32? = nil, _ change: () -> Void) {
-        let key = kept ?? word(id)
+        // 没滑动过，就还是上回停的那个字：来回换样子不会越换越往前
+        let key = kept ?? (stuck.map { $0.id == id && $0.at == CGPoint(x: view.off[id] ?? 0, y: view.down[id] ?? 0) } == true ? stuck!.key : word(id))
         if let key, let w = paper.whereIs(key), let (s, g) = paper.find(w.seg), paper.streams[s].book != nil { paper.streams[s].page = paper.streams[s].segs[g].page }
         change()
         refresh(animated: false)
@@ -113,8 +116,9 @@ final class Desk: NSObject, UITextViewDelegate {
             return CGPoint(x: b.x + c.x, y: b.y + c.y)
         }
         // 停的地方靠近这一页的末尾，后面还没接上，先接上再停
-        if let p = spot(), let s = view.board.scroll(id), s.form.flat, s.after, p.y - 70 > s.height - Layout.height { view.land(down: p.y - 70, id); for _ in 0..<4 { if !unroll(rush: true) { break } } }
+        if let p = spot(), let s = view.board.scroll(id), s.rolls, s.after, p.y - 70 > s.height - Layout.height { view.land(down: p.y - 70, id); for _ in 0..<4 { if !unroll(rush: true) { break } } }
         view.stay(at: spot(), in: id)
+        stuck = (id, CGPoint(x: view.off[id] ?? 0, y: view.down[id] ?? 0), key)
     }
     /// 眼前读到的那个字。还在开头就是空的
     private func word(_ id: Int) -> UInt32? {
@@ -132,7 +136,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 横排的书一章连着一章：离边上还有两三屏就把下一页备好接上，离得远的收起来。每画一张叫一次；还有活没干完就回答 true
     func unroll(rush: Bool) -> Bool {
-        guard opened, arrival == nil, let s = paper.streams.firstIndex(where: { $0.id == view.current }), let b = paper.streams[s].book, paper.streams[s].universe.shape.flat, let sc = view.here else { coming = nil; return false }
+        guard opened, arrival == nil, let s = paper.streams.firstIndex(where: { $0.id == view.current }), let b = paper.streams[s].book, paper.streams[s].universe.rolls, let sc = view.here else { coming = nil; return false }
         let h = Layout.height, d = view.down[sc.id] ?? 0, now = paper.streams[s].sheets
         if let p = sc.sheet(at: d + h * 0.4)?.page, p != paper.streams[s].page { paper.streams[s].page = p; footnote = nil; syncUniverse(); translateHere() }
         // 手上正写着、圈着的时候，上面不动
@@ -183,7 +187,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 停在眼前这一页往下 y 的地方；后面几页要先接上，不然够不着
     private func settle(_ s: Int, at y: CGFloat) {
         let id = paper.streams[s].id, n = paper.streams[s].page
-        guard paper.streams[s].universe.shape.flat, paper.streams[s].book != nil else { return }
+        guard paper.streams[s].universe.rolls, paper.streams[s].book != nil else { return }
         for _ in 0..<5 { view.land(down: (view.start(id, n) ?? 0) + y, id); if !unroll(rush: true) { break } }
         view.land(id, x: 0, y: (view.start(id, n) ?? 0) + y, end: false)
         rebuild()
@@ -308,7 +312,7 @@ final class Desk: NSObject, UITextViewDelegate {
         opened = true
         if UserDefaults.standard.bool(forKey: "calm"), across, !ProcessInfo.processInfo.arguments.contains("-fresh"), !paper.streams.isEmpty {
             let i = min(max(0, start), paper.streams.count - 1)          // 上次是横着读的，存下的位置也是横着量的
-            paper.streams[i].universe.lying = !paper.streams[i].universe.base.flat
+            paper.streams[i].universe.lying = !paper.streams[i].universe.base.fixed
         }
         view.stock(PaperView.stuff(paper), wait: true)
         // 0.23 起横排有了格子，一章的长短变了：旧版存下的位置照旧的排法量，找到那个字再换
@@ -780,7 +784,7 @@ final class Desk: NSObject, UITextViewDelegate {
             }
             // 念到摊开的末尾了
             guard paper.streams[s].book != nil, let last = paper.streams[s].sheets.last, last + 1 < paper.streams[s].pages else { return nil }
-            if paper.streams[s].universe.shape.flat {
+            if paper.streams[s].universe.rolls {
                 let was = paper.streams[s].sheets.upperBound; for _ in 0..<3 { _ = unroll(rush: true); if paper.streams.indices.contains(s), paper.streams[s].sheets.upperBound > was { break } }
                 if paper.streams[s].sheets.upperBound > was { continue }
             }
@@ -938,7 +942,7 @@ final class Desk: NSObject, UITextViewDelegate {
         pen.selectedRange = NSRange(location: String(sg.chars[..<at]).utf16.count, length: 0)
         if !pen.isFirstResponder { took = Date(); pen.becomeFirstResponder() }
         // 头一次写在书后面：把画的空水面展开到眼前
-        if sg.chars.isEmpty, let b = view.board.box(seg), let sc = view.board.scroll(b.stream), !sc.form.flat, sc.tail > 30, abs(sc.tail + b.x) < 1 { view.read(sc.id, at: sc.tail - (sc.form == .scroll ? 26 : 112)) }
+        if sg.chars.isEmpty, let b = view.board.box(seg), let sc = view.board.scroll(b.stream), !sc.rolls, sc.tail > 30, abs(sc.tail + b.x) < 1 { view.read(sc.id, at: sc.tail - (sc.form == .scroll ? 26 : 112)) }
         moveCaret()
     }
 
@@ -1108,10 +1112,20 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 换一种样子：先配上最合适的字和纸，之后还能各自换
     func wear(form: Form) {
-        guard form != universe.shape else { return }
-        let gold = universe.gold, glass = universe.glass; universe = form.dress; universe.gold = gold; universe.glass = glass; if let l = look { universe.dress(l.picks, body: l.body, glass: l.glass) }
-        dress()
-        view.read(view.current, at: 0)
+        guard form != (look == nil ? universe.base : universe.shape), let s = paper.streams.firstIndex(where: { $0.id == view.current }) else { return }
+        // 新样子配的底可能还没进显存，备好了再换
+        let id = view.current
+        view.stock([form.dress.material] + PaperView.stuff(paper)) { [weak self] in
+            guard let self, self.view.current == id, self.paper.streams.indices.contains(s) else { return }
+            self.hold(id) {
+                let u = self.universe; self.universe = form.dress; self.universe.gold = u.gold; self.universe.glass = u.glass; if let l = self.look { self.universe.dress(l.picks, body: l.body, glass: l.glass) }
+                self.universe.lying = self.calm && self.across && !form.fixed
+                self.paper.streams[s].universe = self.universe; self.coming = nil; self.view.cool(); self.view.acting = id
+                if !self.universe.rolls { self.fold(s) }
+            }
+            if self.penSeg != nil { self.moveCaret() }
+            self.buzz(); self.save()
+        }
     }
 
     /// 单换英文；空的就跟着中文字体配
@@ -1281,7 +1295,7 @@ final class Desk: NSObject, UITextViewDelegate {
 
     private func dress() {
         if let l = look { universe.claim(l.picks, body: l.body, glass: l.glass) }
-        if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { let old = paper.streams[s].universe; if old.skin != universe.skin || old.material != universe.material { view.acting = view.current }; paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.shape.flat { fold(s) } }
+        if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { let old = paper.streams[s].universe; if old.skin != universe.skin || old.material != universe.material { view.acting = view.current }; paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.rolls { fold(s) } }
         refresh(animated: false)      // 换了字体整页重排，字直接就位，不满屏乱飞
         if penSeg != nil { moveCaret() }
         buzz(); save()
@@ -1593,7 +1607,7 @@ final class Desk: NSObject, UITextViewDelegate {
         stopWriting(); clearChoice(); tidied = nil
         guard let s = paper.streams.firstIndex(where: { $0.id == view.current }), let b = paper.streams[s].book, n >= 0, n < paper.streams[s].pages else { return }
         // 已经连在纸上的，直接滑过去
-        if paper.streams[s].universe.shape.flat, view.start(view.current, n) != nil {
+        if paper.streams[s].universe.rolls, view.start(view.current, n) != nil {
             paper.streams[s].page = n
             settle(s, at: 0); paper.streams[s].page = n
             syncUniverse(); buzz(); save(); return translateHere()
@@ -1745,7 +1759,7 @@ final class Desk: NSObject, UITextViewDelegate {
     @ObservationIgnored private var steered = (id: -1, flat: false, at: CGFloat(0), run: CGFloat(0))
     private func steer() {
         guard !far, !writing, let sc = view.here else { return }
-        let flat = sc.form.flat, at = (flat ? view.down[sc.id] : view.off[sc.id]) ?? 0
+        let flat = sc.rolls, at = (flat ? view.down[sc.id] : view.off[sc.id]) ?? 0
         guard steered.id == sc.id, steered.flat == flat else { steered = (sc.id, flat, at, 0); tuck(false); return }
         let d = at - steered.at; steered.at = at
         guard abs(d) < 600 else { return }                 // 跳过去的不算滑
@@ -1766,7 +1780,7 @@ final class Desk: NSObject, UITextViewDelegate {
     var shaded: Bool { picking || contents || taking || noting != nil || arrival != nil }
     private func gild() {
         guard !far, let i = paper.streams.firstIndex(where: { $0.id == view.current }), let sc = view.here else { return }
-        let off = Double(abs(view.off[view.current] ?? 0)), long = max(1, Double(sc.form.flat ? sc.height : sc.length)), part = min(1, off / long), st = paper.streams[i]
+        let off = Double(abs(view.off[view.current] ?? 0)), long = max(1, Double(sc.rolls ? sc.height : sc.length)), part = min(1, off / long), st = paper.streams[i]
         var g = part
         if let b = book, st.book == b.id, b.pages.count > 1 { g = (Double(st.page ?? 0) + part) / Double(b.pages.count) }
         if abs(g - gone) > 0.004 { gone = g }
