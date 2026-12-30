@@ -919,6 +919,42 @@ final class WordUITests: XCTestCase {
         app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(6); right(0, "重开"); shot("c7-重开")
     }
 
+    /// 两千来页的一本书翻到很靠后，平时的界面里滑一下停住，一章接一章：停下来的还是该画的字；点一下选中、拷出去的是原文；重开也是
+    func testFar() {
+        continueAfterFailure = true
+        let dir = Self.books + "../Crowd/ab-挤", glyphs = Array(Set((1...4).compactMap { try? String(contentsOfFile: dir + "\($0).原文", encoding: .utf8) }.joined().filter { $0.isLetter && !$0.isASCII })).sorted()
+        // 四百章，一章两千五百字，字都是常用的那几千个；每回造出来都一样
+        var seed: UInt64 = 20261230, text = ""
+        func roll(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 33) % UInt64(n)) }
+        for c in 1...400 {
+            text += "第\(c)章\n"; var n = 0
+            while n < 2500 { let k = 30 + roll(90); for i in 0..<k { text.append(glyphs[roll(glyphs.count)]); if i % 17 == 16 { text += "，" } }; text += "。\n"; n += k; if c == 371, n > 600, n < 760 { text += "雪夜青灯读到此处。\n" } }
+        }
+        let file = NSTemporaryDirectory() + "很长的一本.txt"; try? text.write(toFile: file, atomically: true, encoding: .utf8); print("乱码 样书", glyphs.count, text.count)
+        func right(_ at: String) {
+            sleep(2); let c = probe[18].components(separatedBy: ",").map { Int($0) ?? -1 }; print("乱码", at, app.staticTexts["页码"].exists ? app.staticTexts["页码"].label : "", c, probe)
+            XCTAssertEqual(c[0], 0, "\(at)：有字画成了别的字"); XCTAssertEqual(c[1], 0, "\(at)：中途画错过"); if c.count > 5 { XCTAssertEqual(c[5], 0, "\(at)：眼前有字是糊的或者没画") }
+        }
+        func whole(_ at: String) { let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.filter { $0.frame.intersects(app.frame) }.map(\.label); XCTAssertFalse(l.isEmpty, at); for x in l { XCTAssertTrue(text.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") } }
+        for (i, f) in [dir + "1.epub", dir + "2.epub", file].enumerated() {
+            app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", f]; app.launch()
+            let put = app.buttons.matching(NSPredicate(format: "label IN {'排好放进去', '放进去'}")).firstMatch
+            if !put.waitForExistence(timeout: 240) { shot("d0-没放进去"); XCTFail("第\(i + 1)本没打开"); return }
+            sleep(1); put.tap(); sleep(i == 2 ? 12 : 4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+            app.buttons["宇宙"].tap(); sleep(2); if i == 2 { find(app.buttons["材质-white"], "材质-"); app.buttons["材质-white"].tap(); sleep(1) }
+            app.buttons["字路-\(["行书", "楷书", "印刷"][i])"].tap(); sleep(1); let b = app.buttons["字体-\(["lanting", "duobao", "song"][i])"]; find(b, "字体-"); b.tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+        }
+        right("长书 开头"); app.buttons["目录"].tap(); sleep(3); app.buttons["分页-搜全书"].tap(); sleep(2)
+        let q = app.textFields["搜什么"]; XCTAssertTrue(q.waitForExistence(timeout: 20)); if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { q.tap(); sleep(2) }; app.typeText("青灯读到")
+        let hit = app.buttons.matching(identifier: "搜到的").firstMatch; XCTAssertTrue(hit.waitForExistence(timeout: 90), "没搜到"); hit.tap(); sleep(5); right("翻到靠后"); whole("翻到靠后"); shot("d1-靠后")
+        for n in 1...18 { swipe(at(0.5, 0.78), at(0.5, n % 3 == 0 ? 0.55 : 0.22)); right("滑停\(n)"); if n % 6 == 0 { whole("滑停\(n)"); shot("d2-滑停\(n)") } }
+        for n in 1...4 { swipe(at(0.5, 0.25), at(0.5, 0.75)); right("往回\(n)") }
+        // 点一下选中：重摆以后还是对的字，拷出去的是原文
+        at(0.4, 0.42).tap(); sleep(3); shot("d3-选中"); right("选中"); if choose("整句") { sleep(1) }; UIPasteboard.general.string = ""; if choose("拷贝") || choose("Copy") { sleep(1); let got = UIPasteboard.general.string ?? ""; print("乱码 拷出来", got.prefix(30)); XCTAssertGreaterThan(got.count, 1); XCTAssertTrue(text.contains(got.trimmingCharacters(in: .whitespacesAndNewlines)), "拷出来的不是原文 \(got.prefix(30))") } else { XCTFail("没有拷贝") }
+        right("拷完"); app.terminate()
+        app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 90)); sleep(6); right("重开"); shot("d4-重开"); swipe(at(0.5, 0.78), at(0.5, 0.3)); right("重开再滑"); shot("d5-重开再滑")
+    }
+
     /// 三家体：选了就出三角形，拖着红点纸上的字跟着变；三个角、正中、四种样子、金的墨的都看一眼；重开还记得
     func testSanjia() {
         let tri = app.descendants(matching: .any).matching(identifier: "三角").firstMatch
