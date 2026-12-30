@@ -111,6 +111,10 @@ struct Material: Identifiable {
     /// 沉浸时角上的印换成什么颜色；空的就是红印，看得清
     var faint: Color? { dark ? Color(white: 0.95) : Maker.contrast(SIMD3(0.66, 0.20, 0.14), base) < 3.1 ? Color(red: 0.15, green: 0.13, blue: 0.12) : nil }
 
+    /// 面板里的一句话：这种纸有什么不一样
+    var hint: String? {
+        ["xuan-raw": "吸水，墨往外洇，大字好看", "xuan-sized": "刷过胶矾，字边最利，适合长读", "tiger": "染过色，满纸淡淡的云斑", "yellow-waxed": "唐人写经的黄纸，墨浮在面上", "letter": "先印了淡画，适合信和诗"][id]
+    }
     /// 面板里的一句出处
     var credit: String {
         if own { return "\(work.isEmpty ? "自己的材质" : work)，\(holder.isEmpty ? "只在这部手机里" : holder)" }

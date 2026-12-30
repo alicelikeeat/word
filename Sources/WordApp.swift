@@ -526,7 +526,7 @@ struct UniversePanel: View {
                 .onChange(of: desk.universe.skin) { _, s in withAnimation(Motion.ui(.default)) { r.scrollTo(s ?? "plain", anchor: .center) } }
             }
             Text(Skin.find(desk.universe.skin).map { "字：\($0.hint)" } ?? "字：照底子原来的写法").font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16).accessibilityIdentifier("字的材质说明")
-            Text(now.credit).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
+            Text((now.hint.map { $0 + "。" } ?? "") + now.credit).font(Kit.font(12)).foregroundStyle(Kit.ink.opacity(0.68))
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("出处")
             FaceShelf(desk: desk) { tri = true }
             if desk.universe.face == "sanjia" { SpotRow(at: desk.universe.at) { tri = true } }
