@@ -877,6 +877,45 @@ final class WordUITests: XCTestCase {
         } }
     }
 
+    /// 纸上摊着好几本书，字号又大，字模表装不下：画出来的必须还是该画的那个字，存着的原文一个不变
+    func testCrowd() {
+        let dir = Self.books + "../Crowd/ab-挤"
+        /// 画错的、最多时画错过几个、画着几个、字模几个、清空过几回、眼前凑合着画的几个
+        func crowd() -> [Int] { probe[18].components(separatedBy: ",").map { Int($0) ?? -1 } }
+        func right(_ n: Int, _ at: String) {
+            sleep(2); let c = crowd(); print("乱码", at, probe[13], c, probe)
+            XCTAssertEqual(c[0], 0, "\(at)：有字画成了别的字"); XCTAssertEqual(c[1], 0, "\(at)：中途画错过")
+            if c.count > 5 { XCTAssertEqual(c[5], 0, "\(at)：眼前有字是糊的或者没画") }
+            guard n > 0 else { return }
+            let all = (try? String(contentsOfFile: dir + "\(n).原文", encoding: .utf8)) ?? ""
+            let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.map(\.label); XCTAssertFalse(all.isEmpty); XCTAssertFalse(l.isEmpty, at)
+            for x in l { XCTAssertTrue(all.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") }
+        }
+        func face(_ way: String, _ f: String, _ form: String) {
+            app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(form)"].tap(); sleep(2); app.buttons["字路-\(way)"].tap(); sleep(1); find(app.buttons["字体-\(f)"], "字体-"); app.buttons["字体-\(f)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+        }
+        for (i, (way, f, form)) in [("印刷", "song", "scroll"), ("行书", "lanting", "bound"), ("楷书", "duobao", "scroll"), ("楷书", "xuan", "page")].enumerated() {
+            app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", dir + "\(i + 1).epub"]; app.launch()
+            XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4)
+            face(way, f, form); right(0, "放进第\(i + 1)本"); shot("c0-第\(i + 1)本")
+        }
+        // 字号调到最大
+        app.buttons["宇宙"].tap(); let r = app.descendants(matching: .any).matching(identifier: "字号").firstMatch; XCTAssertTrue(r.waitForExistence(timeout: 10)); sleep(1)
+        let b = r.frame, x = b.minX + 49, y = b.maxX - 61, o = app.coordinate(withNormalizedOffset: .zero)
+        o.withOffset(CGVector(dx: x + (y - x) * 0.25, dy: b.midY)).press(forDuration: 0.1, thenDragTo: o.withOffset(CGVector(dx: x + (y - x) * 0.62, dy: b.midY))); sleep(2); app.buttons["好了"].tap(); sleep(3)
+        XCTAssertGreaterThan(Int(probe[13]) ?? 0, 120); right(4, "放大"); shot("c1-放大")
+        app.buttons["沉浸阅读"].tap(); sleep(4); right(4, "沉浸"); shot("c2-沉浸")
+        for n in 1...8 { swipe(at(0.5, 0.8), at(0.5, 0.2)); right(4, "往后滑\(n)"); if n % 4 == 0 { shot("c3-往后滑\(n)") } }
+        for n in 1...3 { swipe(at(0.5, 0.2), at(0.5, 0.8)); right(4, "往回滑\(n)") }
+        app.buttons["离开沉浸阅读"].tap(); sleep(2)
+        // 换到别的书、看全部、再回来
+        let home = Int(probe[5]) ?? 0
+        let way = home > 1 ? -1 : 1; go(home + way); right(0, "隔壁一本"); shot("c4-隔壁一本"); go(home + way * 2); right(0, "再隔壁一本"); shot("c5-再隔壁一本"); go(home); right(4, "回来")
+        app.buttons["看全部"].tap(); sleep(4); right(0, "看全部"); shot("c6-看全部"); app.terminate()
+        // 重开还是好的
+        app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(6); right(0, "重开"); shot("c7-重开")
+    }
+
     /// 三家体：选了就出三角形，拖着红点纸上的字跟着变；三个角、正中、四种样子、金的墨的都看一眼；重开还记得
     func testSanjia() {
         let tri = app.descendants(matching: .any).matching(identifier: "三角").firstMatch

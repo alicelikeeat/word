@@ -8,13 +8,18 @@ import ImageIO
 final class Atlas {
     /// cell：字格占贴图的几分之几；span：放到纸上有多大
     /// relief：大字的起伏量在第几页，-1 是没量
-    struct Slot { let u: Float; let v: Float; let page: Float; let cell: Float; let span: Float; var relief: Float = -1; var gem: Float = -1 }
+    struct Slot { let u: Float; let v: Float; let page: Float; let cell: Float; let span: Float; var relief: Float = -1; var gem: Float = -1; var tag: UInt32 = 0 }
     static let side = 2048, pages = 12
     static let spans: [CGFloat] = [38, 57, 114, 300]
 
     let texture: MTLTexture
     private let scale: CGFloat
     private var slots: [Which: Slot] = [:]
+    /// 每个格子里现在住着谁。画的时候号码对不上，就是把别人的字画出来了
+    private var home: [Int: UInt32] = [:], tags: UInt32 = 0
+    private static func door(_ s: Slot) -> Int { Int(s.page) << 24 | Int((s.u * Float(side)).rounded()) << 12 | Int((s.v * Float(side)).rounded()) }
+    func holds(_ s: Slot) -> Bool { home[Self.door(s)] == s.tag }
+    var count: Int { slots.count }
     private var open: [Int: (page: Int, used: Int)] = [:]     // 每种格子正在用的那一页
     private var used = 0
     /// 三角形上拖过去的那些，用完就腾出来的格子
@@ -94,7 +99,7 @@ final class Atlas {
     func free(but keep: Set<String>) {
         for (id, s) in slots where s.relief < 0 && s.gem < 0 && id.key.font.hasPrefix(Spot.ps + "@") && !keep.contains(id.key.font) {
             let n = Int((s.cell * Float(Self.side)).rounded()); guard let kind = (0..<Self.spans.count).first(where: { cell($0) == n }) else { continue }
-            slots[id] = nil; loose[kind, default: []].append((Int(s.page), Int((s.u * Float(Self.side)).rounded()), Int((s.v * Float(Self.side)).rounded())))
+            slots[id] = nil; home[Self.door(s)] = nil; loose[kind, default: []].append((Int(s.page), Int((s.u * Float(Self.side)).rounded()), Int((s.v * Float(Self.side)).rounded())))
         }
     }
 
@@ -117,11 +122,12 @@ final class Atlas {
             waiting.append((g, scale * shrink, n, MTLOrigin(x: at.x, y: at.y, z: 0), at.page))
             var s = Slot(u: Float(at.x) / Float(Self.side), v: Float(at.y) / Float(Self.side), page: Float(at.page),
                          cell: Float(n) / Float(Self.side), span: Float(CGFloat(n) / (scale * shrink)))
+            tags &+= 1; s.tag = tags; home[Self.door(s)] = tags
             if made { measure(g, &s, gem) }
             slots[id] = s
             return s
         }
-        slots = [:]; open = [:]; loose = [:]; used = 0; waiting = []; generation += 1
+        slots = [:]; home = [:]; open = [:]; loose = [:]; used = 0; waiting = []; generation += 1
         fold = [:]; done = []; fresh = []; seen = []; blank = true; bare = true; cutUsed = 0
         if cuts.length > 64, let k = texture.device.makeBuffer(length: cuts.length) { cuts = k }      // 旧的那块可能还在画，换一块新的
         return slot(g, skin: skin)

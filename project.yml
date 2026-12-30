@@ -69,7 +69,7 @@ targets:
   WordTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [{path: Tests, excludes: [Books, Fonts, "*.py"]}]
+    sources: [{path: Tests, excludes: [Books, Fonts, Crowd, "*.py"]}]
     dependencies: [{target: Word}]
     settings:
       base:

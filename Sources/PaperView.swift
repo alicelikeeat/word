@@ -535,10 +535,23 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 第 n 页从多低的地方开始
     func start(_ id: Int, _ n: Int) -> CGFloat? { board.scroll(id)?.starts.first { $0.page == n }?.y }
 
+    #if DEBUG
+    /// 真正交给显卡去画的那些字，用的是哪个格子。给测试核对画出来的是不是该画的字
+    private var drawn: [Atlas.Slot] = []
+    private(set) var mixedMost = 0
+    var mixed: Int { let n = drawn.reduce(0) { $0 + (atlas.holds($1) ? 0 : 1) }; mixedMost = max(mixedMost, n); return n }
+    var crowd: String { "\(mixed),\(mixedMost),\(drawn.count),\(atlas?.count ?? 0),\(atlas?.generation ?? 0)" }
+    #endif
     private func fillInstances() {
         var a: [Inst] = []
         a.reserveCapacity(live.count + ghosts.count)
+        #if DEBUG
+        drawn = []
+        #endif
         func put(_ l: Live, top: Bool = false) {
+            #if DEBUG
+            drawn.append(l.slot)
+            #endif
             a.append(Inst(from: l.from, to: l.to, uv: SIMD2(l.slot.u, l.slot.v), page: l.slot.page, cell: l.slot.cell, span: l.slot.span, ink: l.ink,
                           t0: l.t0, dur: l.dur, a0: l.a0, a1: l.a1, row: l.row, born: l.born, seed: l.seed, dry: l.dry, relief: l.slot.relief, gem: l.slot.gem, act: l.act, layer: top ? 1 : 0, size: l.size, pad: l.mat))
         }
@@ -1019,6 +1032,9 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // 前面两张还没画完就先不要新的：硬要会停在这里等，手和键盘都跟着卡住
         guard flying < 2, let drawable = currentDrawable, let pass = currentRenderPassDescriptor, let pipe = pipes[drawable.texture.pixelFormat], let cb = queue.makeCommandBuffer() else { return false }
         frames += 1
+        #if DEBUG
+        if frames % 6 == 0 { _ = mixed }
+        #endif
         let f = { (v: CGFloat) in Float(v) }
         let e = opened(k)
         var u = [SIMD4<Float>](repeating: .zero, count: 24), t = t
