@@ -1295,8 +1295,11 @@ final class Desk: NSObject, UITextViewDelegate {
 
     private func dress() {
         if let l = look { universe.claim(l.picks, body: l.body, glass: l.glass) }
-        if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { let old = paper.streams[s].universe; if old.skin != universe.skin || old.material != universe.material { view.acting = view.current }; paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.rolls { fold(s) } }
-        refresh(animated: false)      // 换了字体整页重排，字直接就位，不满屏乱飞
+        // 换上、换下花笺：一张一张的，要重排，还停在同一个字上
+        let was = paper.streams.first { $0.id == view.current }?.universe.material ?? universe.material, cut = (Multiverse.material(was).sheets != nil) != (Multiverse.material(universe.material).sheets != nil)
+        func put() { if let s = paper.streams.firstIndex(where: { $0.id == view.current }) { let old = paper.streams[s].universe; if old.skin != universe.skin || old.material != universe.material { view.acting = view.current }; paper.streams[s].universe = universe; coming = nil; view.cool(); if !universe.rolls { fold(s) } } }
+        if cut { hold(view.current) { put() } } else { put() }
+        if !cut { refresh(animated: false) }      // 换了字体整页重排，字直接就位，不满屏乱飞
         if penSeg != nil { moveCaret() }
         buzz(); save()
     }

@@ -676,9 +676,16 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         default: return Bend(wide: wide)
         }
     }
+    /// 花笺上印的两幅淡画，拼在一张图里。用到花笺才装进显存
+    private var prints: (id: String, texture: MTLTexture?)?
     /// 册页头一开的画：书有封面就用封面。换了书才重取
     private func portray() {
-        guard let s = here, s.art, let device, let queue else { return }
+        guard let device, let queue else { return }
+        if let m = board.scrolls.lazy.map({ Multiverse.material($0.universe.material) }).first(where: { $0.sheets != nil }), let g = m.sheets, prints?.id != m.id {
+            prints = (m.id, nil)
+            DispatchQueue.global(qos: .userInitiated).async { let t = Photos.prints(g.motifs, device, queue); DispatchQueue.main.async { [weak self] in self?.prints = (m.id, t); self?.wake() } }
+        }
+        guard let s = here, s.art else { return }
         let u = s.cover ?? Library.folder.appending(path: "album-paper/red.jpg")
         guard art?.key != u else { return }
         art = (u, nil)
@@ -1254,9 +1261,10 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let grid = s.form == .bound ? Layout.Grid.bound : .sutra
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.rolls ? inset * e : 0)))
-            u += s.rule?.packed(first: s.first, low: foot(s), on: Multiverse.material(s.universe.material)) ?? s.lanes.map { Ruled.packed($0.form, pitch: $0.pitch, on: Multiverse.material(s.universe.material)) } ?? [.zero, .zero]
+            u += s.rule?.packed(first: s.first, low: foot(s), on: Multiverse.material(s.universe.material)) ?? s.lanes.map { Ruled.packed($0.form, pitch: $0.pitch, on: Multiverse.material(s.universe.material)) } ?? [.zero, SIMD4(0, 0, s.form == .sutra ? Multiverse.material(s.universe.material).lines.map(Ruled.hex) ?? 0 : 0, 0)]
             // 后添的四种：怎么弯，有几枚几折几叶，一叶多高
-            if s.novel == nil { u += [.zero, .zero] } else { u.append(bend(s).packed); u.append(SIMD4(s.novel == .album ? (s.art ? 1 : 0) : Float(s.count), f(s.rule?.tall ?? (s.novel == .folds ? Bend.leaf : 874)), f(Layout.zoom), 0)) }
+            let letter: Float = s.universe.own != nil || s.novel == .slips || Multiverse.material(s.universe.material).sheets == nil ? 0 : s.novel != nil ? 3 : s.rule?.cut == true ? 2 : s.form == .scroll ? 1 : 3
+            if s.novel == nil { u += [.zero, SIMD4(Float(s.count), 0, f(Layout.zoom), letter)] } else { u.append(bend(s).packed); u.append(SIMD4(s.novel == .album ? (s.art ? 1 : 0) : Float(s.count), f(s.rule?.tall ?? (s.novel == .folds ? Bend.leaf : 874)), f(Layout.zoom), letter)) }
         }
         let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head, quiet: $0.universe.own != nil, clear: $0.universe.clear, veil: veil, hue: Cover.hue($0.cover)) + [titles($0)] } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 7)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
@@ -1269,6 +1277,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         enc.setVertexBuffer(hb, offset: 0, index: 3); enc.setVertexBuffer(atlas.cuts, offset: 0, index: 4); enc.setFragmentBuffer(atlas.cuts, offset: 0, index: 4)
         enc.setFragmentTexture(atlas.texture, index: 0)
         enc.setFragmentTexture(rope, index: 9); enc.setFragmentTexture(art?.texture ?? spare, index: 10)
+        enc.setFragmentTexture(prints?.texture ?? spare, index: 11)
         enc.setFragmentTexture(photos, index: 2); enc.setFragmentTexture(land, index: 3); enc.setFragmentTexture(hills, index: 4)
         if !Self.plain {
             enc.setRenderPipelineState(pipe.paper)

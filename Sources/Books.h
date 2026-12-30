@@ -75,6 +75,7 @@ static float4 above(float2 p, int leaf, constant float4 *r, float wide) {
     return float4(p, 0., 1.);
 }
 
+static float box(float2 p, float4 r, float rad);
 static float bnd(float d, float s) { return saturate(d * s + .5); }     // 里面一侧为正，边上化开一个像素
 static float rn(float i, float k) { return hash2(float2(fmod(i, 4093.) * 1.37 + 5., k * 7.13 + 3.)); }
 static float3 over(float3 v, float3 c, float a) { return mix(v, c / 255., a); }
@@ -183,4 +184,31 @@ static float3 corded(float3 v, float2 p, constant float4 *r, bool pure, float di
         if (abs(n) < 7.5) { c = rope.sample(sm, float2((8. + n * (lying ? 1. : -1.)) / 348., .5 + k.y * .5), level(lod)); v = v * (1. - c.a) + c.rgb; }
     }
     return v;
+}
+
+// 花笺：白衬纸上贴一张张小纸，每张印一幅淡画，两幅轮着用。v 小纸的颜色，mat 衬纸的颜色；r[6].w：1 手卷，2 横排，3 别的样子（纸铺满，只印画）
+static float3 letter(float3 v, float3 mat, float2 p, float2 lp, Bed o, int leaf, constant float4 *r, float s, texture2d<float> prints, constant float4 *u) {
+    int mode = int(r[6].w + .5), look = int(r[3].w + .5) - 1; float i = 0., in = 1.; float2 q = lp, size = float2(360., 716.), at = float2(0.); float w = 0.; bool on = true;
+    if (mode == 1) { float d = -lp.x - 14.; i = floor(d / 378.); q = float2(360. - (d - i * 378.), lp.y - 62.); }
+    else if (mode == 2) { float d = lp.y - 40.; i = floor(d / 796.); q = float2(lp.x + 388., d - i * 796.); size = float2(374., 780.); }
+    bool star = abs(fmod(i, 2.)) < .5;
+    if (mode < 3) {
+        w = mode == 1 ? (star ? 223. : 200.) : (star ? .66 : .50) * size.x; float h = w * (star ? 1067. / 760. : 1012. / 620.);
+        at = mode == 1 ? float2(star ? 36. : 43., size.y - 26. - h) : float2(star ? 46. : 139., (star ? .24 : .30) * size.y);
+        on = i > -.5 && i < r[6].x; in = on ? saturate(.5 - box(q, float4(0., 0., size.x, size.y), .6) * s) : 0.;
+        // 衬纸，和小纸的影子。离得远的那一张也要算，所以两边都看
+        float3 m = min(mat * float3(1.053, 1.068, 1.197), float3(1.)); float2 z = q - float2(0., .5), one = mode == 1 ? float2(378., 0.) : float2(0., -796.); float4 whole = float4(0., 0., size.x, size.y); float sh = 1e3, n = r[6].x;
+        for (int j = -1; j < 2; j++) if (i + float(j) > -.5 && i + float(j) < n) sh = min(sh, box(z + one * float(j), whole, .6));
+        v = mix(m * (1. - .27 * (1. - smoothstep(-1.2, 2.6, sh))), v, in);
+    } else {
+        if (look == 5) { bool lying = r[1].z == 1.; float n = o.id; if (abs(fmod(n, 2.)) > .5) return v; i = floor(n * .5); float S = r[6].y; size = lying ? float2(402., S) : float2(S, 616.); q = lying ? float2(p.x, o.across * S) : float2((1. - o.across) * S, p.y - 128.); }
+        else if (look == 6) { if (leaf % 2 == 0 || leaf == 1 || o.across < .5) return v; i = float(leaf / 2); size = float2(362., 349.); q = p - float2(20., 429.); }
+        else if (look == 7) { i = o.id; size = float2(402., r[6].y - 125.); q = float2(p.x, o.along); }
+        else if (r[1].z == 1.) { size = float2(402., 700.); q = float2(p.x + 402., p.y - 70.); }
+        else { float d = -p.x; i = floor(d / 402.); size = float2(402., 700.); q = float2(402. - (d - i * 402.), p.y - 80.); }
+        star = abs(fmod(i, 2.)) < .5; float a = star ? 1067. / 760. : 1012. / 620.; w = min(.60 * size.x, size.y * .92 / a); at = float2((size.x - w) * .5, (size.y - w * a) * .72);
+    }
+    float2 t = (q - at) / w; float a = star ? 1067. / 760. : 1012. / 620.; if (in <= 0. || t.x < 0. || t.x > 1. || t.y < 0. || t.y > a) return v;
+    constexpr sampler sm(filter::linear, mip_filter::linear, address::clamp_to_edge); float px = star ? 760. : 620.;
+    float4 c = prints.sample(sm, float2((star ? 0. : 780.) + t.x * px, t.y * px) / float2(1400., 1080.), level(max(0., -log2(s * w / px)))); return v * (1. - c.a * in) + c.rgb * in;
 }

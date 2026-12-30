@@ -12,6 +12,10 @@ struct Ruled: Hashable {
     let rows: Int
     /// 一叶（一折、半开）几行；不分叶的是零
     let leaf: Int
+    /// 切成一张一张的（花笺）
+    let cut: Bool
+    /// 花笺横排：头一张从多高起，一张多高，隔多远
+    static let brow: CGFloat = 40, sheet: CGFloat = 780, crack: CGFloat = 16
     /// 框的内沿
     static let top: CGFloat = 66, low: CGFloat = 770
 
@@ -31,6 +35,9 @@ struct Ruled: Hashable {
         case .vellum: p = 35.7 * z; m = Int((700 / p).rounded())
         case .scroll: break
         }
+        // 花笺：手卷和白页切成一张张小纸，一行字不跨两张
+        cut = (form == .page || form == .scroll) && Multiverse.material(u.material).sheets != nil
+        if cut { m = Int(((Self.sheet - 34) / p).rounded(.down)) }
         rows = n; leaf = m; pitch = p
     }
 
@@ -49,11 +56,11 @@ struct Ruled: Hashable {
     /// 段首空几个字
     var lead: CGFloat { switch form { case .slips, .folds, .album: 0; case .vellum: 0.95; default: 2 } }
     /// 头一行从多低的地方开始
-    func first(titled: Bool) -> CGFloat { switch form { case .bound, .sutra: Self.top; case .scroll: 70; case .page: titled ? 58 : 92; case .slips: 75; case .folds: 96; case .album: 62 + pad; case .vellum: 78 } }
+    func first(titled: Bool) -> CGFloat { if cut { return Self.brow + 17 }; return switch form { case .bound, .sutra: Self.top; case .scroll: 70; case .page: titled ? 58 : 92; case .slips: 75; case .folds: 96; case .album: 62 + pad; case .vellum: 78 } }
     /// 册页半开里，头一行离画心上边多远
     private var pad: CGFloat { (349 - CGFloat(leaf) * pitch) / 2 }
     /// 一叶多高：一折、一开、一张皮
-    var tall: CGFloat { switch form { case .folds: CGFloat(leaf) * pitch + 16; case .album: 874; case .vellum: 74 + CGFloat(leaf) * pitch + 118 + 7; default: 0 } }
+    var tall: CGFloat { if cut { return Self.sheet + Self.crack }; return switch form { case .folds: CGFloat(leaf) * pitch + 16; case .album: 874; case .vellum: 74 + CGFloat(leaf) * pitch + 118 + 7; default: 0 } }
     /// 第 n 行的上沿，从头一行量起
     func at(_ n: Int) -> CGFloat {
         guard leaf > 0 else { return CGFloat(n) * pitch }
@@ -139,12 +146,13 @@ struct Ruled: Hashable {
         let i = ink(f, on: m), kind = Float(Form.allCases.firstIndex(of: f) ?? 0) + 1
         return [SIMD4(0, Float(pitch), 0, kind), SIMD4(i.line.w, i.rim.w, hex(i.line), hex(i.rim))]
     }
-    private static func hex(_ c: SIMD4<Float>) -> Float { Float((Int(c.x * 255 + 0.5) << 16) | (Int(c.y * 255 + 0.5) << 8) | Int(c.z * 255 + 0.5)) }
+    static func hex(_ c: SIMD3<Float>) -> Float { hex(SIMD4(c, 1)) }
+    static func hex(_ c: SIMD4<Float>) -> Float { Float((Int(c.x * 255 + 0.5) << 16) | (Int(c.y * 255 + 0.5) << 8) | Int(c.z * 255 + 0.5)) }
 
     /// 交给显卡的两格：头一行多高、行高、框的下沿、哪一种；格线和边框的浓淡、颜色
     func packed(first: CGFloat, low: CGFloat, on m: Material) -> [SIMD4<Float>] {
         let i = ink(on: m), kind = Float(Form.allCases.firstIndex(of: form) ?? 0) + 1
-        return [SIMD4(Float(first), Float(pitch), Float(low), kind), SIMD4(Self.shows("格线", form) ? i.line.w : 0, Self.shows("边框", form) ? i.rim.w : 0, Self.hex(i.line), Self.hex(i.rim))]
+        return [SIMD4(Float(first), Float(pitch), Float(cut ? CGFloat(leaf) : low), kind), SIMD4(Self.shows("格线", form) ? i.line.w : 0, Self.shows("边框", form) ? i.rim.w : 0, Self.hex(i.line), Self.hex(i.rim))]
     }
 }
 

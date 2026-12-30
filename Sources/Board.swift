@@ -105,7 +105,7 @@ struct Board {
             s.cover = st.bag?.cover
             s.rule = Ruled(st.universe); Layout.rule = s.rule; defer { Layout.rule = nil }
             switch s.form {
-            case .scroll: hand(st, &s, old)
+            case .scroll: if Multiverse.material(st.universe.material).sheets != nil, st.universe.own == nil { letters(st, &s, old) } else { hand(st, &s, old) }
             case .page: if let r = s.rule { ruled(st, &s, old, r) } else { page(st, &s, old) }
             case .sutra, .bound: grid(st, &s, old, s.form == .sutra ? .sutra : .bound)
             case .slips, .folds, .album, .vellum: if let v = Lanes(st.universe) { s.lanes = v; lanes(st, &s, old, v) }
@@ -177,6 +177,60 @@ struct Board {
         s.length = s.paint + Self.picture
         if s.after { s.paint = 1e6; s.length = max(d, s.tail) + 170 }                            // 书没读完，先不到画
         s.hills = own ? 0 : (tail == nil ? d : body) + 146
+    }
+
+    /// 花笺在手卷上：一张张小纸，宽 360，隔 18。一栏字不跨两张，放不下就换下一张
+    static let note1: CGFloat = 360, crack: CGFloat = 18, brink: CGFloat = 14, blank1: CGFloat = 13
+    private mutating func letters(_ st: Stream, _ s: inout Scroll, _ old: Cache) {
+        let own = st.mine && !st.article, one = Self.note1 + Self.crack, inner = Self.note1 - Self.blank1 * 2
+        func start(_ i: Int) -> CGFloat { Self.brink + CGFloat(i) * one + Self.blank1 }
+        func sheet(_ d: CGFloat) -> Int { max(0, Int(((d - Self.brink) / one).rounded(.down))) }
+        /// 离卷首 d 的地方放得下这么宽吗；放不下就是下一张的开头
+        func room(_ d: CGFloat, _ w: CGFloat) -> CGFloat { let i = sheet(d), a = start(i); return d <= a + 0.01 ? a : d + min(w, inner) > a + inner + 0.5 ? start(i + 1) : d }
+        /// 一栏一栏地放。回来的是挪过的字、从哪里起、到哪里为止
+        func flow(_ l: SegLayout, _ d: CGFloat, whole: Bool) -> (SegLayout, CGFloat, CGFloat) {
+            if whole || l.width <= l.pitch * 1.01 { let a = room(d, l.width); return (l, a, a + l.width) }
+            let cols = max(1, Int((l.width / l.pitch).rounded())); var at: [CGFloat] = [], c = d, i = 0
+            while i < cols {
+                let wide = l.blocks.first { Int((-$0.rect.maxX / l.pitch).rounded(.down)) == i }.map { max(1, Int(($0.rect.width / l.pitch).rounded(.up))) } ?? 1
+                c = room(c, CGFloat(wide) * l.pitch)
+                for _ in 0..<min(wide, cols - i) { at.append(c); c += l.pitch }
+                i += wide
+            }
+            let a = at[0]; var out = l
+            func dx(_ x: CGFloat) -> CGFloat { let n = min(cols - 1, max(0, Int((-x / l.pitch).rounded(.down)))); return -(at[n] - a - CGFloat(n) * l.pitch) }
+            out.glyphs = l.glyphs.map { let k = dx(l.carets[min($0.char, l.carets.count - 1)].x); return PlacedGlyph(key: $0.key, font: $0.font, x: $0.x + k, y: $0.y, char: $0.char, mid: $0.mid, picture: $0.picture, note: $0.note) }
+            out.carets = l.carets.map { CGPoint(x: $0.x + dx($0.x), y: $0.y) }
+            out.blocks = l.blocks.map { PlacedBlock(char: $0.char, thing: $0.thing, rect: $0.rect.offsetBy(dx: dx($0.rect.maxX), dy: 0)) }
+            out.width = c - a; return (out, a, c)
+        }
+        var d = start(0), tail: CGFloat?, last: Ink?, stop: CGFloat = 0
+        for (i, g) in st.segs.enumerated() {
+            if tucked(st, i) || runs(st, i) {
+                let t = tucked(st, i), l = t ? note(st, i, stop, old) : layout(of: g, in: st, Self.style(st, i, own: own, tail: false), stop, old), f = flow(l, d - l.pitch, whole: false)
+                boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -f.1, y: Self.style(st, t ? i - 1 : i, own: own, tail: false).top, layout: f.0, count: g.chars.count, tuck: t))
+                d = f.2; last = .print; stop = Self.end(l)
+                continue
+            }
+            let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), l = layout(of: g, in: st, style, 0, old)
+            if g.clip != nil {
+                var w: CGFloat = 0; strip(st, g, &w, old); let b = boxes.removeLast(); d = room(d + 8, w)
+                var m = Box(stream: b.stream, seg: b.seg, ink: b.ink, x: b.x - d, y: b.y, layout: b.layout, count: b.count)
+                m.slip = b.slip.map { .init(rect: $0.rect.offsetBy(dx: -d, dy: 0), from: $0.from, at: CGPoint(x: $0.at.x - d, y: $0.at.y), spot: $0.spot.offsetBy(dx: -d, dy: 0), clip: $0.clip) }
+                boxes.append(m); d += w + 10; last = .print; stop = 0
+                continue
+            }
+            let turned = i > 0 && st.segs[i - 1].page != g.page && g.ink == .title
+            if end || turned { d = start(sheet(d - 1) + 1) } else if let last, last != .title, last != g.ink, !st.article { d += 13 }
+            let f = flow(l, d, whole: g.ink == .title)
+            if end { tail = f.1 }
+            boxes.append(Box(stream: st.id, seg: g.id, ink: g.ink, x: -f.1, y: g.ink == .title ? 64 : style.top, layout: f.0, count: g.chars.count))
+            d = f.2; last = g.ink; stop = Self.end(l)
+            if i == 0, g.ink == .title { s.head = d }
+        }
+        s.text = d; s.tail = own ? start(0) : tail ?? start(sheet(d - 1) + 1); s.count = sheet(max(d - 1, own ? 0 : 0)) + 1
+        s.length = max(Self.brink + CGFloat(s.count) * one - Self.crack + 14, own ? 0 : s.after ? 0 : d + 60)
+        leaves.insert(st.id)
     }
 
     /// 磁青经和线装书：字站在一格格的栏里。线装书里自己的话批在书眉上，正文不断开

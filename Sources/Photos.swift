@@ -33,12 +33,24 @@ enum Photos {
 
     /// 带颜色的一张图（绳、册页头一开的画），透明的地方已经乘好
     static func colour(_ u: URL, _ most: Int, _ device: MTLDevice, _ queue: MTLCommandQueue) -> MTLTexture? {
+        thumb(u, most).flatMap { i in draw(i.width, i.height, device, queue) { $0.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height)) } }
+    }
+    /// 花笺的两幅画并排放在一张 1400 宽、1080 高的图里，浓淡先乘好。左边那幅占 760，右边从 780 起
+    static func prints(_ all: [Material.Sheets.Motif], _ device: MTLDevice, _ queue: MTLCommandQueue) -> MTLTexture? {
+        draw(1400, 1080, device, queue) { c in
+            for (n, m) in all.prefix(2).enumerated() { if let i = thumb(m.file, 2048) { c.setAlpha(CGFloat(m.opacity)); c.draw(i, in: CGRect(x: n == 0 ? 0 : 780, y: 1080 - m.size.height, width: m.size.width, height: m.size.height)) } }
+        }
+    }
+    private static func thumb(_ u: URL, _ most: Int) -> CGImage? {
         guard let s = CGImageSourceCreateWithURL(u as CFURL, nil),
               let i = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: most] as CFDictionary) else { return nil }
-        let w = i.width, h = i.height; var p = [UInt8](repeating: 0, count: w * h * 4)
+        return i
+    }
+    private static func draw(_ w: Int, _ h: Int, _ device: MTLDevice, _ queue: MTLCommandQueue, _ go: (CGContext) -> Void) -> MTLTexture? {
+        var p = [UInt8](repeating: 0, count: w * h * 4)
         guard p.withUnsafeMutableBytes({ raw -> Bool in
             guard let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h)); return true
+            go(c); return true
         }), let buf = device.makeBuffer(bytes: p, length: p.count) else { return nil }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: true)
         d.usage = .shaderRead; d.storageMode = .private

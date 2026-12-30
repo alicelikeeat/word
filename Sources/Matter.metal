@@ -382,7 +382,7 @@ static float3 rules(float3 v, float2 lp, constant float4 *r, bool dark, bool bar
     if (lp.y > y0 && lp.y < y1 && d > g0 - 1. && d < end + 1. && !(n == 1. && !book)) a = line1((q - n) * gp, book ? .5 : .42, s);
     if (d < end) { a = max(a, line1(lp.y - y0, book ? .5 : .55, s)); a = max(a, line1(lp.y - y1, book ? .5 : .55, s)); }
     float w = vnoise(lp * 1.1) * .5 + vnoise(lp * .31) * .5;
-    if (!book) return mix(v, gold ? (dark ? float3(.36, .29, .18) : float3(.80, .66, .42)) : dark ? float3(.375, .375, .395) : float3(.70, .36, .28), a * saturate(.72 + .28 * w));
+    if (!book) return mix(v, gold ? (dark ? float3(.36, .29, .18) : float3(.80, .66, .42)) : dark ? float3(.375, .375, .395) : r[4].z > 0. ? hue(r[4].z) : float3(.70, .36, .28), a * saturate(.72 + .28 * w));
     if (d < end + 8.6) { a = max(a, line1(lp.y - (y0 - 6.7), 2., s)); a = max(a, line1(lp.y - (y1 + 6.7), 2., s)); }
     if (lp.y > y0 - 8.6 && lp.y < y1 + 8.6) a = max(a, line1(d - end - 6.7, 2., s));
     a *= saturate(1.02 + .55 * w - .35 * smoothstep(.55, .8, vnoise(lp * .47 + 40.)));
@@ -409,6 +409,9 @@ static float3 ruled(float3 v, float2 lp, float y, constant float4 *r, constant f
             if (y > 43.5 && y < y1 + 15.9) b = max(max(line1(x - 24., .5, s), line1(x - 19.5, .5, s)), max(line1(x - 378., .5, s), line1(x - 382.5, .5, s)));
             if (x > 12. && x < 390.) b = max(b, max(line1(y - 65.5, .55, s), line1(y - y1 - .5, .55, s)));
         }
+    } else if (r[6].w > 1.5 && r[6].w < 2.5) {                           // 花笺：线只画在每一张里，纸外面没有
+        float i = floor((lp.y - 40.) / 796.), top = 40. + i * 796., yy = lp.y - top - 17., m = floor(yy / P + .5); a = m > -.5 && m < y1 + .5 && !title && x > 15. && x < 387. ? line1(yy - m * P + .4, .4, s) * w[1].x : 0.; bool on = lp.y > top + 1. && lp.y < top + 779.;
+        b = on ? kind == 2 ? line1(x - 39., .5, s) : max(line1(x - 26., .5, s), line1(x - 376., .5, s)) : 0.; if (!on) a = 0.; a *= foot; b *= foot;
     } else if (kind == 2) { a *= foot; b = line1(x - 39., .5, s); }
     else { a *= foot; b = max(line1(x - 17., .5, s), line1(x - 385., .5, s)) * foot; }
     return mix(mix(v, hue(w[1].z), a * wear), hue(w[1].w), b * w[1].y * wear);
@@ -421,7 +424,7 @@ static float after(float2 lp, constant float4 *ends, texture2d_array<float> land
 }
 
 fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> land [[texture(3)]], texture2d_array<float> hill [[texture(4)]],
-                       texture2d_array<float> ra [[texture(5)]], texture2d_array<float> rb [[texture(6)]], texture2d<float> rope [[texture(9)]], texture2d<float> art [[texture(10)]], constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]], constant float4 *hs [[buffer(3)]]) {
+                       texture2d_array<float> ra [[texture(5)]], texture2d_array<float> rb [[texture(6)]], texture2d<float> rope [[texture(9)]], texture2d<float> art [[texture(10)]], texture2d<float> prints [[texture(11)]], constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]], constant float4 *hs [[buffer(3)]]) {
     float k = u[0].z, px = u[0].w, H = u[3].y, P = H + u[3].z; float2 p = i.p; int n = int(u[1].w);
     int at = clamp(int(floor((p.y - u[ROW].y) / (P * k) + .5 * u[3].z / P)), 0, max(0, n - 1));   // 离哪一卷最近
     // 桌面：一张浅灰的毡
@@ -441,6 +444,7 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
             flat = sheeted(r) ? float2(spot.p.x, spot.p.y + (album ? 0. : r[1].w)) : float2((r[0].x - org.x) / k - spot.p.x, spot.p.y); on = bed(flat, spot.leaf, r, pure(q), k * px, u); on.in *= spot.there; still = on.at;
         }
         float4 c = more ? plank(tex, mat, on, float(at), q, u) : photo(tex, mat, still, float(at), u); constant float4 *h = hs + at * HS;
+        if (r[6].w > .5) c.rgb = letter(c.rgb, photo(tex, mat, still + float2(217., 331.), float(at) + 3., u).rgb, more ? flat : still, lp, on, spot.leaf, r, k * px, prints, u);          // 花笺：衬纸、一张张小纸、印的淡画
         if (h[1].w < -2.5) { float y = mix(p.y / u[0].y, (p.y - b.y) / b.w, saturate(u[1].z)); c.rgb = dusk(float2(p.x / u[0].x, y), h[2].w); }          // 走近了铺满屏幕，不跟着纸走；看全部时每本书一小片
         if (h[1].w > -.5) {                                             // 新的底：走近了照着光画
             float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, still, float(at), p, u, h); far = mix(far, gam(g.ground(still * PXPT)), w); }
