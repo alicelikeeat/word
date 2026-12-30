@@ -493,6 +493,7 @@ struct UniversePanel: View {
     private func middle(_ now: Material) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ThemeRow(desk: desk)
+            if desk.theme.kind == .paper { RuleRow(desk: desk).id(desk.universe.base) }
             Text(desk.universe.shape.hint).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 12) {

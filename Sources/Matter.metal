@@ -19,9 +19,10 @@ struct Inst {
 // u[0] 视图宽高、缩放、每点多少像素；u[1] 时间、AI 扫光（-1 是没有）、远看几分、一共几卷
 // u[2] 光、夜里、几块圈选；u[3] 字模每点多少像素、每卷多高、卷与卷隔多远、键盘把印章抬高了多少
 // u[4..6] 圈选；u[7] 手指按着哪里（字心的坐标、第几卷、按得多实）；u[8..15] 手指擦过的几处（照片像素、几分、第几卷），u[16..23] 空着；u[24...] 卷子，三格一卷：右上角在屏幕哪里、多长、画从哪里开始；
-// 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸
+// 材料、远山到哪里为止、是哪种样子（0 手卷 1 白页 2 磁青经 3 线装书）、往下翻了多少；第一条栏线、栏宽、栏画到哪里、右边多铺多少纸；
+// 横排的格子：头一行多低、行高、框的下沿、哪一种（0 没有 1 手卷 2 白页 3 磁青经 4 线装书）；格线和边框的浓淡、颜色
 // h[]：每卷 HS 格：字的手艺（颜色一、哪一种；颜色二）、底的脾气（哪一种、高光那四个、吸水那四个）、小字的颜色（正文、自己写的）。正文那格的最后一个数：小数是小字底下的花纹淡几成；再一格的最后是闪光能比白纸亮多少；最后一格是眼前两个题目各从哪里到哪里
-constant int SEL = 4, ROW = 24, EACH = 3, ST = 5, HS = 7;
+constant int SEL = 4, ROW = 24, EACH = 5, ST = 5, HS = 7;
 constant float PXPT = 2.975, DRY = 5.;                                  // 照片里 2600 像素 = 画心 874 点
 
 static float hash1(float x) { return fract(abs(sin(x * 127.1 + 3.7)) * 437.585453); }
@@ -40,6 +41,8 @@ static float4 photo(texture2d_array<float> t, int mat, float2 lp, float row, con
     float4 c = t.sample(s, uv, uint(mat), level(lod));
     c.w = (c.w * 255. - 128.) / 42. * exp2(-lod); return c;
 }
+// 横排四面有框的，纸和框钉在屏幕上，字从框里走过
+static float2 nailed(float2 lp, constant float4 *r) { return r[3].w > 2.5 ? lp - float2(0., r[1].w) : lp; }
 // 这一卷的底：转成 Craft，照同一间屋子的光来画。at 是屏幕上哪里
 static Craft craft(texture2d_array<float> tex, texture2d_array<float> ra, texture2d_array<float> rb, int mat, float2 lp, float row, float2 at, constant float4 *u, constant float4 *h) {
     Craft c; c.pic = tex; c.slice = uint(mat); c.ra = ra; c.rb = rb; c.page = 0; c.lod = max(0., -log2(u[0].z * u[0].w / PXPT));
@@ -174,10 +177,11 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     }
     float2 two = gly.sample(s, uv, pg, level(lb)).xy; float cov = two.x, a = gly.sample(s, uv, pg, level(max(.55, lb))).x;
     float inner = gly.sample(s, uv, pg, level(max(2.4, lb + 1.))).x;
-    float4 pap = photo(tex, i.mat, i.lp, i.row, u); float fb = pap.w * near; float3 rel = pap.rgb / max(q[0].rgb, float3(.02));
+    constant float4 *sheet = u + ROW + int(i.row + .5) * EACH; float2 still = i.slip < .5 ? nailed(i.lp, sheet) : i.lp;
+    float4 pap = photo(tex, i.mat, still, i.row, u); float fb = pap.w * near; float3 rel = pap.rgb / max(q[0].rgb, float3(.02));
     if (h[1].w > -.5 && i.ink != 2 && i.slip < .5) rel = mix(rel, float3(1.), fract(h[4].w));                    // 小字底下的花纹淡了，字也少沾一点花纹的颜色
     if (pure(q)) rel = float3(1.);
-    bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = i.lp * PXPT;
+    bool mine = i.ink == 1 || i.ink == 5 || i.ink == 4, ai = i.ink == 3; float2 px = still * PXPT;
     float3 tone = ai ? (h[5].w < -.5 && h[5].w > -1.5 ? gilt(q[3].w > .5) : q[3].rgb) : i.slip < .5 && (worn || kind != 1 && kind != 3) ? (mine ? h[5].rgb : h[4].rgb) : mine ? q[2].rgb : q[1].rgb, col; float depth = q[1].w;
 
     if (kind == 1 && !ai) {                                             // 泥金：厚处亮，薄处透出纸色；自己写的用泥银
@@ -213,7 +217,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         a *= mix(1., keep, saturate(i.dry * 9.) * near);
         if (kind != 1 && kind != 3) a *= 1. - i.dry * (1.2 - two.y) * mix(1.5, .34, smoothstep(50., 110., i.span));
     }
-    float shine = 0, blaze = 0; float2 to = i.lp - u[7].xy; float held = abs(u[7].z - i.row) < .5 ? max(0., u[7].w) : 0.;
+    float shine = 0, blaze = 0; float2 to = still - u[7].xy; float held = abs(u[7].z - i.row) < .5 ? max(0., u[7].w) : 0.;
     if (worn && i.ink != 2) {                                           // 小字也照那种材质落笔：金属是烫的，凉下来才亮；墨和颜料湿的时候深
         int hk = int(h[0].w + .5); float w = max(u[7].w < -.5 ? 0. : i.wet * near, held * exp(-dot(to, to) / 1500.) * .8); bool hotly = hk == 24 || hk == 14 || hk == 16 || hk == 17 || hk == 0 || hk == 7 || hk == 8;
         if (hotly && w > 0.) { float t = w * w; col = mix(col, saturate(gam(glow(mix(900., 1650., t)) * 1.4)), saturate(t * 1.6)); }
@@ -232,7 +236,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
     }
     a = saturate(a); float3 out = col * a + shine; veil = saturate(veil) * near; out += under * veil * (1. - a); a = a + veil * (1. - a);
     if (worn && i.relief > -.5 && i.ink <= 2 && near > 0) {             // 大字：按那门手艺做出来。只记下它把底变暗、变亮了多少，叠在旁边的字上也不脏
-        Craft c = craft(tex, ra, rb, i.mat, i.lp, i.row, i.pos.xy / u[0].w, u, h);
+        Craft c = craft(tex, ra, rb, i.mat, still, i.row, i.pos.xy / u[0].w, u, h);
         c.page = uint(i.relief + .5); c.at = i.uv; c.scale = float2(i.cell / (i.span * PXPT)); c.lo2 = i.lo + .5 / 1024.; c.hi2 = i.lo + i.cell - .5 / 1024.;
         c.burn = fires; c.age = i.age; c.time = u[1].x; c.wide = i.span * PXPT; c.body = i.size * PXPT; c.unit = clamp(c.body / 420., .5, 1.15); c.press = held * exp(-dot(to, to) / (2000. * c.unit * c.unit)); c.rub = u + (abs(u[8].w - i.row) < .5 ? 8 : 16);
         c.org0 = px - (i.uv - i.lo) / c.scale; c.px1 = PXPT / (u[0].z * u[0].w); c.ids = ids; c.leaf = uint(i.relief + .5); c.fine = float2(4096.); bool stone = c.hd.kind >= 15 && c.hd.kind <= 17;
@@ -258,8 +262,9 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         }
     }
     float fade = i.alpha * (i.ink == 5 ? .55 : i.ink == 4 ? .5 : i.ink == 6 ? .86 : 1.);
-    float4 page = u[ROW + int(i.row + .5) * EACH + 1]; float y = i.lp.y - page.w;          // 翻出这一卷上下边的不画
-    if (page.z == 1 && h[5].w < -1.9) fade *= 1 - (1 - u[1].z) * saturate(-2. - h[5].w) * smoothstep(792., 822., y);             // 玻璃主题：工具栏在的时候一直铺到底，从玻璃底下过
+    float4 page = sheet[1]; float y = i.lp.y - page.w;          // 翻出这一卷上下边的不画
+    if (sheet[3].w > 2.5) { float e = u[0].z * u[0].w; fade *= saturate((y - 66.) * e + .5) * saturate((sheet[3].z - y) * e + .5); }          // 四面有框的，出了框就裁掉
+    else if (page.z == 1 && h[5].w < -1.9) fade *= 1 - (1 - u[1].z) * saturate(-2. - h[5].w) * smoothstep(792., 822., y);             // 玻璃主题：工具栏在的时候一直铺到底，从玻璃底下过
     else if (page.z == 1) fade *= 1 - (1 - u[1].z) * smoothstep(744., 784., y + u[3].w);      // 白页的字到了印章那里就淡进纸里，不压着印章；键盘起来，印章抬高多少它也抬高多少
     fade *= step(0., y) * step(y, u[3].y);
     return float4(out * night(u, q) + float3(1., .99, .965) * blaze, a) * fade;       // 屏幕亮得过白纸时，钻石的闪光真的比纸亮；别处一点不变
@@ -291,7 +296,8 @@ fragment float4 stripF(SV i [[stage_in]], const device Strip *all [[buffer(0)]],
     bool flat = g.line.w < .5; float at = flat ? lp.x : lp.y, off = flat ? abs(lp.y - g.line.y) : abs(lp.x - g.line.x); float2 end = flat ? g.line.xz : g.line.yz;
     if (at > end.x && at < end.y) v = mix(v, q[1].rgb, line1(off, .45, s) * step(fract(at / 3.4), .46) * .5);
     float s1 = 1. - smoothstep(-1.5, 2.2, box(lp - float2(0., .7), g.rect, 1.) + n * .6 + .6), s2 = 1. - smoothstep(-5., 8., box(lp - float2(0., 3.2), g.rect, 3.)), sh = (1. - (1. - s1 * .30) * (1. - s2 * .17));
-    return float4(v * night(u, q) * a, a + (1. - a) * sh);
+    constant float4 *sheet = u + ROW + int(g.row + .5) * EACH; float y = lp.y - sheet[1].w, in = sheet[3].w > 2.5 ? step(66., y) * step(y, sheet[3].z) : 1.;          // 四面有框的，出了框就裁掉
+    return float4(v * night(u, q) * a, a + (1. - a) * sh) * in;
 }
 
 struct B { float4 pos [[position]]; float2 p; };
@@ -341,6 +347,36 @@ static float3 rules(float3 v, float2 lp, constant float4 *r, bool dark, bool bar
     return bare ? v : v * (1. - (.32 * exp(-d / 11.) + .13 * exp(-d / 50.)) * (1. - u[1].z * .5));   // 书脊那边暗下去
 }
 
+// 横排的格线和边框，w 是那两格，y 是在屏幕上多高
+static float3 hue(float n) { int c = int(n + .5); return float3(c >> 16, (c >> 8) & 255, c & 255) / 255.; }
+static float3 ruled(float3 v, float2 lp, float y, constant float4 *r, constant float4 *ends, float s, constant float4 *u) {
+    constant float4 *w = r + 3; int kind = int(w[0].w + .5); float x = lp.x + 402., P = w[0].y, y1 = w[0].z, a = 0., b = 0., x0 = kind == 4 ? 22. : kind == 3 ? 24. : kind == 1 ? 17. : -1e4;
+    float g = vnoise(lp * 1.1) * .5 + vnoise(lp * .31) * .5, wear = kind == 4 ? saturate(1.02 + .55 * g - .35 * smoothstep(.55, .8, vnoise(lp * .47 + 40.))) : saturate(.78 + .3 * g);
+    float foot = 1. - (1. - u[1].z) * smoothstep(744., 784., y + u[3].w), n = floor((lp.y - w[0].x) / P + .5), at = w[0].x + n * P;
+    float4 z = *ends; bool title = (at > z.x + 1. && at < z.y - 1.) || (at > z.z + 1. && at < z.w - 1.);
+    if (n > -.5 && !title && x > x0 && x < 402. - x0) a = line1(lp.y - at + .4, kind == 4 ? .45 : .4, s) * w[1].x;
+    if (kind > 2) {
+        a *= step(66.6, y) * step(y, y1 - P * .5);
+        if (kind == 4) {                                                // 里细外粗，跟竖排的那几道一样
+            bool in = y > 65. && y < y1 + 1., mid = x > 21.5 && x < 380.5, out = x > 13.3 && x < 388.7 && y > 56.8 && y < y1 + 9.2;
+            if (mid) b = max(line1(y - 65.5, .5, s), line1(y - y1 - .5, .5, s));
+            if (in) b = max(b, max(line1(x - 22., .5, s), line1(x - 380., .5, s)));
+            if (out) b = max(b, max(max(line1(y - 58.8, 2., s), line1(y - y1 - 7.2, 2., s)), max(line1(x - 15.3, 2., s), line1(x - 386.7, 2., s))));
+        } else {                                                        // 左右的边线是先拉好的，比字长出一截
+            if (y > 43.5 && y < y1 + 15.9) b = max(max(line1(x - 24., .5, s), line1(x - 19.5, .5, s)), max(line1(x - 378., .5, s), line1(x - 382.5, .5, s)));
+            if (x > 12. && x < 390.) b = max(b, max(line1(y - 65.5, .55, s), line1(y - y1 - .5, .55, s)));
+        }
+    } else if (kind == 2) { a *= foot; b = line1(x - 39., .5, s); }
+    else { a *= foot; b = max(line1(x - 17., .5, s), line1(x - 385., .5, s)) * foot; }
+    return mix(mix(v, hue(w[1].z), a * wear), hue(w[1].w), b * w[1].y * wear);
+}
+// 手卷横过来：一章的末尾放卷末那幅山水。题目那一段从画的上沿算起
+static float after(float2 lp, constant float4 *ends, texture2d_array<float> land, constant float4 *u) {
+    constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge); float lod = max(0., -log2(u[0].z * u[0].w / PXPT)) + 1.22, o = 0.; float4 z = *ends;
+    for (int i = 0; i < 2; i++) { float top = i ? z.z : z.x; float2 a = float2((lp.x + 402.) / 402., (lp.y - top - 14.) / 375.); if (top > -9e4 && top < 9e5 && a.x > 0. && a.x < 1. && a.y > 0. && a.y < 1.) o = max(o, land.sample(s, a, 0, level(lod)).x); }
+    return o;
+}
+
 fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)]], texture2d_array<float> land [[texture(3)]], texture2d_array<float> hill [[texture(4)]],
                        texture2d_array<float> ra [[texture(5)]], texture2d_array<float> rb [[texture(6)]], constant float4 *u [[buffer(1)]], constant float4 *m [[buffer(2)]], constant float4 *hs [[buffer(3)]]) {
     float k = u[0].z, px = u[0].w, H = u[3].y, P = H + u[3].z; float2 p = i.p; int n = int(u[1].w);
@@ -356,17 +392,18 @@ fragment float4 paperF(B i [[stage_in]], texture2d_array<float> tex [[texture(2)
     float4 b = float4(r[0].x - r[0].z * k, r[0].y, (r[0].z + r[2].w) * k, H * k); float in = n > 0 ? saturate(.5 - box(p, b, 0.) * px) : 0.;
     float rough = 1.;
     if (in > 0) {
-        constant float4 *q = m + mat * ST; float4 c = photo(tex, mat, lp, float(at), u); bool dark = q[3].w > .5; constant float4 *h = hs + at * HS;
+        constant float4 *q = m + mat * ST; float2 still = nailed(lp, r); float4 c = photo(tex, mat, still, float(at), u); bool dark = q[3].w > .5; constant float4 *h = hs + at * HS;
         if (h[1].w < -2.5) { float y = mix(p.y / u[0].y, (p.y - b.y) / b.w, saturate(u[1].z)); c.rgb = dusk(float2(p.x / u[0].x, y), h[2].w); }          // 走近了铺满屏幕，不跟着纸走；看全部时每本书一小片
         if (h[1].w > -.5) {                                             // 新的底：走近了照着光画
-            float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, lp, float(at), p, u, h); far = mix(far, gam(g.ground(lp * PXPT)), w); }
+            float w = close(u); float3 far = floorColor(c.rgb, h[2].w); if (w > 0) { Craft g = craft(tex, ra, rb, mat, still, float(at), p, u, h); far = mix(far, gam(g.ground(still * PXPT)), w); }
             // 过了题目，花纹就淡下去，让小字好读；走近下一章的题目，又浓起来。深底再沉一点，浅底再亮一点，字更跳得出来
             float run = r[1].z == 1 ? lp.y : -lp.x; float2 off = max(smoothstep(float2(-12.), float2(44.), run - h[6].yw), smoothstep(float2(-12.), float2(44.), h[6].xz - run));
             far = mix(far, saturate(q[0].rgb * (dark ? .76 : 1.12)), fract(h[4].w) * min(off.x, off.y)); c.rgb = far;
         }
-        float d = scene(lp, r, land, hill, u) * q[4].w;
+        float d = (r[3].w > .5 && r[3].w < 1.5 ? after(lp, h + 6, land, u) : scene(lp, r, land, hill, u)) * q[4].w;
         float3 v = dark ? mix(c.rgb, q[4].rgb, saturate(d)) : c.rgb * (1 - saturate(d) * (1 - q[4].rgb));
         if (r[1].z > 1.5) v = rules(v, lp, r, dark, pure(q), h[5].w < -.5 && h[5].w > -1.5, k * px, u);
+        else if (r[3].w > .5) v = ruled(v, lp, lp.y - r[1].w, r, h + 6, k * px, u);
         float yy = lp.y - r[1].w, e = min(yy, H - yy); v *= 1 - u[1].z * (.20 * (1 - smoothstep(5., 9., e)));   // 远看时上下的镶边
         // 圈起来的字：纸上润了一片；AI 在想的时候，一道光从右往左走过去
         int sel = int(u[2].w);

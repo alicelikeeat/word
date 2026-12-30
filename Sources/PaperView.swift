@@ -68,7 +68,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private(set) var down: [Int: CGFloat] = [:]
     private(set) var current = 0          // 眼前是哪一卷（编号）
     private var inertia = CGPoint.zero
-    private struct Flight { let k0, k1, y0, y1: CGFloat; let id: Int; let o0, o1: CGFloat; var d0, d1: CGFloat; let t0, dur: Float }
+    private struct Flight { let k0, k1, y0, y1: CGFloat; let id: Int; let o0, o1: CGFloat; var d0, d1: CGFloat; let t0, dur: Float; var coast = false }
     private var flight: Flight?
     var baseK: CGFloat { max(0.1, bounds.height / Layout.height) }
     var farK: CGFloat { baseK * 0.18 }
@@ -671,7 +671,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func fly(k nk: CGFloat, y: CGFloat, id: Int, off o: CGFloat, down d: CGFloat? = nil, dur: Float = 0.5, animated: Bool = true) {
         inertia = .zero
         let animated = animated && Motion.shared.going
-        let d1 = d ?? (flight?.id == id ? flight!.d1 : down[id] ?? 0)
+        let d1 = board.scroll(id)?.row(d ?? (flight?.id == id ? flight!.d1 : down[id] ?? 0)) ?? 0
         if animated {
             flight = Flight(k0: k, k1: nk, y0: camY, y1: y, id: id, o0: off[id] ?? 0, o1: o, d0: down[id] ?? 0, d1: d1, t0: now, dur: dur)
         } else { k = nk; camY = y; off[id] = o; down[id] = d1; flight = nil }
@@ -690,11 +690,11 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     func land(_ id: Int, x: CGFloat, y: CGFloat, end: Bool) {
         guard let s = board.scroll(id) else { return }
         inertia = .zero; flight = nil
-        off[id] = min(most(s, baseK), max(0, end ? .infinity : x)); down[id] = min(deep(s), max(0, end ? .infinity : y))
+        off[id] = min(most(s, baseK), max(0, end ? .infinity : x)); down[id] = s.row(min(deep(s), max(0, end ? .infinity : y)))
         read(id, animated: false)
     }
 
-    func land(down y: CGFloat, _ id: Int) { down[id] = y; if flight?.id == id { flight = nil }; inertia = .zero }
+    func land(down y: CGFloat, _ id: Int) { down[id] = board.scroll(id)?.row(y) ?? y; if flight?.id == id { flight = nil }; inertia = .zero }
     func restore(_ x: [Int: CGFloat], _ y: [Int: CGFloat]) { off = x; down = y }
 
     /// 看全部：一卷卷摞着
@@ -710,12 +710,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 眼前读到哪里：白页是左上角那一行，竖排是最右那一栏。还在开头就是空的
     var corner: CGPoint? {
         guard let s = here, (off[s.id] ?? 0) > 1 || (down[s.id] ?? 0) > 1 else { return nil }
-        return s.form.flat ? CGPoint(x: 24, y: (down[s.id] ?? 0) + 84) : CGPoint(x: -(off[s.id] ?? 0) - 40, y: 100)
+        return s.form.flat ? CGPoint(x: s.rule?.left ?? 24, y: (down[s.id] ?? 0) + (s.rule.map { $0.framed ? Ruled.top + $0.pitch * 0.5 : 84 } ?? 84)) : CGPoint(x: -(off[s.id] ?? 0) - 40, y: 100)
     }
     /// 换了排法，还停在这个字上
     func stay(at p: CGPoint?, in id: Int) {
         guard let s = board.scroll(id) else { return }
-        land(id, x: p.map { s.form.flat ? 0 : max(0, -$0.x - 40) } ?? 0, y: p.map { s.form.flat ? max(0, $0.y - 70) : 0 } ?? 0, end: false)
+        land(id, x: p.map { s.form.flat ? 0 : max(0, -$0.x - 40) } ?? 0, y: p.map { s.form.flat ? max(0, $0.y - (s.rule?.framed == true ? Ruled.top : 70)) : 0 } ?? 0, end: false)
     }
 
     // MARK: 光标
@@ -747,7 +747,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             guard let s = board.scroll(m.stream) else { continue }
             for r in m.lines {
                 let q = screen(r, in: s)
-                guard q.intersects(bounds) else { continue }
+                guard q.intersects(bounds), s.rule?.framed != true || q.maxY > origin(s).y + (Ruled.top + 4) * k && q.maxY < origin(s).y + (foot(s) + 1) * k else { continue }
                 if m.flat { p.move(to: CGPoint(x: q.minX + 1, y: q.maxY - 3 * k)); p.addLine(to: CGPoint(x: q.maxX - 1, y: q.maxY - 3 * k)) }
                 else { p.move(to: CGPoint(x: q.maxX - 2.5 * k, y: q.minY + 1)); p.addLine(to: CGPoint(x: q.maxX - 2.5 * k, y: q.maxY - 1)) }
             }
@@ -856,7 +856,13 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         if c.flat {
             // 白页：上下翻到键盘上面、屏幕中间偏上
             let d = flight?.id == c.id ? flight!.d1 : down[c.id] ?? 0, y = (c.point.y - d) * nk, low = bounds.height - keyboard - 110
-            let want = y > low ? c.point.y - (low - 60) / nk : y < 70 ? max(0, c.point.y - 150 / nk) : d
+            var want = y > low ? c.point.y - (low - 60) / nk : y < 70 ? max(0, c.point.y - 150 / nk) : d
+            if let r = s.rule, r.framed {
+                // 光标那一行要整个在框里，下面再留一行
+                let line = ((c.point.y - Ruled.top) / r.pitch).rounded(.down) * r.pitch, foot = r.low(max(0, keyboard - safeAreaInsets.bottom) / nk) - Ruled.top
+                want = line - d < -0.5 ? max(0, line - r.pitch) : line - d > foot - r.pitch * 1.5 ? line - foot + r.pitch * 2 : d
+                want = r.row(want)
+            }
             guard abs(want - d) > 0.5 || abs((flight?.y1 ?? camY) - top(s, nk)) > 0.5 || abs((flight?.k1 ?? k) - nk) > 0.001 else { return }
             current = c.id
             fly(k: nk, y: top(s, nk), id: c.id, off: o, down: want, dur: 0.36)
@@ -933,9 +939,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     private func look(of p: Board.Plate) -> PlateView.Look {
         guard let s = board.scroll(p.stream) else { return .init(mounted: false, dark: false, face: "song", ink: .zero) }
-        let m = Multiverse.material(s.universe.material), mounted = p.form == .sutra || p.form == .bound || m.dark
+        let m = Multiverse.material(s.universe.material), kind = s.rule?.form ?? p.form, mounted = kind == .sutra || kind == .bound || m.dark
         return .init(mounted: mounted, dark: dark, face: Multiverse.body(s.universe).id, ink: mounted ? SIMD3(0.14, 0.13, 0.12) : m.text)
     }
+
+    /// 框的下沿现在在哪里：键盘出来就收上去，收的是整行
+    private func foot(_ s: Board.Scroll) -> CGFloat { s.rule?.low(lifted / max(0.1, k)) ?? Layout.height }
 
     /// 跟着镜头走。看得见的和旁边一屏的才放上来
     private func placePlates() {
@@ -943,12 +952,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let near = bounds.insetBy(dx: -bounds.width * 0.8, dy: -bounds.height * 0.6), gone = near.insetBy(dx: -bounds.width * 0.5, dy: -bounds.height * 0.5)
         for p in board.plates {
             guard let s = board.scroll(p.stream) else { continue }
-            let r = screen(p.rect, in: s), o = origin(s).y, fade = p.form.flat && !isFar ? (o + 744 * k - lifted)...(o + 784 * k - lifted) : nil
+            let r = screen(p.rect, in: s), o = origin(s).y, fade = p.form.flat && !isFar ? s.rule?.framed == true ? (o + (foot(s) - 0.5) * k)...(o + foot(s) * k) : (o + 744 * k - lifted)...(o + 784 * k - lifted) : nil, brow = s.rule?.framed == true && !isFar ? o + Ruled.top * k : nil
             if let v = plates[p.key] {
-                if gone.intersects(r) { v.place(r, fade: fade) } else { v.removeFromSuperview(); plates[p.key] = nil }
+                if gone.intersects(r) { v.place(r, fade: fade, brow: brow) } else { v.removeFromSuperview(); plates[p.key] = nil }
             } else if near.intersects(r), !isFar || plates.count < 16 {
                 let v = PlateView(p, look(of: p)) { [weak self] in self?.wake() }
-                insertSubview(v, at: 0); v.place(r, fade: fade); plates[p.key] = v
+                insertSubview(v, at: 0); v.place(r, fade: fade, brow: brow); plates[p.key] = v
             }
         }
         for (key, v) in plates where v.superview == nil { plates[key] = nil }
@@ -1017,13 +1026,15 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
         var busy = dragging
         if let f = flight {
-            let p = min(1, CGFloat((t - f.t0) / f.dur)), e = 1 - pow(1 - p, 3)
+            // 松手甩出去的，照平常的减速走；别的先快后慢
+            let p = min(1, CGFloat((t - f.t0) / f.dur)), e = f.coast ? (1 - exp(-2.1 * p * CGFloat(f.dur))) / (1 - exp(-2.1 * CGFloat(f.dur))) : 1 - pow(1 - p, 3)
             k = f.k0 * pow(f.k1 / f.k0, e)
             // 以不动点插值，缩放时画面不会乱飘
             let u = abs(f.k1 - f.k0) > 0.001 ? (k - f.k0) / (f.k1 - f.k0) : e
             camY = f.y0 + (f.y1 - f.y0) * u
             off[f.id] = f.o0 + (f.o1 - f.o0) * e; down[f.id] = f.d0 + (f.d1 - f.d0) * e
             if p >= 1 { k = f.k1; camY = f.y1; off[f.id] = f.o1; down[f.id] = f.d1; flight = nil }
+            if f.coast, let s = board.scroll(f.id), let d = down[f.id], d > deep(s) { down[f.id] = deep(s); if p >= 1 || !s.after { flight = nil } }          // 后面还没接上，先在末尾等着
             busy = true
         } else if hypot(inertia.x, inertia.y) > 8 {
             off[current, default: 0] += inertia.x * dt / k
@@ -1065,7 +1076,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let s = window?.screen.scale ?? 3     // 停在整像素上，字最清楚
             camY = (camY * s).rounded() / s
             if let o = off[current] { off[current] = (o * k * s).rounded() / s / k }
-            if let d = down[current] { down[current] = (d * k * s).rounded() / s / k }
+            if let d = down[current], here?.rule?.framed != true { down[current] = (d * k * s).rounded() / s / k }          // 站在格子里的，停在整行上
         }
         brighten(hot)
         placeCaret(); placeSlips(); placePlates(); placeCovers(); placeMarks(); placeEmpty(); placeGrips()
@@ -1127,15 +1138,19 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         var sel = 0
         if let s = board.scroll(selection.id) {
             for r in selection.rects.prefix(3) {
-                let q = screen(r, in: s)
+                var q = screen(r, in: s)
+                if s.rule?.framed == true { q = q.intersection(CGRect(x: -100, y: origin(s).y + Ruled.top * k, width: bounds.width + 200, height: (foot(s) - Ruled.top) * k)); if q.isNull || q.height < 1 { continue } }
                 u[4 + sel] = SIMD4(f(q.minX), f(q.minY), f(q.width), f(q.height)); sel += 1
             }
         }
         u[2] = SIMD4(light.x, light.y, dark ? 1 : 0, Float(sel))
         u[7] = SIMD4(finger?.at.x ?? touched.x, finger?.at.y ?? touched.y, finger?.row ?? touched.z, moves ? press : -1)
         if let q = finger { touched = SIMD3(q.at.x, q.at.y, q.row) }
+        // 有框的，纸钉在屏幕上：手指擦过的地方也从屏幕上量
+        let still = here.flatMap { $0.rule?.framed == true ? f(turned($0)) : nil } ?? 0
+        if still != 0 { u[7].y -= still }
         for i in 8..<24 { u[i] = SIMD4(0, 0, 0, -9) }
-        for (i, r) in rubs.enumerated() { u[8 + i] = SIMD4(r.at.x * 2.975, r.at.y * 2.975, r.force, r.row) }
+        for (i, r) in rubs.enumerated() { u[8 + i] = SIMD4(r.at.x * 2.975, (r.at.y - still) * 2.975, r.force, r.row) }
         u[3] = SIMD4(f(glyphScale), f(Layout.height), f(Board.gap), f(lifted / k))
         for s in board.scrolls {
             // 左边总是伸到屏幕外；白页远看是一张单页，走近了才铺满
@@ -1144,6 +1159,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let grid = s.form == .bound ? Layout.Grid.bound : .sutra
             u.append(SIMD4(Float(slice(s.universe.material)), f(s.hills), Float(Form.allCases.firstIndex(of: s.form) ?? 0), f(turned(s))))
             u.append(SIMD4(f(grid.start), f(grid.pitch), f(s.frame), f(s.form.flat ? inset * e : 0)))
+            u += s.rule?.packed(first: s.first, low: foot(s), on: Multiverse.material(s.universe.material)) ?? [.zero, .zero]
         }
         let worn = board.scrolls.flatMap { Skin.packed(Skin.find($0.universe.skin), on: Multiverse.material($0.universe.material), blaze: blaze, head: $0.head, quiet: $0.universe.own != nil, clear: $0.universe.clear, veil: veil, hue: Cover.hue($0.cover)) + [titles($0)] } + Array(repeating: SIMD4<Float>(0, 0, 0, -1), count: 7)
         guard let ub = device?.makeBuffer(bytes: u, length: u.count * MemoryLayout<SIMD4<Float>>.stride), let hb = device?.makeBuffer(bytes: worn, length: worn.count * MemoryLayout<SIMD4<Float>>.stride) else { return false }
@@ -1244,9 +1260,18 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 拉过头了，自己弹回来
     private func tidyUp() {
         guard let b = bound(), let s = here else { return }
-        let d = down[current] ?? 0, in0 = min(deep(s), max(0, d))
+        let d = down[current] ?? 0, in0 = s.row(min(deep(s), max(0, d))), near = d >= 0 && d <= deep(s) && s.rule?.framed == true
         guard abs(b.off - (off[current] ?? 0)) > 0.5 || abs(b.y - camY) > 0.5 || abs(d - in0) > 0.5 else { return }
-        fly(k: k, y: b.y, id: current, off: b.off, down: in0, dur: 0.42)
+        fly(k: k, y: b.y, id: current, off: b.off, down: in0, dur: near ? 0.18 : 0.42)
+    }
+    /// 四面有框的，松手停在整行：先算出会滑到哪里，把终点挪到最近的一行，减速的样子不变
+    private func coast(_ v: CGFloat) -> Bool {
+        guard rolling, let s = here, s.rule?.framed == true, abs(k / baseK - 1) < 0.02 else { return false }
+        let d = down[current] ?? 0, far = abs(v) < 20 ? 0 : (abs(v) - 8) / 2.1 / k * (v > 0 ? -1 : 1)
+        let to = s.row(min(max(0, d + far), s.after ? .infinity : deep(s)))
+        guard d >= 0, d <= deep(s) + 0.5, (to - d) * far > 0.5 else { tidyUp(); return true }          // 走不满半行的，停在最近的一行
+        flight = Flight(k0: k, k1: k, y0: camY, y1: camY, id: current, o0: off[current] ?? 0, o1: off[current] ?? 0, d0: d, d1: to, t0: now, dur: max(0.18, Float(log(abs(v) / 8) / 2.1)), coast: true)
+        return true
     }
 
     /// 一开始往哪边划，就锁住哪边，不会歪出去
@@ -1329,6 +1354,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             } else {
                 inertia = CGPoint(x: axis == .across || axis == .roll ? 0 : upright ? -v.y : v.x, y: axis == .along ? 0 : v.y)
                 if hypot(inertia.x, inertia.y) <= 8 || outside() { inertia = .zero; tidyUp() }
+                else if coast(inertia.y) { inertia = .zero }
             }
         default: break
         }

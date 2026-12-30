@@ -72,7 +72,7 @@ enum Pictures {
 final class PlateView: UIView {
     struct Look: Equatable { let mounted: Bool, dark: Bool, face: String, ink: SIMD3<Float> }
     private let plate: Board.Plate, look: Look, image = UIImageView()
-    private var asked = CGSize.zero
+    private var asked = CGSize.zero, clip: UIView?
     private let ready: () -> Void
 
     init(_ p: Board.Plate, _ l: Look, _ f: @escaping () -> Void) {
@@ -93,14 +93,19 @@ final class PlateView: UIView {
     func same(_ p: Board.Plate, _ l: Look) -> Bool { p.stream == plate.stream && p.thing == plate.thing && p.rect.size == plate.rect.size && p.bag === plate.bag && l == look }
 
     /// fade：白页下边是印章，图和字一样到那里淡进纸里
-    func place(_ r: CGRect, fade: ClosedRange<CGFloat>? = nil) {
-        if let f = fade, r.maxY > f.lowerBound, r.height > 1 {
+    func place(_ r: CGRect, fade: ClosedRange<CGFloat>? = nil, brow: CGFloat? = nil) {
+        // 有框的：出了框的上沿也裁掉
+        if let b = brow, r.minY < b, r.height > 1 {
+            let c = clip ?? { let c = UIView(); c.backgroundColor = .black; clip = c; return c }()
+            c.frame = CGRect(x: 0, y: min(r.height, b - r.minY), width: r.width, height: max(0, (fade?.upperBound ?? r.maxY) - max(b, r.minY))); mask = c
+        } else if mask != nil { mask = nil }
+        if mask == nil, let f = fade, r.maxY > f.lowerBound, r.height > 1 {
             let g = layer.mask as? CAGradientLayer ?? { let g = CAGradientLayer(); g.colors = [UIColor.black.cgColor, UIColor.clear.cgColor]; layer.mask = g; return g }()
             CATransaction.begin(); CATransaction.setDisableActions(true)
             g.frame = CGRect(origin: .zero, size: r.size)
             g.startPoint = CGPoint(x: 0.5, y: (f.lowerBound - r.minY) / r.height); g.endPoint = CGPoint(x: 0.5, y: (f.upperBound - r.minY) / r.height)
             CATransaction.commit()
-        } else if layer.mask != nil { layer.mask = nil }
+        } else if mask == nil, layer.mask != nil { layer.mask = nil }
         let edge: CGFloat = look.mounted ? 7 * r.width / max(1, plate.rect.width) : 0
         if frame != r { frame = r }
         image.frame = bounds.insetBy(dx: edge, dy: edge)

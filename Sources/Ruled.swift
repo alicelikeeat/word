@@ -1,0 +1,141 @@
+import CoreText
+import SwiftUI
+import UIKit
+
+/// 横排的格线和边框：四种样子横过来以后，各照一种实物。竖排不归它管
+struct Ruled: Hashable {
+    /// 本来是哪种样子
+    let form: Form
+    /// 一行多高。一切高度都是它的整数倍，读到第几章都不会错格
+    let pitch: CGFloat
+    /// 框里几行；没有框的是零
+    let rows: Int
+    /// 框的内沿
+    static let top: CGFloat = 66, low: CGFloat = 770
+
+    /// 黄金、玻璃两套主题里不加。空灵和空白另有自己的排法，不走这里
+    init?(_ u: Universe, zoom: CGFloat = Layout.zoom) {
+        guard u.shape.flat, u.own == nil else { return nil }
+        form = u.base
+        if form == .bound || form == .sutra { rows = Int(((Self.low - Self.top) / (36 * zoom)).rounded()); pitch = (Self.low - Self.top) / CGFloat(rows) }
+        else { rows = 0; pitch = (form == .page ? 35.5 : 36) * zoom }
+    }
+
+    /// 线装书和磁青经：四面的框定在屏幕上，字和格线从框里走过，停下来总是整行
+    var framed: Bool { rows > 0 }
+    /// 白页是横格纸：字站在线上，别的居中
+    var sits: Bool { form == .page }
+    /// 字的左右边
+    var left: CGFloat { switch form { case .page: 50; case .scroll: 32; default: 34 } }
+    var right: CGFloat { switch form { case .page: 378; case .scroll: 370; default: 368 } }
+    /// 头一行从多低的地方开始
+    func first(titled: Bool) -> CGFloat { framed ? Self.top : form == .scroll ? 70 : titled ? 58 : 92 }
+    /// 这么高要占几行
+    func count(_ h: CGFloat) -> CGFloat { max(1, (h / pitch - 0.01).rounded(.up)) }
+    func full(_ h: CGFloat) -> CGFloat { count(h) * pitch }
+    /// 最近的整行。没有框的，停在哪里都行
+    func row(_ d: CGFloat) -> CGFloat { framed ? (d / pitch).rounded() * pitch : d }
+    /// 键盘把底下的东西抬高了 up，框的下沿跟着收到整行
+    func low(_ up: CGFloat) -> CGFloat { up < 0.5 ? Self.low : Self.top + max(3, ((Self.low - up - Self.top) / pitch + 0.01).rounded(.down)) * pitch }
+
+    // MARK: 手卷章末的山水
+
+    /// 画离最后一道线多远、画多高、画完再空多少写下一章的题目
+    static let ease: CGFloat = 14, picture: CGFloat = 375, after: CGFloat = 40
+
+    // MARK: 颜色
+
+    struct Ink: Hashable { let line: SIMD4<Float>, rim: SIMD4<Float> }
+    private static func ink(_ a: (Float, Float, Float, Float), _ b: (Float, Float, Float, Float)) -> Ink { Ink(line: SIMD4(a.0 / 255, a.1 / 255, a.2 / 255, a.3), rim: SIMD4(b.0 / 255, b.1 / 255, b.2 / 255, b.3)) }
+    /// 三组：原来的纸、纯白、纯黑
+    private static func set(_ f: Form, _ n: Int) -> Ink {
+        switch (f, n) {
+        case (.bound, 0): ink((49, 42, 36, 0.40), (49, 42, 36, 0.86))
+        case (.bound, 1): ink((49, 42, 36, 0.34), (49, 42, 36, 0.86))
+        case (.bound, _): ink((158, 143, 112, 0.36), (158, 143, 112, 0.84))
+        case (.sutra, 1): ink((178, 92, 71, 0.34), (178, 92, 71, 0.72))
+        case (.sutra, _): ink((150, 152, 160, 0.30), (168, 170, 176, 0.62))
+        case (.page, 0), (.page, 1): ink((104, 128, 150, 0.36), (196, 84, 62, 0.50))
+        case (.page, _): ink((132, 150, 168, 0.32), (206, 104, 84, 0.52))
+        case (.scroll, 0): ink((60, 44, 30, 0.22), (60, 44, 30, 0.50))
+        case (.scroll, 1): ink((60, 44, 30, 0.16), (60, 44, 30, 0.50))
+        case (.scroll, _): ink((170, 160, 146, 0.24), (170, 160, 146, 0.50))
+        }
+    }
+    /// 这张纸上用什么颜色的线。原来配的纸、纯白、纯黑照定好的；别的纸先挑一组，再把浓淡调到看得见又不吵眼
+    func ink(on m: Material) -> Ink {
+        if m.id == form.dress.material { return Self.set(form, 0) }
+        if m.pure { return Self.set(form, m.dark ? 2 : 1) }
+        let i = Self.set(form, m.dark ? 2 : form == .sutra ? 1 : 0)
+        return Ink(line: Self.tune(i.line, m.base, 1.35...2.2), rim: Self.tune(i.rim, m.base, 2...7))
+    }
+    /// 盖在这种底上，反差落进这个范围
+    static func tune(_ c: SIMD4<Float>, _ base: SIMD3<Float>, _ want: ClosedRange<Float>) -> SIMD4<Float> {
+        func at(_ a: Float) -> Float { contrast(base + (SIMD3(c.x, c.y, c.z) - base) * a, base) }
+        var a = c.w
+        while a < 0.96, at(a) < want.lowerBound { a += 0.02 }
+        while a > 0.06, at(a) > want.upperBound { a -= 0.02 }
+        return SIMD4(c.x, c.y, c.z, a)
+    }
+    static func contrast(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
+        func lum(_ c: SIMD3<Float>) -> Float { func l(_ v: Float) -> Float { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }; return 0.2126 * l(c.x) + 0.7152 * l(c.y) + 0.0722 * l(c.z) }
+        let x = lum(a), y = lum(b); return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    // MARK: 开关。每种样子各记各的，默认都开
+
+    private static func key(_ n: String, _ f: Form) -> String { "横排\(n)-\(f.rawValue)" }
+    static func shows(_ n: String, _ f: Form, _ d: UserDefaults = .standard) -> Bool { d.object(forKey: key(n, f)) as? Bool ?? true }
+    static func show(_ n: String, _ f: Form, _ on: Bool, _ d: UserDefaults = .standard) { d.set(on, forKey: key(n, f)) }
+
+    /// 交给显卡的两格：头一行多高、行高、框的下沿、哪一种；格线和边框的浓淡、颜色
+    func packed(first: CGFloat, low: CGFloat, on m: Material) -> [SIMD4<Float>] {
+        let i = ink(on: m), kind = Float(Form.allCases.firstIndex(of: form) ?? 0) + 1
+        func hex(_ c: SIMD4<Float>) -> Float { Float((Int(c.x * 255 + 0.5) << 16) | (Int(c.y * 255 + 0.5) << 8) | Int(c.z * 255 + 0.5)) }
+        return [SIMD4(Float(first), Float(pitch), Float(low), kind), SIMD4(Self.shows("格线", form) ? i.line.w : 0, Self.shows("边框", form) ? i.rim.w : 0, hex(i.line), hex(i.rim))]
+    }
+}
+
+/// 一款字的字心在基线上面多高、字脚在哪里（字号的几分之几）。有了格线，差一点都看得出来，所以照墨迹量
+enum Heart {
+    private static var kept: [String: (mid: CGFloat, low: CGFloat)] = [:]
+    static func of(_ f: CTFont) -> (mid: CGFloat, low: CGFloat) {
+        let name = CTFontCopyPostScriptName(f) as String
+        if let k = kept[name] { return k }
+        var mids: [CGFloat] = [], lows: [CGFloat] = []; let size = CTFontGetSize(f)
+        for c in "国固圆四田事書真其重東".utf16 {
+            var u = [c], g = [CGGlyph(0)], r = [CGRect.zero]
+            guard size > 0, CTFontGetGlyphsForCharacters(f, &u, &g, 1), g[0] != 0 else { continue }
+            CTFontGetBoundingRectsForGlyphs(f, .horizontal, g, &r, 1)
+            if r[0].height > 0 { mids.append(r[0].midY / size); lows.append(r[0].minY / size) }
+        }
+        func middle(_ a: [CGFloat]) -> CGFloat { let s = a.sorted(), n = s.count; return n % 2 == 1 ? s[n / 2] : (s[n / 2 - 1] + s[n / 2]) / 2 }
+        let k: (mid: CGFloat, low: CGFloat) = mids.isEmpty ? (0.36, -0.10) : (middle(mids), middle(lows))
+        kept[name] = k; return k
+    }
+    /// 排的时候一律拿 0.36 当字心；这里是还要往下挪多少，才真的居中，或者站在线上（离线 4.2）
+    static func sink(_ f: CTFont, _ size: CGFloat, pitch: CGFloat, sits: Bool) -> CGFloat {
+        let h = of(f); return sits ? pitch / 2 - 4.2 + (h.low - 0.36) * size : (h.mid - 0.36) * size
+    }
+}
+
+/// 横排的格线、边框，各自能关。每种样子各记各的
+struct RuleRow: View {
+    let desk: Desk
+    @State private var line = true
+    @State private var rim = true
+    var body: some View {
+        let f = desk.universe.base
+        HStack(spacing: 0) {
+            Text(desk.universe.shape.flat ? "横排" : "横过来时").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.7)).padding(.horizontal, 16)
+            pick("格线", $line, f); pick(f == .page ? "竖线" : f == .scroll ? "界线" : "边框", $rim, f, "边框")
+            Spacer(minLength: 0)
+        }.onAppear { line = Ruled.shows("格线", f); rim = Ruled.shows("边框", f) }
+    }
+    private func pick(_ s: String, _ on: Binding<Bool>, _ f: Form, _ key: String? = nil) -> some View {
+        Button { on.wrappedValue.toggle(); Ruled.show(key ?? s, f, on.wrappedValue); desk.view.wake() } label: {
+            Text(s).font(Kit.font(16)).lineLimit(1).fixedSize().foregroundStyle(on.wrappedValue ? Kit.red : Kit.ink.opacity(0.75)).padding(.horizontal, 9).frame(height: 40)
+                .overlay(alignment: .bottom) { Rectangle().fill(Kit.line.opacity(on.wrappedValue ? 0.8 : 0)).frame(height: 1.5).padding(.horizontal, 9).padding(.bottom, 5) }.contentShape(.rect)
+        }.buttonStyle(Press()).accessibilityAddTraits(on.wrappedValue ? .isSelected : []).accessibilityIdentifier("横排-\(key ?? s)")
+    }
+}

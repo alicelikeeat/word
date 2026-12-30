@@ -62,6 +62,14 @@ enum Layout {
         var top: CGFloat = Layout.top, bottom: CGFloat = Layout.bottom
         /// 引文每一行往里让多少；小标题整段加粗
         var inset: CGFloat = 0, heavy = false
+        /// 横排有格线时，字站在线上，不居中
+        var sits = false
+        /// 横排的格子：一行一格，大字占两行
+        func ruled(_ r: Ruled, _ ink: Ink, grand: Bool) -> Style {
+            var s = self; s.pitch = r.pitch; s.sits = r.sits
+            if ink == .mine { if grand { s.pitch = r.pitch * 2; s.size = min(s.size, r.pitch * 1.48) } else { s.size = min(24 * Layout.zoom, r.pitch * 0.74) } }
+            return s
+        }
         /// 书里的小标题和引文，在正文的样子上改一点
         func looking(_ k: Character?, flat: Bool) -> Style {
             var s = self
@@ -209,8 +217,17 @@ enum Layout {
 
     // MARK: 横排
 
-    static let pageWidth: CGFloat = 402, margin: CGFloat = 30
-    static var measure: CGFloat { pageWidth - margin * 2 }
+    static let pageWidth: CGFloat = 402
+    /// 正在照哪一种格子排；没有格子的是空的。排一卷之前放好，排完拿走
+    static var rule: Ruled?
+    static var margin: CGFloat { rule?.left ?? 30 }
+    static var measure: CGFloat { rule.map { $0.right - $0.left } ?? pageWidth - margin * 2 }
+    /// 一个字往右走多远：段首空两格要用
+    static func step(_ face: Face, _ size: CGFloat) -> CGFloat {
+        let f = face.font(size) as CTFont; var g = [CGGlyph(0)], a = CGSize.zero
+        CTFontGetGlyphsForCharacters(f, [0x6C38], &g, 1); CTFontGetAdvancesForGlyphs(f, .horizontal, g, &a, 1)
+        return min(a.width, size * widest)
+    }
 
     /// 有的字体字身留得很宽，字会散开；一个字最多占字号的这么多倍
     private static let widest: CGFloat = 1.18
@@ -226,9 +243,9 @@ enum Layout {
         out.flat = true; out.pitch = s.pitch; out.size = s.size; out.width = measure
         while i < chars.count {
             if kind(chars[i], bag) == .block, let n = Things.index(chars[i]) {
-                let z = fit(bag.list[n], measure, 520, face)
-                out.blocks.append(PlacedBlock(char: i, thing: n, rect: CGRect(x: (measure - z.width) / 2, y: y + 8, width: z.width, height: z.height)))
-                out.carets.append(CGPoint(x: 0, y: y)); y += z.height + 16; i += 1
+                let z = fit(bag.list[n], measure, 520, face), high = rule?.full(z.height + 16) ?? z.height + 16
+                out.blocks.append(PlacedBlock(char: i, thing: n, rect: CGRect(x: (measure - z.width) / 2, y: y + (high - z.height) / 2, width: z.width, height: z.height)))
+                out.carets.append(CGPoint(x: 0, y: y)); y += high; i += 1
                 continue
             }
             var j = i
@@ -272,7 +289,7 @@ enum Layout {
                 words.addAttribute(NSAttributedString.Key.kern, value: s.size * 0.14 + (tuck < -0.5 && kinds[i] == .full ? tuck : 0), range: NSRange(location: starts[i], length: chars[i].utf16.count))
             }
         }
-        let whole = Latin.english(given)
+        let whole = Latin.english(given), dip = rule == nil ? 0 : Heart.sink(face.font(s.size), face.font(s.size).pointSize, pitch: s.pitch, sits: s.sits)          // 有格线：真的居中，或者站在线上
         for (i, k) in kinds.enumerated() where k == .note || k == .glyph {
             let w = k == .note ? s.size * 0.58 : small(bag!.list[Things.index(given[i])!], s.size).width + 1
             words.addAttribute(NSAttributedString.Key(kCTRunDelegateAttributeName as String), value: Gap.of(w, s.size), range: NSRange(location: starts[i], length: 1))
@@ -299,13 +316,13 @@ enum Layout {
                 for k in 0..<m {
                     let ch = map[min(ix[k], total)]
                     if ch < chars.count, chars[ch].isWhitespace || kinds[ch] == .silent { continue }
-                    if ch < chars.count, kinds[ch] == .note { if let g = mark(s.size, edge + ps[k].x + s.size * 0.29, top + s.pitch * 0.5 - s.size * 0.24, ch) { out.glyphs.append(g) }; continue }
+                    if ch < chars.count, kinds[ch] == .note { if let g = mark(s.size, edge + ps[k].x + s.size * 0.29, top + s.pitch * 0.5 + dip - s.size * 0.24, ch) { out.glyphs.append(g) }; continue }
                     if ch < chars.count, kinds[ch] == .glyph {
                         let t = bag!.list[Things.index(given[ch])!], z = small(t, s.size)
-                        out.glyphs.append(stamp(t, bag!, face.font(s.size), z.height, edge + ps[k].x + z.width / 2, top + s.pitch * 0.5, ch)); continue
+                        out.glyphs.append(stamp(t, bag!, face.font(s.size), z.height, edge + ps[k].x + z.width / 2, top + s.pitch * 0.5 + (s.sits ? dip : 0), ch)); continue
                     }
                     let mid = CGPoint(x: ad[k].width / 2, y: (foreign ? face.font(s.size).pointSize : fs) * 0.36)       // 英文和中文坐在同一条线上
-                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k], thin: thin), font: font, x: edge + ps[k].x + mid.x / mended.scale + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5, char: ch, mid: mid))
+                    out.glyphs.append(PlacedGlyph(key: GlyphKey(font: name, size: fs, glyph: gs[k], thin: thin), font: font, x: edge + ps[k].x + mid.x / mended.scale + (tuck < -0.5 && kind(chars[ch]) == .full ? tuck / 2 : 0), y: top + s.pitch * 0.5 + (rule == nil || foreign ? dip : Heart.sink(font, fs, pitch: s.pitch, sits: s.sits)), char: ch, mid: mid))
                 }
             }
             for c in map[at]..<max(map[at], map[last]) { out.carets[c] = CGPoint(x: edge + CTLineGetOffsetForStringIndex(ct, starts[c], nil), y: top) }
@@ -338,12 +355,13 @@ enum Layout {
         if Latin.english(Array(chars[..<dot])) { return english(chars, dot, face: face, small: small) }
         if n > 12 || words.count > 1 && Tidy.heading(String(words[0])) != nil { return chapter(chars, face: face) }
         out.carets = Array(repeating: .zero, count: chars.count + 1)
+        let spill: CGFloat = rule == nil ? 11 : 0                      // 有格线、边框的，题目不出界
         let rows: [Int] = n <= 1 ? [n] : n <= 4 ? [(n + 1) / 2, n / 2] : n <= 8 ? [(n + 1) / 2, n / 2] : stride(from: 0, to: n, by: 5).map { min(5, n - $0) }
         var y: CGFloat = 0, i = 0, free: CGFloat = 0
         for (r, count) in rows.enumerated() where count > 0 {
             let most: CGFloat = n == 2 ? (r == 0 ? 270 : 196) : n == 1 ? 280 : 190
-            let size = min(most, (measure + 22) / CGFloat(count)) / max(1, face.scale), step = size * max(1, face.scale), wide = step * CGFloat(count)
-            let x0 = r % 2 == 0 ? -11 : measure + 11 - wide
+            let size = min(most, (measure + spill * 2) / CGFloat(count)) / max(1, face.scale), step = size * max(1, face.scale), wide = step * CGFloat(count)
+            let x0 = r % 2 == 0 ? -spill : measure + spill - wide
             if n == 2, r == 1 { y -= step * 0.20 }                       // 两个字的题目，下面那个往上咬一口
             for c in 0..<count {
                 let k = at[i]
@@ -380,7 +398,7 @@ enum Layout {
             wide = max(wide, n)
         }
         let size = min(name.count > 28 ? 40 : 66, max(20, (measure - 8) / wide * 100))
-        var out = lines(name, face: face, style: Style(size: size, pitch: size * 1.16, track: 1))
+        var out = lines(name, face: face, style: Style(size: size, pitch: rule?.full(size * 1.16) ?? size * 1.16, track: 1))
         out.pitch = 1; out.size = size
         guard dot < chars.count else { return out }
         let who = Array(chars[(dot + 1)...]), lead = who.prefix { $0.isWhitespace }.count, top = out.height + 8
@@ -403,10 +421,10 @@ enum Layout {
             while j < chars.count, !chars[j].isWhitespace { j += 1 }
             let part = Array(chars[i..<j]), lead = row == 0 && part.count <= 8 && j < chars.count
             let size: CGFloat = lead ? 22 : min(part.count <= 7 ? 74 : 44, max(27, measure / CGFloat(max(4, part.count)) / max(1, face.scale) * 0.98))
-            let l = lines(part, face: face, style: Style(size: size, pitch: size * (lead ? 1.5 : 1.32), track: 1))
+            let l = lines(part, face: face, style: Style(size: size, pitch: rule?.full(size * 1.3) ?? size * (lead ? 1.5 : 1.32), track: 1))
             out.glyphs += l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + y, char: $0.char + i, mid: $0.mid) }
             for (k, c) in l.carets.enumerated() { out.carets[i + k] = CGPoint(x: c.x, y: c.y + y) }
-            y += l.height + (lead ? 8 : 0); i = j; row += 1
+            y += l.height + (lead && rule == nil ? 8 : 0); i = j; row += 1
         }
         out.height = y
         return out
