@@ -16,7 +16,7 @@ final class Desk: NSObject, UITextViewDelegate {
     private(set) var working: Upgrade? { didSet { view.working = working != nil } }
     private(set) var far = false
     private(set) var universe = Universe()
-    private(set) var theme = Theme.load()
+    private(set) var theme = ProcessInfo.processInfo.arguments.contains("-fresh") ? Theme() : Theme.load()
     /// 穿着主题时眼前的一身；纸就是空的
     private(set) var look: Theme.Look?
     @ObservationIgnored private var dim: Bool?
