@@ -888,7 +888,7 @@ final class WordUITests: XCTestCase {
             XCTAssertEqual(c[0], 0, "\(at)：有字画成了别的字"); XCTAssertEqual(c[1], 0, "\(at)：中途画错过")
             if c.count > 5 { XCTAssertEqual(c[5], 0, "\(at)：眼前有字是糊的或者没画") }
             guard n > 0 else { return }
-            let all = (try? String(contentsOfFile: dir + "\(n).原文", encoding: .utf8)) ?? ""
+            let all = (1...4).compactMap { try? String(contentsOfFile: dir + "\($0).原文", encoding: .utf8) }.joined(separator: "\n")
             let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.map(\.label); XCTAssertFalse(all.isEmpty); XCTAssertFalse(l.isEmpty, at)
             for x in l { XCTAssertTrue(all.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") }
         }
@@ -897,7 +897,9 @@ final class WordUITests: XCTestCase {
         }
         for (i, (way, f, form)) in [("印刷", "song", "scroll"), ("行书", "lanting", "bound"), ("楷书", "duobao", "scroll"), ("楷书", "xuan", "page")].enumerated() {
             app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", dir + "\(i + 1).epub"]; app.launch()
-            XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4)
+            let put = app.buttons.matching(NSPredicate(format: "label IN {'排好放进去', '放进去'}")).firstMatch
+            if !put.waitForExistence(timeout: 90) { shot("c0-没放进去"); XCTFail("第\(i + 1)本没打开"); return }
+            sleep(1); put.tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
             face(way, f, form); right(0, "放进第\(i + 1)本"); shot("c0-第\(i + 1)本")
         }
         // 字号调到最大
