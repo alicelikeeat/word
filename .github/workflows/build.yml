@@ -80,9 +80,11 @@ jobs:
         run: |
           python3 - <<'P' >> "$GITHUB_OUTPUT"
           import json, os, re
-          a = json.loads(os.environ['ALL']); m = re.search(r'\[只测 ([\w,]+)\]', os.environ['MSG'])
+          a = json.loads(os.environ['ALL']); m = re.search(r'\[只测 ([\w,+]+)\]', os.environ['MSG'])
           w = m.group(1).split(',') if m else [x['part'] for x in a]
-          print('list=' + json.dumps([x for x in a if x['part'] in w]))
+          # a+b+c 是几份合在一台机器上接着测：装工具、开模拟器只要一次
+          o = {x['part']: x['only'] for x in a}
+          print('list=' + json.dumps([{'part': g, 'only': ' '.join(o[p] for p in g.split('+') if p in o)} for g in w if any(p in o for p in g.split('+'))]))
           P
 
   test:
@@ -91,7 +93,7 @@ jobs:
     # 非 Mac 不可的才在这里，用苹果芯片的机器，装工具只要一分钟。look 打包再看长相，touch 走手势和键盘（只画字不画纸）
     # 说明里写 [intel] 就换 intel 机器：苹果芯片的常排不上队，装工具慢一些。[m15] 是苹果芯片、旧一版系统的，另排一队
     runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-15-intel' || contains(github.event.head_commit.message, '[m15]') && 'macos-15' || 'macos-26' }}
-    timeout-minutes: 95
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
@@ -178,7 +180,7 @@ jobs:
             rm -rf result.xcresult; ok=0
             xcodebuild test-without-building "${O[@]}" -resultBundlePath result.xcresult ${{ matrix.only }} \
               -retry-tests-on-failure -test-iterations 2 2>&1 | tee test.log \
-              | grep -E "error|材料读入|没打进去|没看见|没有键盘|乱码|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|沉浸|连着|字号|夹注|找 |空灵|空白|页码|琉璃|兰亭|智永|文章|动 |说了原因|Test Case|failed|passed|TEST" | tail -400 || ok=1
+              | grep --line-buffered -E "error|材料读入|没打进去|没看见|没有键盘|乱码|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|沉浸|连着|字号|夹注|找 |空灵|空白|页码|琉璃|兰亭|智永|文章|动 |说了原因|Test Case|failed|passed|TEST" | awk 'NR<=900{print;fflush()}' || ok=1
             [ $ok = 0 ] && exit 0
             # 只有测试程序自己没启动起来、一条测试都没跑，才重开模拟器再来；测试真的没过就是没过
             grep -q "failed to initialize for UI testing" test.log && ! grep -q "Test Case.*started" test.log || exit 1
@@ -284,7 +286,7 @@ jobs:
           done
           grep -qx linux ok.txt
           # 要过的是现在这份说明里写的每一份；最后一次运行的测试代码要和现在一样
-          for p in $(grep -oE '"part": "[a-z]+"' .github/workflows/build.yml | grep -oE '[a-z]+"$' | tr -d '"'); do grep -q "^test ($p," ok.txt || { echo "$p 没过"; exit 1; }; done
+          for p in $(grep -oE '"part": "[a-z]+"' .github/workflows/build.yml | grep -oE '[a-z]+"$' | tr -d '"'); do grep -qE "^test \(([a-z]+\+)*$p(\+[a-z]+)*," ok.txt || { echo "$p 没过"; exit 1; }; done
           git diff --exit-code "$SHA" HEAD -- Tests UITests
           VER=$(tr -d '[:space:]' < VERSION)
           if git ls-remote --exit-code --tags origin "v$VER"; then echo "v$VER 已经发过"; exit 1; fi
