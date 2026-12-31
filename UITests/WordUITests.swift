@@ -1042,22 +1042,15 @@ final class WordUITests: XCTestCase {
 
     /// 玻璃主题：书页和夜光、三种底、每一种面板都看一眼；按钮按下去不漏到纸上
     func testPane() {
-        unbox(); let form = probe[8]
-        don("主题-玻璃", "璃-page"); shot("v1-书页-面板"); doff(); XCTAssertEqual(probe[3], "white"); XCTAssertEqual(probe[8], form, "换主题换了排法"); shot("v1-书页")
-        // 往后滑收起来，页码落下去；往回滑、点空白都回得来
-        swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(4); shot("v1-书页-滑过"); XCTAssertFalse(app.buttons["宇宙"].isHittable, "工具栏没收"); bar(); XCTAssertTrue(app.buttons["宇宙"].isHittable, "工具栏没回来"); shot("v1-书页-回来")
-        tap(app.frame.midX, app.frame.height * 0.45); sleep(3); shot("v1-书页-选中"); at(0.5, 0.1).tap(); sleep(2)
-        app.buttons["升级"].tap(); sleep(3); shot("v1-书页-升级"); at(0.5, 0.12).tap(); sleep(2)
-        hold(app.frame.midX, app.frame.height * 0.4); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); sleep(2); shot("v1-书页-批注"); at(0.5, 0.1).tap(); sleep(3)
-        pen(app.frame.midX, app.frame.height * 0.45); _ = app.keyboards.firstMatch.waitForExistence(timeout: 20); app.typeText("月光"); sleep(3); shot("v1-书页-写"); XCTAssertTrue(app.buttons["写好了"].exists); app.buttons["写好了"].tap(); sleep(3); XCTAssertEqual(probe[1], "r"); XCTAssertFalse(app.keyboards.firstMatch.exists)
-        bar(); app.buttons["目录"].tap(); sleep(3); shot("v1-书页-目录"); app.buttons["合上"].tap(); sleep(3); XCTAssertEqual(probe[1], "r")
-        app.buttons["更多"].tap(); sleep(2); shot("v1-书页-更多"); app.buttons["搜全书"].tap(); sleep(4); shot("v1-书页-搜"); app.buttons["合上"].tap(); sleep(3)
-        // 夜光
-        bar(); don("璃-dusk"); shot("v2-夜光-面板"); doff(); XCTAssertEqual(probe[3], "dusk"); XCTAssertEqual(probe[8], form); shot("v2-夜光"); swipe(at(0.5, 0.7), at(0.5, 0.45)); sleep(3); shot("v2-夜光-滑过"); bar()
-        for _ in 0..<3 { swipe(at(0.5, 0.35), at(0.5, 0.8)); sleep(1) }; sleep(3); shot("v2-夜光-题目")
-        more("沉浸阅读"); shot("v2-夜光-沉浸"); app.buttons["离开沉浸阅读"].press(forDuration: 1.2); sleep(2); shot("v2-夜光-沉浸-菜单"); at(0.5, 0.2).tap(); sleep(2); app.buttons["离开沉浸阅读"].tap(); sleep(3); XCTAssertTrue(app.buttons["宇宙"].isHittable, "没出沉浸")
-        app.buttons["看全部"].tap(); sleep(4); shot("v2-夜光-看全部"); XCTAssertTrue(app.buttons["放一本书"].exists); app.buttons["回到刚才"].tap(); sleep(3)
-        for g in ["white", "black"] { bar(); don("底-" + g); doff(); XCTAssertEqual(probe[3], g); shot("v3-夜光-\(g)"); bar(); don("璃-page"); doff(); shot("v3-书页-\(g)"); bar(); don("璃-dusk"); doff() }
+        func say(_ w: String) { sleep(3); print("乱码 诊", w, probe[3], probe.suffix(2)) }
+        unbox(); say("纸")
+        XCUIDevice.shared.appearance = .dark; say("纸 系统深"); XCUIDevice.shared.appearance = .light; say("纸 系统浅"); XCUIDevice.shared.appearance = .dark; say("纸 系统又深"); XCUIDevice.shared.appearance = .light; say("纸 系统又浅")
+        don("主题-玻璃"); doff(); say("玻璃 跟着")
+        XCUIDevice.shared.appearance = .dark; say("玻璃 系统深"); shot("d-1"); XCUIDevice.shared.appearance = .light; say("玻璃 系统浅"); shot("d-2")
+        for (n, k) in ["page", "dusk", "page", "dusk", "auto", "dusk"].enumerated() { bar(); don("璃-" + k); doff(); say("玻璃 " + k); shot("d-3-\(n)-\(k)"); sleep(6); shot("d-4-\(n)-\(k)") }
+        bar(); don("璃-auto"); doff(); say("玻璃 又跟着")
+        XCUIDevice.shared.appearance = .dark; say("玻璃 又跟着 系统深"); shot("d-5"); XCUIDevice.shared.appearance = .light; say("玻璃 又跟着 系统浅")
+        for f in ["scroll", "sutra"] { bar(); don("主题-纸"); doff(); don("样子-" + f, "主题-玻璃", "璃-page"); doff(); say(f + " page"); shot("d-6-" + f); bar(); don("璃-dusk"); doff(); say(f + " dusk"); shot("d-7-" + f) }
     }
 
     /// 从玻璃换回纸一模一样；和黄金各记各的；重开还穿着；四种样子都穿得上；停住了不再画

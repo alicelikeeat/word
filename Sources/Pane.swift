@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: 玻璃主题的界面：工具栏、菜单、面板都用系统自己的，不染色、不垫底、不描边
 
@@ -130,5 +131,16 @@ extension Desk {
     /// 面板往下一拉就关了
     func unsheet() {
         if arrival != nil { refuse() } else if contents { contents = false } else if taking { closeTaking() } else { picking = false }
+    }
+}
+
+extension Desk {
+    var tones: String {
+        func n(_ s: UIUserInterfaceStyle) -> String { s == .dark ? "深" : s == .light ? "浅" : "无" }
+        guard let w = view.window else { return "没窗" }
+        var bar = ""
+        func walk(_ v: UIView, _ d: Int) { let c = String(describing: type(of: v)); if c.contains("FloatingBar") || c.contains("BarItemHost") || c.contains("NavigationBar") || c.contains("Toolbar") { bar += "\(c.prefix(22)):\(n(v.traitCollection.userInterfaceStyle))/\(n(v.overrideUserInterfaceStyle)) " }; if d < 40 { v.subviews.forEach { walk($0, d + 1) } } }
+        walk(w, 0)
+        return "屏\(n(UIScreen.main.traitCollection.userInterfaceStyle)) 场\(n(w.windowScene!.traitCollection.userInterfaceStyle)) 窗\(n(w.traitCollection.userInterfaceStyle)) 定\(n(w.overrideUserInterfaceStyle)) 根\(n(w.rootViewController!.traitCollection.userInterfaceStyle))/\(n(w.rootViewController!.overrideUserInterfaceStyle)) 纸\(n(view.traitCollection.userInterfaceStyle)) 样\(theme.kind) \(theme.pane) 栏 \(bar)"
     }
 }
