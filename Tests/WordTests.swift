@@ -989,6 +989,22 @@ final class WordTests: XCTestCase {
         XCTAssertFalse(Foundry.measure(CTFontCreateWithName("NotoSerifSC-Medium" as CFString, 100, nil)).brushy)
     }
 
+    /// 印刷楷体：国标六千七百六十三个简体、大五码一万三千多个繁体都是它自己的字，标点也是；题目和正文都用它，不换
+    func testPrintKai() throws {
+        let f = Multiverse.face("kaiti"); XCTAssertEqual(f.name, "印刷楷体"); XCTAssertEqual(f.kind, .print); XCTAssertEqual(Multiverse.body(f).id, "kaiti")
+        let font = try XCTUnwrap(UIFont(name: f.ps, size: 100)) as CTFont
+        func all(_ e: CFStringEncodings, _ hi: ClosedRange<UInt8>, _ lo: [ClosedRange<UInt8>]) -> [Character] {
+            let enc = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(e.rawValue)))
+            return hi.flatMap { a in lo.flatMap { r in r.compactMap { b in String(data: Data([a, b]), encoding: enc)?.first } } }.filter { ("\u{4E00}"..."\u{9FFF}").contains($0) }
+        }
+        let gb = all(.GB_18030_2000, 0xB0...0xF7, [0xA1...0xFE]), big = all(.big5, 0xA4...0xF9, [0x40...0x7E, 0xA1...0xFE])
+        XCTAssertGreaterThan(gb.count, 6700); XCTAssertGreaterThan(big.count, 12900)
+        let lost = Set(gb + big + Array("，。、；：？！「」『』《》（）“”‘’")).filter { c in let u = Array(String(c).utf16); var g = [CGGlyph](repeating: 0, count: u.count); return !CTFontGetGlyphsForCharacters(font, u, &g, u.count) }
+        XCTAssertTrue(lost.isEmpty, "缺 \(String(lost.sorted().prefix(20)))")
+        let l = Layout.seg(Array("天地玄黃，宇宙洪荒。"), face: f, style: .print); XCTAssertTrue(l.glyphs.allSatisfy { $0.key.font == f.ps }, "\(Set(l.glyphs.map(\.key.font)))")
+        let m = Foundry.measure(font); XCTAssertEqual(m.face, 82.5, accuracy: 5); XCTAssertEqual(m.stroke, 4.8, accuracy: 1.6)
+    }
+
     /// 《颜勤礼碑》的一角（公版照片）：黑底白字，切得开、认得出、做得成字体
     func testAPhotoBecomesAFont() throws {
         let old = Foundry.folder, u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fonts/碑帖.jpg")
