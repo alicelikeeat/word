@@ -122,7 +122,7 @@ final class Desk: NSObject, UITextViewDelegate {
     }
     /// 眼前读到的那个字。还在开头就是空的
     private func word(_ id: Int) -> UInt32? {
-        guard let p = view.corner, case .char(let seg, let n) = view.board.hit(p, in: id), let (s, g) = paper.find(seg), !paper.streams[s].segs[g].ids.isEmpty else { return nil }
+        guard let p = view.corner, case .char(let seg, let n) = view.board.hit(view.board.next(p, in: id), in: id), let (s, g) = paper.find(seg), !paper.streams[s].segs[g].ids.isEmpty else { return nil }
         return paper.streams[s].segs[g].ids[min(n, paper.streams[s].segs[g].ids.count - 1)]
     }
 

@@ -571,6 +571,14 @@ struct Board {
         case blank
     }
 
+    /// 横排的书，屏幕顶上正好是两章中间的空白：眼前读到的是下面那一章的题目，不是上面看不见的那一行
+    func next(_ p: CGPoint, in stream: Int) -> CGPoint {
+        guard scroll(stream)?.form.flat == true else { return p }
+        let mine = boxes.filter { $0.stream == stream && $0.rect.maxY > p.y }
+        guard !mine.contains(where: { $0.rect.minY <= p.y }), let b = mine.filter({ $0.slip == nil && $0.rect.minY < p.y + Layout.height * 0.7 }).min(by: { $0.rect.minY < $1.rect.minY }) else { return p }
+        return CGPoint(x: p.x, y: b.rect.minY + 1)
+    }
+
     /// 点在哪一卷的哪里。竖排上下随便点哪里都算那一行，白页左右随便点哪里都算那一行
     func hit(_ p: CGPoint, in stream: Int) -> Hit {
         guard let s = scroll(stream) else { return .blank }

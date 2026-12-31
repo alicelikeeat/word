@@ -815,6 +815,11 @@ final class WordTests: XCTestCase {
             XCTAssertEqual(gap, y.ink == .title ? 120 : x.ink == .title ? 34 : 10, accuracy: 0.01)
         }
         for t in s.starts { XCTAssertEqual(s.sheet(at: t.y + 5)?.page, t.page) }
+        // 两章中间的空白里，眼前读到的算下一章的题目；字上的不动
+        for (x, y) in zip(b.boxes, b.boxes.dropFirst()) where y.ink == .title {
+            for d in stride(from: CGFloat(2), to: 118, by: 20) { XCTAssertEqual(b.hit(b.next(CGPoint(x: 24, y: x.rect.maxY + d), in: s.id), in: s.id), .char(seg: y.seg, index: 0)) }
+            let on = CGPoint(x: 24, y: x.rect.maxY - 3); XCTAssertEqual(b.next(on, in: s.id), on)
+        }
         XCTAssertEqual(s.heads.count, b.boxes.filter { $0.ink == .title }.count)
     }
 
