@@ -71,13 +71,16 @@ struct Ruled: Hashable {
         let i = Self.set(form, m.dark ? 2 : form == .sutra ? 1 : 0)
         return Ink(line: Self.tune(i.line, m.base, 1.35...2.2), rim: Self.tune(i.rim, m.base, 2...7))
     }
-    /// 盖在这种底上，反差落进这个范围
+    /// 盖在这种底上，反差落进这个范围。颜色和底一样深浅的，光加浓看不出来，就再往黑里（深底往白里）走一点
     static func tune(_ c: SIMD4<Float>, _ base: SIMD3<Float>, _ want: ClosedRange<Float>) -> SIMD4<Float> {
-        func at(_ a: Float) -> Float { contrast(base + (SIMD3(c.x, c.y, c.z) - base) * a, base) }
-        var a = c.w
-        while a < 0.96, at(a) < want.lowerBound { a += 0.02 }
-        while a > 0.06, at(a) > want.upperBound { a -= 0.02 }
-        return SIMD4(c.x, c.y, c.z, a)
+        var tint = SIMD3<Float>(c.x, c.y, c.z), a = c.w
+        func now() -> Float { contrast(base + (tint - base) * a, base) }
+        let black = contrast(.zero, base), white = contrast(SIMD3<Float>(repeating: 1), base), end = SIMD3<Float>(repeating: black > white ? 0 : 1)
+        // 本来就往反方向走的（浅底上的浅线），加浓也没用，先换个方向
+        var n = 0
+        while n < 90, now() < want.lowerBound { n += 1; if a < 0.8, contrast(tint, base) > want.lowerBound { a += 0.02 } else { tint += (end - tint) * 0.12 } }
+        while a > 0.06, now() > want.upperBound { a -= 0.02 }
+        return SIMD4(tint.x, tint.y, tint.z, a)
     }
     static func contrast(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
         func lum(_ c: SIMD3<Float>) -> Float { func l(_ v: Float) -> Float { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }; return 0.2126 * l(c.x) + 0.7152 * l(c.y) + 0.0722 * l(c.z) }
