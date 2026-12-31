@@ -177,6 +177,10 @@ jobs:
             echo "第 $n 次没看见模拟器"; sleep 20; xcrun simctl list devices booted || true
           done
           grep -E "warning: .*Sources" build.log | sort -u || true
+          # 测试自己换不动模拟器的深浅：它在 /tmp 留一张条子，外面照着换
+          rm -f /tmp/word-look-dark /tmp/word-look-light
+          ( set +e; while true; do for m in dark light; do if [ -e "/tmp/word-look-$m" ]; then rm -f "/tmp/word-look-$m"; xcrun simctl ui "$UDID" appearance $m; echo "乱码 系统换成 $m"; fi; done; sleep 0.5; done ) &
+          LOOK=$!; trap 'kill $LOOK 2>/dev/null || true' EXIT
           for n in 1 2 3; do
             rm -rf result.xcresult; ok=0
             xcodebuild test-without-building "${O[@]}" -resultBundlePath result.xcresult ${{ matrix.only }} \

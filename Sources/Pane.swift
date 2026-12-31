@@ -23,6 +23,8 @@ struct PaneStage: View {
                 .toolbarVisibility(shown ? .visible : .hidden, for: .bottomBar)
                 .animation(Motion.ui(.smooth(duration: 0.35)), value: shown)
         }
+        .onChange(of: shown) { _, on in if on { desk.view.stir() } }
+        .onChange(of: desk.look) { desk.view.stir() }
         .overlay(alignment: .bottom) { if desk.writing, !desk.slipped, !desk.sheeted { keys.transition(.opacity) } }
         .sheet(item: Binding(get: { desk.pane }, set: { if $0 == nil, !desk.swapping, desk.look?.glass == true { desk.unsheet() } })) { p in
             // 换字换纸从它的按钮里长出来
