@@ -356,12 +356,12 @@ final class WordUITests: XCTestCase {
     /// 横着翻，直到那一个露出来；先往左翻，翻到头再往回
     private func find(_ e: XCUIElement, _ row: String) {
         // 一屏一屏地慢慢挪，停稳了再松手：一行有三十来样，甩一下会从要找的那个上面飞过去。挪到头就往回找；尾上的「自己加」不能碰
-        var left = true
+        var left = true, last: [String] = []
         for n in 0..<30 where !e.isHittable {
             let all = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", row)).allElementsBoundByIndex.filter(\.isHittable), seen = all.filter { !$0.identifier.hasSuffix("-加") }
             guard let a = seen.first, let z = seen.last else { print("乱码 一个都没有", n, e, app.buttons["好了"].exists, probe); if n < 2 { shot("x-没有-\(n)") }; sleep(1); continue }
             if n == 29 { print("乱码 还没找到", e, seen.map(\.identifier)); shot("x-找-\(n)") }
-            if seen.count < all.count { left = false }
+            let now = seen.map(\.identifier); if seen.count < all.count { left = false } else if now == last { left.toggle() }; last = now      // 挪了还是这几个，就是到头了
             let w = app.frame.width, y = a.frame.midY, l = min(max(60, a.frame.midX), w / 2), r = max(min(w - 60, z.frame.midX), l + 150)          // 手指落在面板里面，落到外面面板就收了
             let c = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
             c(left ? r : l).press(forDuration: 0.05, thenDragTo: c(left ? l : r), withVelocity: .default, thenHoldForDuration: 0.3)
