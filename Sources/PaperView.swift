@@ -992,11 +992,15 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// 最上面的那一页：开着系统面板时，分享这些要从它上面出来
     var top: UIViewController? { var v = window?.rootViewController; while let n = v?.presentedViewController, !n.isBeingDismissed { v = n }; return v }
     private weak var scene: UIWindowScene?
+    /// 玻璃主题的深浅交给系统去变，只固定自己这一扇窗。
+    /// 不用 SwiftUI 的 preferredColorScheme：它连窗口外面一起改了，就再也问不出系统自己是深是浅
+    var side = UIUserInterfaceStyle.unspecified { didSet { if side != oldValue { window?.overrideUserInterfaceStyle = side } } }
     /// 系统现在是深是浅。玻璃主题会把自己这扇窗固定成一面，所以要问窗口外面
     var systemDark: Bool? { (scene ?? window?.windowScene).map { $0.traitCollection.userInterfaceStyle == .dark } }
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { isPaused = false } else { isPaused = true }
+        if let w = window, w.overrideUserInterfaceStyle != side { w.overrideUserInterfaceStyle = side }
         if let s = window?.windowScene, scene !== s {
             scene = s
             s.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIWindowScene, _: UITraitCollection) in guard let self, let d = self.systemDark else { return }; self.desk?.dusk(d) }
