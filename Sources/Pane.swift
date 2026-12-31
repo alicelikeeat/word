@@ -6,11 +6,14 @@ import SwiftUI
 struct PaneStage: View {
     let desk: Desk
     @Namespace private var ns
+    /// 刚从别的主题换过来：台子先搭好，按钮都站稳了，面板再从按钮里长出来。
+    /// 一起上场的话，系统找不到它从哪里长出来，合上以后整个屏幕就点不动了
+    @State private var settled = false
 
     private var calm: Bool { desk.calm }
     /// 底下要不要有工具栏：写着字、开着纸条的时候没有；往后读着的时候收起来，只有沉浸的那一个出口一直在
     private var shown: Bool {
-        if desk.slipped || desk.sheeted || desk.writing { return false }
+        if desk.slipped || desk.sheeted && settled || desk.writing { return false }
         return desk.far || calm || !desk.tucked
     }
 
@@ -23,7 +26,8 @@ struct PaneStage: View {
                 .animation(Motion.ui(.smooth(duration: 0.35)), value: shown)
         }
         .overlay(alignment: .bottom) { if desk.writing, !desk.slipped, !desk.sheeted { keys.transition(.opacity) } }
-        .sheet(item: Binding(get: { desk.pane }, set: { if $0 == nil { desk.unsheet() } })) { p in
+        .task { try? await Task.sleep(for: .seconds(0.45)); settled = true }
+        .sheet(item: Binding(get: { settled ? desk.pane : nil }, set: { if $0 == nil, settled { desk.unsheet() } })) { p in
             // 换字换纸从它的按钮里长出来
             if p == .faces { PaneSheet(desk: desk, pane: p).navigationTransition(.zoom(sourceID: "face", in: ns)) } else { PaneSheet(desk: desk, pane: p) }
         }
