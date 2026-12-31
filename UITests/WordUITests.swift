@@ -33,6 +33,16 @@ final class WordUITests: XCTestCase {
         for _ in 0..<3 where l.isEmpty { if let e = try? app.snapshot() { walk(e) } else { sleep(5) } }
         return l
     }
+    /// 剪贴板里现在是什么。测试自己去读，系统会弹窗问许不许，没人答就一直停着；让 App 当成一本书读进来，看它的题目（头十二个字），再说算了
+    private func copied() -> String {
+        app.buttons["看全部"].tap(); sleep(4); app.buttons["放一本书"].firstMatch.tap(); sleep(2); app.buttons["剪贴板里的文字或网址"].firstMatch.tap()
+        guard app.buttons["算了"].waitForExistence(timeout: 30) else { shot("97-剪贴板没读进来"); return "" }
+        var l: [String] = []
+        func walk(_ e: XCUIElementSnapshot) { if e.elementType == .staticText { l.append(e.label) }; e.children.forEach(walk) }
+        if let e = try? app.snapshot() { walk(e) }
+        let i = l.firstIndex { $0.contains("章") && $0.contains("剪贴板") } ?? 0, t = i > 0 ? l[i - 1] : ""
+        app.buttons["算了"].tap(); sleep(2); app.buttons["回到刚才"].tap(); sleep(4); return t
+    }
     /// 重开以后等它回来：记下用了几秒；三分钟还不来，把眼前有什么写出来
     private func back(_ n: String, file: StaticString = #filePath, line: UInt = #line) {
         let t = Date(), ok = app.buttons[n].waitForExistence(timeout: 180); print("量 重开", n, Int(Date().timeIntervalSince(t)), "秒", ok)
@@ -962,7 +972,7 @@ final class WordUITests: XCTestCase {
         for n in 1...9 { swipe(at(0.5, 0.78), at(0.5, n % 3 == 0 ? 0.55 : 0.22)); right("滑停\(n)"); if n % 3 == 0 { shot("d2-滑停\(n)") } }
         for n in 1...3 { swipe(at(0.5, 0.25), at(0.5, 0.75)); right("往回\(n)") }
         // 点一下选中：重摆以后还是对的字，拷出去的是原文
-        at(0.4, 0.42).tap(); sleep(3); shot("d3-选中"); right("选中"); if choose("整句") { sleep(1) }; UIPasteboard.general.string = ""; if choose("拷贝") || choose("Copy") { sleep(1); let got = UIPasteboard.general.string ?? ""; print("乱码 拷出来", got.prefix(30)); XCTAssertGreaterThan(got.count, 1); XCTAssertTrue(text.contains(got.trimmingCharacters(in: .whitespacesAndNewlines)), "拷出来的不是原文 \(got.prefix(30))") } else { XCTFail("没有拷贝") }
+        at(0.4, 0.42).tap(); sleep(3); shot("d3-选中"); right("选中"); if choose("整句") { sleep(1) }; if choose("拷贝") { sleep(1); let got = copied(); print("乱码 拷出来", got); XCTAssertGreaterThan(got.count, 1); XCTAssertTrue(text.contains(got.trimmingCharacters(in: .whitespacesAndNewlines)), "拷出来的不是原文 \(got.prefix(30))") } else { XCTFail("没有拷贝") }
         right("拷完"); app.terminate()
         app.launchArguments = ["-fakeAI"]; app.launch(); back("沉浸阅读"); sleep(6); right("重开"); shot("d4-重开"); swipe(at(0.5, 0.78), at(0.5, 0.3)); right("重开再滑"); shot("d5-重开再滑")
     }
