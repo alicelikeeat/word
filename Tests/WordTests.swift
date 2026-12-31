@@ -384,7 +384,10 @@ final class WordTests: XCTestCase {
         } } } }
         // 羊皮：每一段正文开头一个朱红的段落号，图也真的在 App 里
         Layout.zoom = 1; do { let p = Paper(); p.addStream(title: "书", x: 0, y: 0, segs: one.dropFirst().map { p.makeSeg($0.0, $0.1) }, universe: Form.vellum.dress); var b = Board(); b.build(p)
-            for x in b.boxes where x.ink == .print { XCTAssertEqual(x.layout.glyphs.filter(\.red).count, 1); XCTAssertNotNil(x.layout.glyphs.first(where: \.red)?.picture.flatMap { Photos.image($0) }, "段落号的图不在") } }
+            for x in b.boxes where x.ink == .print { XCTAssertEqual(x.layout.glyphs.filter(\.red).count, 1); XCTAssertNotNil(x.layout.glyphs.first(where: \.red)?.picture.flatMap { Photos.image($0) }, "段落号的图不在")
+                // 同一个字的几块要挨着：隔开了会撞成同一个，后来的把先来的顶掉
+                var seen: Set<Int> = [], last = -1
+                for g in x.layout.glyphs where g.char != last { XCTAssert(seen.insert(g.char).inserted, "第 \(g.char) 个字分成了两处"); last = g.char } } }
         // 前面接一章：眼前这一章的格子不动，挪的正好是整叶、整开
         Layout.zoom = 1
         for (form, lying) in [(Form.vellum, false), (.folds, true), (.album, false), (.album, true)] {

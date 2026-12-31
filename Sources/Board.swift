@@ -436,7 +436,7 @@ struct Board {
             if i == 0 || turned { starts[g.page] = r.leaf > 0 ? n % (r.form == .album ? r.leaf * 2 : r.leaf) : 0; if st.book != nil { s.starts.append((g.page, i == 0 ? 0 : y() - first)) } }
             if title, r.form == .vellum { n += 1 }
             var one = layout(of: g, in: st, style, title ? 0 : Self.lead(st, i, style), old)
-            if r.form == .vellum, !title, !g.chars.isEmpty, Self.lead(st, i, style) > 0, let p = Layout.pilcrow(style.size, r.pitch) { one.glyphs.append(p) }
+            if r.form == .vellum, !title, !g.chars.isEmpty, Self.lead(st, i, style) > 0, let p = Layout.pilcrow(style.size, r.pitch) { one.glyphs.insert(p, at: one.glyphs.firstIndex { $0.char != 0 } ?? one.glyphs.count) }      // 挨着头一个字放：隔开了会和它撞成同一个，把它顶掉
             let l = Self.flow(one, r, n, whole: title), rows = l.2 - l.1; n = l.1
             let foot = y() + r.at(n + rows - 1) - r.at(n) + r.pitch
             if title { s.heads.append(i == 0 ? -1e5...foot : (r.framed || r.leaf > 0 ? y() : above)...foot) }
