@@ -1353,6 +1353,8 @@ final class WordUITests: XCTestCase {
         func quiet(_ w: String) { sleep(3); let a = Int(probe[0]) ?? -1; sleep(4); let b = Int(probe[0]) ?? -2; print("新样子 停住", w, a, b); XCTAssertLessThanOrEqual(abs(b - a), 2, "停住了还在画 " + w) }
         open("红楼梦-头两回.txt")
         for (f, m) in [("slips", "slip-wood"), ("folds", "sutra-paper"), ("album", "album-paper"), ("vellum", "parchment")] {
+            // 每一种都从头一回看起：书只有两回，一路往后滑会滑出书去
+            app.buttons["目录"].tap(); XCTAssertTrue(app.buttons["章-0"].waitForExistence(timeout: 10)); app.buttons["章-0"].tap(); sleep(3)
             panel { app.buttons["样子-\(f)"].tap(); sleep(2); if f == "slips" { shot("n-面板") } }; shot("n-\(f)-开头"); quiet(f)
             let flat = f == "vellum", side = !(f == "album" || flat)
             func on() { side ? swipe(at(0.3, 0.55), at(0.75, 0.55)) : swipe(at(0.5, 0.7), at(0.5, 0.35)); sleep(3) }
@@ -1369,6 +1371,7 @@ final class WordUITests: XCTestCase {
         }
         // 八种样子换一圈，再回来还是那一段
         func top() -> String { topLine(to: 0.5) }
+        app.buttons["目录"].tap(); XCTAssertTrue(app.buttons["章-0"].waitForExistence(timeout: 10)); app.buttons["章-0"].tap(); sleep(3)
         panel { app.buttons["样子-page"].tap(); sleep(2) }; swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(3); let was = top(); XCTAssertFalse(was.isEmpty)
         for f in ["slips", "scroll", "folds", "sutra", "album", "bound", "vellum", "page"] { panel { app.buttons["样子-\(f)"].tap(); sleep(2) } }; print("新样子 换一圈", was, top()); XCTAssertEqual(top(), was, "换一圈，挪了地方"); shot("n-换一圈")
         print("新样子 完", probe)
