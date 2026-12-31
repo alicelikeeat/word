@@ -494,24 +494,29 @@ struct UniversePanel: View {
             ThemeRow(desk: desk)
             if desk.theme.kind == .paper { RuleRow(desk: desk).id(desk.universe.base) }
             Text((desk.theme.kind == .paper ? desk.universe.base : desk.universe.shape).hint + (desk.theme.kind == .paper && desk.universe.base.recast ? "。横排是今人的改法" : "")).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(desk.materials.filter { !$0.own && (!$0.themed || $0.id == now.id) }) { piece($0, now) }
-                    ForEach(desk.materials.filter(\.own)) { m in
-                        piece(m, now).contextMenu {
-                            Button("分享这份材质") { desk.give(m) }
-                            Menu("删掉") { Button("删掉，找不回来", role: .destructive) { desk.drop(m) } }
+            // 纸有三十来样：打开就停在眼前这一样上
+            ScrollViewReader { r in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(desk.materials.filter { !$0.own && (!$0.themed || $0.id == now.id) }) { piece($0, now) }
+                        ForEach(desk.materials.filter(\.own)) { m in
+                            piece(m, now).contextMenu {
+                                Button("分享这份材质") { desk.give(m) }
+                                Menu("删掉") { Button("删掉，找不回来", role: .destructive) { desk.drop(m) } }
+                            }
                         }
-                    }
-                    Button { desk.making = true } label: {
-                        VStack(spacing: 6) {
-                            Text("加").font(Kit.font(28)).foregroundStyle(Kit.red).frame(width: 60, height: 84)
-                                .overlay(Rectangle().strokeBorder(Kit.line.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                            Text("自己加").font(Kit.font(14))
-                        }.contentShape(.rect)
-                    }
-                    .buttonStyle(Press()).accessibilityLabel("自己加一种").accessibilityIdentifier("材质-加")
-                }.padding(.horizontal, 16)
+                        Button { desk.making = true } label: {
+                            VStack(spacing: 6) {
+                                Text("加").font(Kit.font(28)).foregroundStyle(Kit.red).frame(width: 60, height: 84)
+                                    .overlay(Rectangle().strokeBorder(Kit.line.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                Text("自己加").font(Kit.font(14))
+                            }.contentShape(.rect)
+                        }
+                        .buttonStyle(Press()).accessibilityLabel("自己加一种").accessibilityIdentifier("材质-加")
+                    }.padding(.horizontal, 16)
+                }
+                .onAppear { r.scrollTo(now.id, anchor: .center) }
+                .onChange(of: now.id) { _, m in withAnimation(Motion.ui(.default)) { r.scrollTo(m, anchor: .center) } }
             }
             ScrollViewReader { r in
                 ScrollView(.horizontal, showsIndicators: false) {
