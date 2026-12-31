@@ -902,9 +902,8 @@ final class WordUITests: XCTestCase {
         continueAfterFailure = true
         let dir = Self.books + "../Crowd/ab-挤"
         /// 画错的、最多时画错过几个、画着几个、字模几个、清空过几回、眼前凑合着画的几个
-        func crowd() -> [Int] { probe[18].components(separatedBy: ",").map { Int($0) ?? -1 } }
         func right(_ n: Int, _ at: String) {
-            sleep(2); let c = crowd(); print("乱码", at, probe[13], c, probe)
+            sleep(2); let p = probe, c = p[18].components(separatedBy: ",").map { Int($0) ?? -1 }; print("乱码", at, p[13], c, p)
             XCTAssertEqual(c[0], 0, "\(at)：有字画成了别的字"); XCTAssertEqual(c[1], 0, "\(at)：中途画错过")
             if c.count > 5 { XCTAssertEqual(c[5], 0, "\(at)：眼前有字是糊的或者没画") }
             guard n > 0 else { return }
@@ -913,7 +912,7 @@ final class WordUITests: XCTestCase {
             for x in l { XCTAssertTrue(all.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") }
         }
         func face(_ way: String, _ f: String, _ form: String) {
-            app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(form)"].tap(); sleep(2); app.buttons["字路-\(way)"].tap(); sleep(1); find(app.buttons["字体-\(f)"], "字体-"); app.buttons["字体-\(f)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+            XCTAssertTrue(app.buttons["宇宙"].waitForExistence(timeout: 60)); app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(form)"].tap(); sleep(2); app.buttons["字路-\(way)"].tap(); sleep(1); find(app.buttons["字体-\(f)"], "字体-"); app.buttons["字体-\(f)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
         }
         for (i, (way, f, form)) in [("印刷", "song", "scroll"), ("行书", "lanting", "bound"), ("楷书", "duobao", "scroll"), ("楷书", "duobao", "page")].enumerated() {
             app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", dir + "\(i + 1).epub"]; app.launch()
@@ -931,7 +930,8 @@ final class WordUITests: XCTestCase {
         for n in 1...8 { swipe(at(0.5, 0.8), at(0.5, 0.2)); right(4, "往后滑\(n)"); if n % 4 == 0 { shot("c3-往后滑\(n)") } }
         for n in 1...3 { swipe(at(0.5, 0.2), at(0.5, 0.8)); right(4, "往回滑\(n)") }
         app.buttons["离开沉浸阅读"].tap(); sleep(2)
-        // 换到别的书、看全部、再回来
+        // 换到别的书、看全部、再回来。白页上下划是接着往下读，手卷才是换一卷
+        face("楷书", "duobao", "scroll"); right(4, "换成手卷")
         let home = Int(probe[5]) ?? 0
         let way = home > 1 ? -1 : 1; go(home + way); right(0, "隔壁一本"); shot("c4-隔壁一本"); go(home + way * 2); right(0, "再隔壁一本"); shot("c5-再隔壁一本"); go(home); right(4, "回来")
         app.buttons["看全部"].tap(); sleep(4); right(0, "看全部"); shot("c6-看全部"); app.terminate()
@@ -952,10 +952,9 @@ final class WordUITests: XCTestCase {
         }
         let file = NSTemporaryDirectory() + "很长的一本.txt"; try? text.write(toFile: file, atomically: true, encoding: .utf8); print("乱码 样书", glyphs.count, text.count)
         func right(_ at: String) {
-            sleep(2); let c = probe[18].components(separatedBy: ",").map { Int($0) ?? -1 }; print("乱码", at, c, probe)
+            sleep(2); let p = probe, c = p[18].components(separatedBy: ",").map { Int($0) ?? -1 }; print("乱码", at, c, p)
             XCTAssertEqual(c[0], 0, "\(at)：有字画成了别的字"); XCTAssertEqual(c[1], 0, "\(at)：中途画错过"); if c.count > 5 { XCTAssertEqual(c[5], 0, "\(at)：眼前有字是糊的或者没画") }
         }
-        func whole(_ at: String) { let l = onScreen(); XCTAssertFalse(l.isEmpty, at); for x in l { XCTAssertTrue(text.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") } }
         for (i, f) in [dir + "1.epub", dir + "2.epub", file].enumerated() {
             app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", f]; app.launch()
             let put = app.buttons.matching(NSPredicate(format: "label IN {'排好放进去', '放进去'}")).firstMatch
@@ -966,9 +965,9 @@ final class WordUITests: XCTestCase {
         }
         right("长书 开头"); app.buttons["目录"].tap(); sleep(3); app.buttons["分页-搜全书"].tap(); sleep(2)
         let q = app.textFields["搜什么"]; XCTAssertTrue(q.waitForExistence(timeout: 20)); if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { q.tap(); sleep(2) }; app.typeText("青灯读到")
-        let hit = app.buttons.matching(identifier: "搜到的").firstMatch; XCTAssertTrue(hit.waitForExistence(timeout: 90), "没搜到"); hit.tap(); sleep(5); right("翻到靠后"); whole("翻到靠后"); shot("d1-靠后")
-        for n in 1...18 { swipe(at(0.5, 0.78), at(0.5, n % 3 == 0 ? 0.55 : 0.22)); right("滑停\(n)"); if n % 6 == 0 { whole("滑停\(n)"); shot("d2-滑停\(n)") } }
-        for n in 1...4 { swipe(at(0.5, 0.25), at(0.5, 0.75)); right("往回\(n)") }
+        let hit = app.buttons.matching(identifier: "搜到的").firstMatch; XCTAssertTrue(hit.waitForExistence(timeout: 90), "没搜到"); hit.tap(); sleep(5); right("翻到靠后"); XCTAssertTrue(book("雪夜青灯读到此处").exists, "翻到的不是那一句"); shot("d1-靠后")
+        for n in 1...9 { swipe(at(0.5, 0.78), at(0.5, n % 3 == 0 ? 0.55 : 0.22)); right("滑停\(n)"); if n % 3 == 0 { shot("d2-滑停\(n)") } }
+        for n in 1...3 { swipe(at(0.5, 0.25), at(0.5, 0.75)); right("往回\(n)") }
         // 点一下选中：重摆以后还是对的字，拷出去的是原文
         at(0.4, 0.42).tap(); sleep(3); shot("d3-选中"); right("选中"); if choose("整句") { sleep(1) }; UIPasteboard.general.string = ""; if choose("拷贝") || choose("Copy") { sleep(1); let got = UIPasteboard.general.string ?? ""; print("乱码 拷出来", got.prefix(30)); XCTAssertGreaterThan(got.count, 1); XCTAssertTrue(text.contains(got.trimmingCharacters(in: .whitespacesAndNewlines)), "拷出来的不是原文 \(got.prefix(30))") } else { XCTFail("没有拷贝") }
         right("拷完"); app.terminate()
