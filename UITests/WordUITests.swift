@@ -1009,7 +1009,7 @@ final class WordUITests: XCTestCase {
         for f in ["scroll", "sutra", "bound"] { open(f); app.buttons["三角-好了"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(7); shot("j6-\(f)") }
     }
 
-    private func don(_ ids: String...) { app.buttons["宇宙"].tap(); if !app.buttons[ids[0]].waitForExistence(timeout: 12), app.buttons["宇宙"].isHittable { app.buttons["宇宙"].tap(); _ = app.buttons[ids[0]].waitForExistence(timeout: 12) }; sleep(1); for i in ids { app.buttons[i].tap(); sleep(2) } }
+    private func don(_ ids: String...) { app.buttons["宇宙"].tap(); if !app.buttons[ids[0]].waitForExistence(timeout: 12), app.buttons["宇宙"].isHittable { app.buttons["宇宙"].tap(); _ = app.buttons[ids[0]].waitForExistence(timeout: 12) }; sleep(1); for i in ids { app.buttons[i].tap(); sleep(2); if i.hasPrefix("主题-") { XCTAssertTrue(app.buttons["好了"].waitForExistence(timeout: 12), "换了主题，面板没回来"); sleep(1) } } }
     private func doff() { app.buttons["好了"].tap(); sleep(2) }
     private func unbox() {
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "x-连着读.txt"]; app.launch()
