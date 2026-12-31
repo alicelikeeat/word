@@ -382,6 +382,9 @@ final class WordTests: XCTestCase {
             let big = b.boxes[1], r = b.rects(big, 2..<big.count - 2); XCTAssertFalse(r.isEmpty, tag)
             for g in big.layout.glyphs where g.char > 2 && g.char < big.count - 3 && !g.key.inked { let q = CGPoint(x: big.x + g.x, y: big.y + g.y); if !r.contains(where: { $0.insetBy(dx: -2, dy: -2).contains(q) }) { XCTFail("\(tag) 圈漏了 \(g.char)"); break } }
         } } } }
+        // 羊皮：每一段正文开头一个朱红的段落号，图也真的在 App 里
+        Layout.zoom = 1; do { let p = Paper(); p.addStream(title: "书", x: 0, y: 0, segs: one.dropFirst().map { p.makeSeg($0.0, $0.1) }, universe: Form.vellum.dress); var b = Board(); b.build(p)
+            for x in b.boxes where x.ink == .print { XCTAssertEqual(x.layout.glyphs.filter(\.red).count, 1); XCTAssertNotNil(x.layout.glyphs.first(where: \.red)?.picture.flatMap { Photos.image($0) }, "段落号的图不在") } }
         // 前面接一章：眼前这一章的格子不动，挪的正好是整叶、整开
         Layout.zoom = 1
         for (form, lying) in [(Form.vellum, false), (.folds, true), (.album, false), (.album, true)] {

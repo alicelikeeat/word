@@ -199,7 +199,7 @@ struct Board {
             }
             let a = at[0]; var out = l
             func dx(_ x: CGFloat) -> CGFloat { let n = min(cols - 1, max(0, Int((-x / l.pitch).rounded(.down)))); return -(at[n] - a - CGFloat(n) * l.pitch) }
-            out.glyphs = l.glyphs.map { let k = dx(l.carets[min($0.char, l.carets.count - 1)].x); return PlacedGlyph(key: $0.key, font: $0.font, x: $0.x + k, y: $0.y, char: $0.char, mid: $0.mid, picture: $0.picture, note: $0.note) }
+            out.glyphs = l.glyphs.map { let k = dx(l.carets[min($0.char, l.carets.count - 1)].x); return PlacedGlyph(key: $0.key, font: $0.font, x: $0.x + k, y: $0.y, char: $0.char, mid: $0.mid, picture: $0.picture, note: $0.note, red: $0.red) }
             out.carets = l.carets.map { CGPoint(x: $0.x + dx($0.x), y: $0.y) }
             out.blocks = l.blocks.map { PlacedBlock(char: $0.char, thing: $0.thing, rect: $0.rect.offsetBy(dx: dx($0.rect.maxX), dy: 0)) }
             out.width = c - a; return (out, a, c)
@@ -326,7 +326,7 @@ struct Board {
         var out = l
         func at(_ y: CGFloat) -> CGFloat { dy[min(dy.count - 1, max(0, Int((y / r.pitch + 0.01).rounded(.down))))] }
         if dy.contains(where: { abs($0) > 0.01 }) {
-            out.glyphs = l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + at($0.y), char: $0.char, mid: $0.mid, picture: $0.picture, note: $0.note) }
+            out.glyphs = l.glyphs.map { PlacedGlyph(key: $0.key, font: $0.font, x: $0.x, y: $0.y + at($0.y), char: $0.char, mid: $0.mid, picture: $0.picture, note: $0.note, red: $0.red) }
             out.carets = l.carets.map { CGPoint(x: $0.x, y: $0.y + at($0.y)) }
             out.blocks = l.blocks.map { PlacedBlock(char: $0.char, thing: $0.thing, rect: $0.rect.offsetBy(dx: 0, dy: at($0.rect.midY))) }
             out.height = r.at(m - 1) + r.pitch - r.at(start)

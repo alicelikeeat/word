@@ -435,7 +435,7 @@ enum Layout {
 
     /// 羊皮抄本的段落号：每段开头一个，朱笔画的
     static func pilcrow(_ size: CGFloat, _ pitch: CGFloat) -> PlacedGlyph? {
-        guard let u = Bundle.main.url(forResource: "pilcrow", withExtension: "png") else { return nil }
+        let u = Library.folder.appending(path: "pilcrow.png")
         let s = size * 0.98, f = CTFontCreateWithName("Helvetica" as CFString, s, nil)
         return PlacedGlyph(key: GlyphKey(font: "段落号", size: s, glyph: 0), font: f, x: size * 0.38, y: pitch / 2 - size * 0.02, char: 0, mid: CGPoint(x: s / 2, y: s / 2), picture: u, red: true)
     }
