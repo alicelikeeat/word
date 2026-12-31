@@ -1428,7 +1428,7 @@ final class WordUITests: XCTestCase {
         for _ in 0..<3 { paper("paper-new"); paper("letter") }; print("新纸 换来换去", was, top()); XCTAssertEqual(top(), was, "来回换，越换越往前")
         for n in 0..<3 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(3); shot("q-花笺-往下-\(n)") }; let a = Int(probe[0].filter { $0.isNumber || $0 == "-" }) ?? 0; sleep(4); XCTAssertLessThanOrEqual((Int(probe[0].filter { $0.isNumber || $0 == "-" }) ?? 0) - a, 2, "停住了还在画"); print("新纸 显卡", probe[10], probe[16])
         panel { app.buttons["样子-scroll"].tap(); sleep(2); find(app.buttons["材质-letter"], "材质-"); app.buttons["材质-letter"].tap(); sleep(1) }; shot("q-花笺-手卷"); swipe(at(0.2, 0.5), at(0.8, 0.5)); sleep(3); shot("q-花笺-手卷-往后")
-        at(0.5, 0.3).tap(); XCTAssertTrue(item("拷贝").waitForExistence(timeout: 6)); shot("q-花笺-选中"); at(0.5, 0.97).tap(); sleep(1)
+        at(0.85, 0.25).tap(); XCTAssertTrue(item("拷贝").waitForExistence(timeout: 6)); shot("q-花笺-选中"); at(0.5, 0.97).tap(); sleep(1)
         app.buttons["沉浸阅读"].tap(); sleep(4); app.buttons["横排"].tap(); sleep(3); shot("q-花笺-手卷横"); app.buttons["竖排"].tap(); sleep(2); app.buttons["离开沉浸阅读"].tap(); sleep(3)
         for f in ["sutra", "bound", "folds", "album", "vellum", "slips"] { panel { app.buttons["样子-\(f)"].tap(); sleep(2); find(app.buttons["材质-letter"], "材质-"); app.buttons["材质-letter"].tap(); sleep(1) }; if f == "album" { swipe(at(0.5, 0.75), at(0.5, 0.3)); sleep(3) }; shot("q-花笺-\(f)") }
         panel { app.buttons["样子-sutra"].tap(); sleep(2); find(app.buttons["材质-yellow-waxed"], "材质-"); app.buttons["材质-yellow-waxed"].tap(); sleep(1) }; shot("q-磁青经-硬黄")
