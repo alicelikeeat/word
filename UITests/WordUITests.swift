@@ -906,7 +906,7 @@ final class WordUITests: XCTestCase {
             for x in l { XCTAssertTrue(all.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") }
         }
         func face(_ way: String, _ f: String, _ form: String) {
-            app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(form)"].tap(); sleep(2); app.buttons["字路-\(way)"].tap(); sleep(1); find(app.buttons["字体-\(f)"], "字体-"); app.buttons["字体-\(f)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+            XCTAssertTrue(app.buttons["宇宙"].waitForExistence(timeout: 60)); app.buttons["宇宙"].tap(); sleep(2); app.buttons["样子-\(form)"].tap(); sleep(2); app.buttons["字路-\(way)"].tap(); sleep(1); find(app.buttons["字体-\(f)"], "字体-"); app.buttons["字体-\(f)"].tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
         }
         for (i, (way, f, form)) in [("印刷", "song", "scroll"), ("行书", "lanting", "bound"), ("楷书", "duobao", "scroll"), ("楷书", "duobao", "page")].enumerated() {
             app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", dir + "\(i + 1).epub"]; app.launch()
@@ -924,7 +924,8 @@ final class WordUITests: XCTestCase {
         for n in 1...8 { swipe(at(0.5, 0.8), at(0.5, 0.2)); right(4, "往后滑\(n)"); if n % 4 == 0 { shot("c3-往后滑\(n)") } }
         for n in 1...3 { swipe(at(0.5, 0.2), at(0.5, 0.8)); right(4, "往回滑\(n)") }
         app.buttons["离开沉浸阅读"].tap(); sleep(2)
-        // 换到别的书、看全部、再回来
+        // 换到别的书、看全部、再回来。白页上下划是接着往下读，手卷才是换一卷
+        face("楷书", "duobao", "scroll"); right(4, "换成手卷")
         let home = Int(probe[5]) ?? 0
         let way = home > 1 ? -1 : 1; go(home + way); right(0, "隔壁一本"); shot("c4-隔壁一本"); go(home + way * 2); right(0, "再隔壁一本"); shot("c5-再隔壁一本"); go(home); right(4, "回来")
         app.buttons["看全部"].tap(); sleep(4); right(0, "看全部"); shot("c6-看全部"); app.terminate()
