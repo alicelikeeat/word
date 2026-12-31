@@ -271,7 +271,7 @@ fragment float4 glyphF(V i [[stage_in]], texture2d_array<float> gly [[texture(0)
         shine = saturate(dn - up) * w * .20 * cov;
     }
     float3 under = float3(0.); float veil = 0.;                         // 垫在小字底下的：烧焦的边、洇开的水、没扫掉的金箔
-    if (i.relief < -.5 && i.age < BODY && (worn || i.ink != 2) && i.ink != 3 && i.ink <= 5 && near > 0) {
+    if (i.relief < -.5 && i.age < BODY && (worn || i.ink != 2 || q[5].x < .4) && i.ink != 3 && i.ink <= 5 && near > 0) {
         float wide = gly.sample(s, uv, pg, level(3.6)).x;
         smallMove(worn ? int(h[0].w + .5) : -1 - kind, i.age, i.seed, px, (uv - i.lo) / i.cell, cov, wide, q[3].w > .5, col, a, under, veil);
     }
