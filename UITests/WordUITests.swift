@@ -355,14 +355,26 @@ final class WordUITests: XCTestCase {
 
     /// 横着翻，直到那一个露出来；先往左翻，翻到头再往回
     private func find(_ e: XCUIElement, _ row: String) {
-        // 一屏一屏地慢慢挪，停稳了再松手：一行有三十来样，甩一下会从要找的那个上面飞过去。挪到头就往回找；尾上的「自己加」不能碰
+        // 一屏一屏地慢慢挪，停稳了再松手：一行有三十来样，甩一下会从要找的那个上面飞过去。尾上的「自己加」不能碰
+        // 整行的位置一次问清楚：一个一个问，纸上放着两千页的书时要问上几十分钟
+        func all() -> [(id: String, at: CGRect)] {
+            guard let s = try? app.snapshot() else { return [] }
+            var out: [(id: String, at: CGRect)] = []
+            func walk(_ x: XCUIElementSnapshot) { if x.identifier.hasPrefix(row) { out.append((x.identifier, x.frame)) }; x.children.forEach(walk) }
+            walk(s); return out
+        }
+        // 要找的叫什么：还没挪出来的，直接问它名字会算没过，从它的说明里取
+        let w = app.frame.width, bits = "\(e)".split(separator: "\""), name = bits.count > 1 ? String(bits[1]) : bits.first.map(String.init) ?? ""
         var left = true, last: [String] = []
         for n in 0..<30 where !e.isHittable {
-            let all = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", row)).allElementsBoundByIndex.filter(\.isHittable), seen = all.filter { !$0.identifier.hasSuffix("-加") }
-            guard let a = seen.first, let z = seen.last else { print("新样子 一个都没有", n, e, app.buttons["好了"].exists, probe); if n < 2 { shot("x-没有-\(n)") }; sleep(1); continue }
-            if n == 29 { print("新样子 还没找到", e, seen.map(\.identifier)); shot("x-找-\(n)") }
-            let now = seen.map(\.identifier); if seen.count < all.count { left = false } else if now == last { left.toggle() }; last = now      // 挪了还是这几个，就是到头了
-            let w = app.frame.width, y = a.frame.midY, l = min(max(60, a.frame.midX), w / 2), r = max(min(w - 60, z.frame.midX), l + 150)          // 手指落在面板里面，落到外面面板就收了
+            let every = all(), seen = every.filter { $0.at.midX > 24 && $0.at.midX < w - 24 && $0.at.width > 0 }, own = seen.filter { !$0.id.hasSuffix("-加") }
+            guard let a = own.first, let z = own.last else { print("新样子 一个都没有", n, e, app.buttons["好了"].exists, probe); if n < 2 { shot("x-没有-\(n)") }; sleep(1); continue }
+            if n == 29 { print("新样子 还没找到", e, own.map(\.id)); shot("x-找-\(n)") }
+            // 看不见的也问得到在哪边，就朝那边挪；问不到的，挪到头再往回找
+            let now = own.map(\.id)
+            if let t = every.first(where: { $0.id == name }), t.at.width > 0, t.at.midX != 0 { left = t.at.midX > w / 2 } else if own.count < seen.count { left = false } else if now == last { left.toggle() }
+            last = now
+            let y = a.at.midY, l = min(max(60, a.at.midX), w / 2), r = max(min(w - 60, z.at.midX), l + 150)          // 手指落在面板里面，落到外面面板就收了
             let c = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
             c(left ? r : l).press(forDuration: 0.05, thenDragTo: c(left ? l : r), withVelocity: .default, thenHoldForDuration: 0.3)
         }
