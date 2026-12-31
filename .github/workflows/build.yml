@@ -240,6 +240,8 @@ jobs:
           cd shots
           # 上一步的话有时没说完就断了，没过的在这里再说一遍
           grep -E "error:|' failed|Restarting after|Fatal|crash" test.log | cut -c1-600 | head -60 || true
+          # 停在半路被撤掉的：最后做到哪一步
+          grep -q "TEST EXECUTE" test.log || { echo "@@最后几步"; tail -70 test.log | cut -c1-220; } || true
           ls | head -80
           for f in *.png; do
             [ -f "$f" ] || continue

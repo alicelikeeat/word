@@ -976,9 +976,9 @@ final class WordUITests: XCTestCase {
             app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", f]; app.launch()
             let put = app.buttons.matching(NSPredicate(format: "label IN {'排好放进去', '放进去'}")).firstMatch
             if !put.waitForExistence(timeout: 240) { shot("d0-没放进去"); XCTFail("第\(i + 1)本没打开"); return }
-            sleep(1); put.tap(); sleep(i == 2 ? 12 : 4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
-            app.buttons["宇宙"].tap(); sleep(2); if i == 2 { find(app.buttons["材质-white"], "材质-"); app.buttons["材质-white"].tap(); sleep(1) }
-            app.buttons["字路-\(["行书", "楷书", "印刷"][i])"].tap(); sleep(1); let b = app.buttons["字体-\(["lanting", "duobao", "song"][i])"]; find(b, "字体-"); b.tap(); sleep(2); app.buttons["好了"].tap(); sleep(3)
+            print("乱码 找到「放进去」", i); sleep(1); put.tap(); sleep(i == 2 ? 12 : 4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+            print("乱码 放进去了", i, probe); app.buttons["宇宙"].tap(); sleep(2); print("乱码 面板开了", i); if i == 2 { find(app.buttons["材质-white"], "材质-"); app.buttons["材质-white"].tap(); sleep(1) }
+            print("乱码 底换了", i, probe); app.buttons["字路-\(["行书", "楷书", "印刷"][i])"].tap(); sleep(1); let b = app.buttons["字体-\(["lanting", "duobao", "song"][i])"]; find(b, "字体-"); b.tap(); sleep(2); print("乱码 字体换了", i, probe); app.buttons["好了"].tap(); sleep(3)
         }
         right("长书 开头"); app.buttons["目录"].tap(); sleep(3); app.buttons["分页-搜全书"].tap(); sleep(2)
         let q = app.textFields["搜什么"]; XCTAssertTrue(q.waitForExistence(timeout: 20)); if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { q.tap(); sleep(2) }; app.typeText("青灯读到")
