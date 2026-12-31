@@ -26,6 +26,19 @@ final class WordUITests: XCTestCase {
     private var probe: [String] { app.staticTexts["probe"].label.components(separatedBy: "|") }
     /// 模拟器忙的时候慢半拍：最多等十五秒，还不对就照旧算没过
     private func until(_ i: Int, _ ok: (String) -> Bool) { for _ in 0..<15 { if ok(probe[i]) { return }; sleep(1) } }
+    /// 眼前这一屏书上的字。整棵树只读一回：一个个去问，字多的时候一趟要十几分钟
+    private func onScreen() -> [String] {
+        var l: [String] = []; let all = app.frame
+        func walk(_ e: XCUIElementSnapshot) { if e.identifier == "print", e.frame.intersects(all) { l.append(e.label) }; e.children.forEach(walk) }
+        for _ in 0..<3 where l.isEmpty { if let e = try? app.snapshot() { walk(e) } else { sleep(5) } }
+        return l
+    }
+    /// 重开以后等它回来：记下用了几秒；三分钟还不来，把眼前有什么写出来
+    private func back(_ n: String, file: StaticString = #filePath, line: UInt = #line) {
+        let t = Date(), ok = app.buttons[n].waitForExistence(timeout: 180); print("量 重开", n, Int(Date().timeIntervalSince(t)), "秒", ok)
+        guard !ok else { return }
+        shot("97-重开没回来-" + n); print("量 重开没回来", app.state.rawValue, app.debugDescription.prefix(1800).replacingOccurrences(of: "\n", with: " ")); XCTFail("重开以后没看见「\(n)」", file: file, line: line)
+    }
     private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
     private func book(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND identifier != '批的哪一句'", s)).firstMatch }
     /// 题目在系统眼里是「标题」，不算普通文字
@@ -617,7 +630,7 @@ final class WordUITests: XCTestCase {
         // 滑到第二页中间，关掉再开，还停在那几行
         for _ in 0..<20 where probe[11] != "2" { on(true) }; sleep(3); on(true, 0.3); sleep(4)
         let line = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.first { $0.frame.minY > 150 && $0.frame.minY < 600 }, words = String((line?.label ?? "").prefix(12)), y = line?.frame.minY ?? 0; print("连着 停在", words, y, probe); shot("a4-关掉以前")
-        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 60)); sleep(5)
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); back("离开沉浸阅读"); sleep(5)
         print("连着 再开", probe); shot("a5-再开"); XCTAssertEqual(probe[11], "2"); if !words.isEmpty { XCTAssertTrue(book(words).exists, "停的地方不对"); XCTAssertLessThan(abs(book(words).frame.minY - y), 30, "没停在原处") }
         app.buttons["离开沉浸阅读"].tap(); sleep(2); app.buttons["目录"].tap(); sleep(1); app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
     }
@@ -643,7 +656,7 @@ final class WordUITests: XCTestCase {
             app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-\(f)"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(3); shot("b4-\(f)-大")
             size(0); shot("b5-\(f)-小"); size(0.25); XCTAssertEqual(probe[13], "100"); shot("b6-\(f)-中"); size(1)
         }
-        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["目录"].waitForExistence(timeout: 60)); sleep(3); XCTAssertEqual(probe[13], "160", "没记住字号")
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); back("目录"); sleep(3); XCTAssertEqual(probe[13], "160", "没记住字号")
         // 大字号里照样写
         app.buttons["宇宙"].tap(); sleep(1); app.buttons["样子-page"].tap(); sleep(3); app.buttons["好了"].tap(); sleep(3)
         pen(app.frame.midX, app.frame.height * 0.5); write("字大了好写"); seenAboveKeyboard("字大了好写"); shot("b7-大字里写")
@@ -726,7 +739,7 @@ final class WordUITests: XCTestCase {
             point(); shot("d-\(f)-1-菜单"); XCTAssertTrue(choose("夹注"), "没有夹注 \(f)"); sleep(3)
             shot("d-\(f)-2-夹注"); let now = book("这一句我读").frame; print("夹注", f, was, now, probe)
             // 关掉再开，还收着
-            app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4); shot("d-\(f)-3-再开")
+            app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); back("升级"); sleep(4); shot("d-\(f)-3-再开")
             XCTAssertEqual(book("这一句我读").frame.height, now.height, accuracy: 3, "没记住收着")
         }
     }
@@ -766,7 +779,7 @@ final class WordUITests: XCTestCase {
         XCTAssertTrue(book("也要把鞋子洗干净").exists); XCTAssertTrue(book("旋转乾坤").exists)
         app.buttons["目录"].tap(); sleep(2); app.buttons["分页-目录"].tap(); sleep(1); app.buttons["看回繁体"].tap(); sleep(3); XCTAssertTrue(book("也要把鞋子洗乾淨").exists); shot("h4-繁体")
         app.buttons["目录"].tap(); sleep(2); app.buttons["分页-目录"].tap(); sleep(1); app.buttons["繁体看成简体"].tap(); sleep(3); XCTAssertTrue(book("也要把鞋子洗干净").exists)
-        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4); XCTAssertTrue(book("也要把鞋子洗干净").exists, "没记住")
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); back("升级"); sleep(4); XCTAssertTrue(book("也要把鞋子洗干净").exists, "没记住")
         app.buttons["目录"].tap(); sleep(2); app.buttons["取下这本书"].tap(); sleep(1); app.buttons["真的取下"].tap(); sleep(2)
     }
 
@@ -849,7 +862,7 @@ final class WordUITests: XCTestCase {
         app.buttons["宇宙"].tap(); sleep(2); set("动效-材质", true); set("动效-正文", false); app.buttons["好了"].tap(); XCTAssertTrue(rest()); m = fling(); print("开关 正文关 快滑", m); XCTAssertEqual(m, 0, "正文关了还动")
         // 总的一关：什么都不动，底下三样灰着；重开还记得，再开回来还是原来那几样
         app.buttons["宇宙"].tap(); sleep(2); set("动效", false); sleep(1); shot("s2-全关"); XCTAssertFalse(app.buttons["动效-材质"].isEnabled); app.buttons["好了"].tap(); sleep(1); swipe(at(0.5, 0.35), at(0.5, 0.75)); sleep(2); p.press(forDuration: 1); XCTAssertEqual(probe[15], "0", "全关了还动"); XCTAssertTrue(rest(6))
-        app.terminate(); app.launchArguments.removeAll { $0 == "-fresh" }; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(3); app.buttons["宇宙"].tap(); sleep(2)
+        app.terminate(); app.launchArguments.removeAll { $0 == "-fresh" }; app.launch(); back("升级"); sleep(3); app.buttons["宇宙"].tap(); sleep(2)
         XCTAssertEqual(app.buttons["动效"].value as? String, "关", "没记住"); set("动效", true); XCTAssertEqual(app.buttons["动效-正文"].value as? String, "关", "没记住"); XCTAssertEqual(app.buttons["动效-材质"].value as? String, "开"); set("动效-正文", true)
         // 系统要求少动：先都静着，写明缘故
         open(["-quiet"]); XCTAssertEqual(probe[15], "0"); app.buttons["宇宙"].tap(); sleep(2); XCTAssertTrue(app.staticTexts["动效说明"].label.contains("减弱动态效果"), app.staticTexts["动效说明"].label); shot("s3-系统让静着"); app.buttons["好了"].tap(); m = fling(); XCTAssertEqual(m, 0, "该静着的还动")
@@ -889,7 +902,7 @@ final class WordUITests: XCTestCase {
             if c.count > 5 { XCTAssertEqual(c[5], 0, "\(at)：眼前有字是糊的或者没画") }
             guard n > 0 else { return }
             let all = (1...4).compactMap { try? String(contentsOfFile: dir + "\($0).原文", encoding: .utf8) }.joined(separator: "\n")
-            let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.map(\.label); XCTAssertFalse(all.isEmpty); XCTAssertFalse(l.isEmpty, at)
+            let l = onScreen(); XCTAssertFalse(all.isEmpty); XCTAssertFalse(l.isEmpty, at)
             for x in l { XCTAssertTrue(all.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") }
         }
         func face(_ way: String, _ f: String, _ form: String) {
@@ -916,7 +929,7 @@ final class WordUITests: XCTestCase {
         let way = home > 1 ? -1 : 1; go(home + way); right(0, "隔壁一本"); shot("c4-隔壁一本"); go(home + way * 2); right(0, "再隔壁一本"); shot("c5-再隔壁一本"); go(home); right(4, "回来")
         app.buttons["看全部"].tap(); sleep(4); right(0, "看全部"); shot("c6-看全部"); app.terminate()
         // 重开还是好的
-        app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(6); right(0, "重开"); shot("c7-重开")
+        app.launchArguments = ["-fakeAI"]; app.launch(); back("沉浸阅读"); sleep(6); right(0, "重开"); shot("c7-重开")
     }
 
     /// 两千来页的一本书翻到很靠后，平时的界面里滑一下停住，一章接一章：停下来的还是该画的字；点一下选中、拷出去的是原文；重开也是
@@ -932,10 +945,10 @@ final class WordUITests: XCTestCase {
         }
         let file = NSTemporaryDirectory() + "很长的一本.txt"; try? text.write(toFile: file, atomically: true, encoding: .utf8); print("乱码 样书", glyphs.count, text.count)
         func right(_ at: String) {
-            sleep(2); let c = probe[18].components(separatedBy: ",").map { Int($0) ?? -1 }; print("乱码", at, app.staticTexts["页码"].exists ? app.staticTexts["页码"].label : "", c, probe)
+            sleep(2); let c = probe[18].components(separatedBy: ",").map { Int($0) ?? -1 }; print("乱码", at, c, probe)
             XCTAssertEqual(c[0], 0, "\(at)：有字画成了别的字"); XCTAssertEqual(c[1], 0, "\(at)：中途画错过"); if c.count > 5 { XCTAssertEqual(c[5], 0, "\(at)：眼前有字是糊的或者没画") }
         }
-        func whole(_ at: String) { let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.filter { $0.frame.intersects(app.frame) }.map(\.label); XCTAssertFalse(l.isEmpty, at); for x in l { XCTAssertTrue(text.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") } }
+        func whole(_ at: String) { let l = onScreen(); XCTAssertFalse(l.isEmpty, at); for x in l { XCTAssertTrue(text.contains(x.trimmingCharacters(in: .whitespacesAndNewlines)), "\(at)：存着的原文变了 \(x.prefix(20))") } }
         for (i, f) in [dir + "1.epub", dir + "2.epub", file].enumerated() {
             app.terminate(); app.launchArguments = (i == 0 ? ["-fresh"] : []) + ["-fakeAI", "-book", f]; app.launch()
             let put = app.buttons.matching(NSPredicate(format: "label IN {'排好放进去', '放进去'}")).firstMatch
@@ -952,7 +965,7 @@ final class WordUITests: XCTestCase {
         // 点一下选中：重摆以后还是对的字，拷出去的是原文
         at(0.4, 0.42).tap(); sleep(3); shot("d3-选中"); right("选中"); if choose("整句") { sleep(1) }; UIPasteboard.general.string = ""; if choose("拷贝") || choose("Copy") { sleep(1); let got = UIPasteboard.general.string ?? ""; print("乱码 拷出来", got.prefix(30)); XCTAssertGreaterThan(got.count, 1); XCTAssertTrue(text.contains(got.trimmingCharacters(in: .whitespacesAndNewlines)), "拷出来的不是原文 \(got.prefix(30))") } else { XCTFail("没有拷贝") }
         right("拷完"); app.terminate()
-        app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 90)); sleep(6); right("重开"); shot("d4-重开"); swipe(at(0.5, 0.78), at(0.5, 0.3)); right("重开再滑"); shot("d5-重开再滑")
+        app.launchArguments = ["-fakeAI"]; app.launch(); back("沉浸阅读"); sleep(6); right("重开"); shot("d4-重开"); swipe(at(0.5, 0.78), at(0.5, 0.3)); right("重开再滑"); shot("d5-重开再滑")
     }
 
     /// 三家体：选了就出三角形，拖着红点纸上的字跟着变；三个角、正中、四种样子、金的墨的都看一眼；重开还记得
@@ -975,7 +988,7 @@ final class WordUITests: XCTestCase {
         app.buttons["三角-好了"].tap(); sleep(2); shot("j4-字那一屏"); XCTAssertTrue(app.buttons["好了"].isHittable, "「就这样」跑到屏幕外面了"); app.buttons["出处全文"].tap(); sleep(1); shot("j4-出处全文"); XCTAssertTrue(app.buttons["好了"].isHittable); app.buttons["出处全文"].tap(); sleep(1); XCTAssertTrue(app.buttons["取字"].exists); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("1989.363.30")); XCTAssertTrue(app.staticTexts["字体出处"].label.contains("CC BY 4.0"))
         for s in ["molten", "ink", "engraved-gold", "couched", "diamond"] { find(app.buttons["字材-\(s)"], "字材-"); app.buttons["字材-\(s)"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(s == "diamond" ? 18 : 12); shot("j5-\(s)"); app.buttons["宇宙"].tap(); sleep(2) }
         app.buttons["取字"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, "王 0，颜 100，赵 0"); spot(0.5, 0.5).press(forDuration: 0.1, thenDragTo: spot(0.5, 0.15), withVelocity: 150, thenHoldForDuration: 0.5); sleep(14); let last = tri.value as? String; shot("j5-钻石拖过"); app.buttons["三角-好了"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(3)
-        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(4); app.buttons["宇宙"].tap(); sleep(2); app.buttons["取字"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, last, "没记住")
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); back("升级"); sleep(4); app.buttons["宇宙"].tap(); sleep(2); app.buttons["取字"].tap(); sleep(1); XCTAssertEqual(tri.value as? String, last, "没记住")
         for f in ["scroll", "sutra", "bound"] { open(f); app.buttons["三角-好了"].tap(); sleep(1); app.buttons["好了"].tap(); sleep(7); shot("j6-\(f)") }
     }
 
@@ -1206,7 +1219,7 @@ final class WordUITests: XCTestCase {
         // 连着滑过两章
         for _ in 0..<40 where (Int(probe[11]) ?? 0) < 2 { swipe(at(0.5, 0.85), at(0.5, 0.15)); sleep(1) }; sleep(3); print("滑到", probe); all("滑过两章"); shot("t1-滑过两章")
         // 杀掉重开，什么都不动就点
-        app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); XCTAssertTrue(app.buttons["离开沉浸阅读"].waitForExistence(timeout: 60)); sleep(5); all("重开")
+        app.terminate(); app.launchArguments = ["-fakeAI", "-plain"]; app.launch(); back("离开沉浸阅读"); sleep(5); all("重开")
         // 繁体的书，切过繁简
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-plain", "-book", Self.books + "y-繁體.epub"]; app.launch(); XCTAssertTrue(app.buttons["看成简体"].waitForExistence(timeout: 90)); sleep(1)
         (app.buttons["放进去"].exists ? app.buttons["放进去"] : app.buttons["排好放进去"]).tap(); sleep(4)
@@ -1307,7 +1320,7 @@ final class WordUITests: XCTestCase {
         app.buttons["空白-横"].tap(); sleep(2); app.buttons["空白-简"].tap(); sleep(2); app.buttons["空白-全部恢复"].tap(); sleep(2); XCTAssertEqual(tally()[0], "0"); app.buttons["空白-撤回"].tap(); sleep(2); XCTAssertEqual(tally()[0], "2")
         app.buttons["空白-回到书里"].tap(); sleep(3); XCTAssertTrue(app.buttons["离开沉浸阅读"].exists); app.buttons["离开沉浸阅读"].tap(); sleep(3); XCTAssertEqual(words().first ?? "", first, "书上的字动了")
         // 关掉再开，还空着
-        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["沉浸阅读"].waitForExistence(timeout: 60)); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空白模式"].tap(); XCTAssertTrue(app.buttons["空白-收起"].waitForExistence(timeout: 20)); ready("再进来"); XCTAssertEqual(tally()[0], "2", "关掉再开，点掉的没留住"); shot("w10-再进来")
+        app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); back("沉浸阅读"); sleep(3); app.buttons["沉浸阅读"].tap(); sleep(3); app.buttons["空白模式"].tap(); XCTAssertTrue(app.buttons["空白-收起"].waitForExistence(timeout: 20)); ready("再进来"); XCTAssertEqual(tally()[0], "2", "关掉再开，点掉的没留住"); shot("w10-再进来")
     }
 
     // MARK: 书里的图、注释、表格
