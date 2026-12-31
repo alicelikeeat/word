@@ -362,7 +362,7 @@ final class WordUITests: XCTestCase {
             guard let a = seen.first, let z = seen.last else { print("新样子 一个都没有", n, e, app.buttons["好了"].exists, probe); if n < 2 { shot("x-没有-\(n)") }; sleep(1); continue }
             if n == 29 { print("新样子 还没找到", e, seen.map(\.identifier)); shot("x-找-\(n)") }
             if seen.count < all.count { left = false }
-            let y = a.frame.midY, l = a.frame.midX, r = seen.count > 1 ? z.frame.midX : min(app.frame.width - 20, l + 240)
+            let w = app.frame.width, y = a.frame.midY, l = min(max(60, a.frame.midX), w / 2), r = max(min(w - 60, z.frame.midX), l + 150)          // 手指落在面板里面，落到外面面板就收了
             let c = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
             c(left ? r : l).press(forDuration: 0.05, thenDragTo: c(left ? l : r), withVelocity: .default, thenHoldForDuration: 0.3)
         }
