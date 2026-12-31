@@ -33,6 +33,13 @@ final class WordUITests: XCTestCase {
         for _ in 0..<3 where l.isEmpty { if let e = try? app.snapshot() { walk(e) } else { sleep(5) } }
         return l
     }
+    /// 眼前最上面那一行。to：只在屏幕上面这几成里找
+    private func topLine(_ n: Int = 12, from: CGFloat = 90, to: CGFloat = 2) -> String {
+        var l: [(CGFloat, String)] = []; let high = app.frame.height * to
+        func walk(_ e: XCUIElementSnapshot) { if e.identifier == "print", e.frame.maxY > from, e.frame.minY < high { l.append((e.frame.minY, e.label)) }; e.children.forEach(walk) }
+        for _ in 0..<3 where l.isEmpty { if let e = try? app.snapshot() { walk(e) } else { sleep(5) } }
+        return String((l.min { $0.0 < $1.0 }?.1 ?? "").prefix(n))
+    }
     /// 重开以后等它回来：记下用了几秒；三分钟还不来，把眼前有什么写出来
     private func back(_ n: String, file: StaticString = #filePath, line: UInt = #line) {
         let t = Date(), ok = app.buttons[n].waitForExistence(timeout: 180); print("量 重开", n, Int(Date().timeIntervalSince(t)), "秒", ok)
@@ -1279,7 +1286,7 @@ final class WordUITests: XCTestCase {
     /// 横排的格线和边框：四种样子、三种底各一屏；松手停整行；换字号、开关线、横竖来回，还停在那个字；写字、图、英文、对照各看一眼
     func testRuled() {
         func grid() -> [String] { probe[19].components(separatedBy: ",") }
-        func top() -> String { let l = app.staticTexts.matching(identifier: "print").allElementsBoundByIndex.filter { $0.frame.maxY > 100 }.min { $0.frame.minY < $1.frame.minY }; return String((l?.label ?? "").prefix(10)) }
+        func top() -> String { topLine(10, from: 100) }
         func open(_ f: String, _ more: [String] = []) {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
             XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1); (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
