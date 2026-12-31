@@ -1086,6 +1086,12 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// 有东西在动才画；全静下来就停，屏幕上什么都不算
     func wake() { if isPaused, window != nil { last = now; isPaused = false } }
+    /// 系统的玻璃按它底下的明暗决定自己是深是浅，纸静着它就不重看。换了深浅、工具栏刚出来，多画几下让它看见
+    func stir() {
+        stirring?.cancel()
+        stirring = Task { @MainActor [weak self] in for _ in 0..<10 { guard !Task.isCancelled else { return }; self?.wake(); try? await Task.sleep(for: .seconds(0.2)) } }
+    }
+    private var stirring: Task<Void, Never>?
 
     /// 最上面的那一页：开着系统面板时，分享这些要从它上面出来
     var top: UIViewController? { var v = window?.rootViewController; while let n = v?.presentedViewController, !n.isBeingDismissed { v = n }; return v }
