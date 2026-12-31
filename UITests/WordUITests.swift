@@ -355,14 +355,16 @@ final class WordUITests: XCTestCase {
 
     /// 横着翻，直到那一个露出来；先往左翻，翻到头再往回
     private func find(_ e: XCUIElement, _ row: String) {
-        // 一屏一屏地挪，按住了再放手，不靠甩：一行有三十来样，甩一下会从要找的那个上面飞过去
-        for n in 0..<39 where !e.isHittable {
-            let seen = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", row)).allElementsBoundByIndex.filter(\.isHittable)
+        // 一屏一屏地慢慢挪，停稳了再松手：一行有三十来样，甩一下会从要找的那个上面飞过去。挪到头就往回找；尾上的「自己加」不能碰
+        var left = true
+        for n in 0..<30 where !e.isHittable {
+            let all = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", row)).allElementsBoundByIndex.filter(\.isHittable), seen = all.filter { !$0.identifier.hasSuffix("-加") }
             guard let a = seen.first, let z = seen.last else { print("新样子 一个都没有", n, e, app.buttons["好了"].exists, probe); if n < 2 { shot("x-没有-\(n)") }; sleep(1); continue }
-            if n < 3 || n == 13 || n == 38 { print("新样子 还没找到", e, seen.map(\.identifier)); shot("x-找-\(n)") }
+            if n == 29 { print("新样子 还没找到", e, seen.map(\.identifier)); shot("x-找-\(n)") }
+            if seen.count < all.count { left = false }
             let y = a.frame.midY, l = a.frame.midX, r = seen.count > 1 ? z.frame.midX : min(app.frame.width - 20, l + 240)
             let c = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
-            c(n < 13 ? r : l).press(forDuration: 0.05, thenDragTo: c(n < 13 ? l : r), withVelocity: .fast, thenHoldForDuration: 0.1)
+            c(left ? r : l).press(forDuration: 0.05, thenDragTo: c(left ? l : r), withVelocity: .default, thenHoldForDuration: 0.3)
         }
     }
 
