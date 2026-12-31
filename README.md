@@ -125,7 +125,7 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 
 ## 许可
 
-随 App 附带的中文字体二十三种、英文字体十一种，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
+随 App 附带的中文字体二十四种、英文字体十一种，许可全文都在 `Sources/Licenses`。苹方和圆体用系统自带的。
 
 | 字体 | 来源 | 许可 | 改动 |
 | --- | --- | --- | --- |
@@ -142,6 +142,7 @@ brew install xcodegen && xcodegen generate && open Word.xcodeproj
 | 马善政毛笔、志莽行书、流江毛草、龙藏体、站酷快乐体、站酷庆科黄油体、滑油字、霞鹜漫黑 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 无 |
 | 站酷小薇体 | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 去掉了九个写坏的字：回圃圄圊崮徊痼蛔庭 |
 | 霞鹜文楷 GB | [lxgw/LxgwWenKaiGB](https://github.com/lxgw/LxgwWenKaiGB) | OFL 1.1 | 无 |
+| 印刷楷体 | 文鼎 PL 简中楷（AR PL KaitiM GB 2.11）和 [AR PL UKai CN](https://www.freedesktop.org/wiki/Software/CJKUnifonts/) 0.2 拼成 | Arphic Public License | 简体和标点用前一款，它没有的繁体、生僻字用后一款；去掉英文，改了名字。拼的办法在 `tools/kaiti` |
 | 朱雀仿宋 0.212 | [TrionesType/zhuque](https://github.com/TrionesType/zhuque) | OFL 1.1 | 原样 |
 | 思源宋体（Noto Serif SC） | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 中等字重，只留常用的一万多个字 |
 | EB Garamond（正、斜）、Italianno、Pinyon Script、Caveat、Cinzel、Courier Prime | [google/fonts](https://github.com/google/fonts) | OFL 1.1 | 只留拉丁字母，粗细定成一种 |

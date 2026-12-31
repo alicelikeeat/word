@@ -39,7 +39,7 @@ final class Thinner {
     /// 自带的都量好了：竖画横画半宽的中间数，是不是毛笔写的。快乐体和玄宗体再细就碎，垫起来一点
     private static let known: [String: Gauge] = {
         var d: [String: Gauge] = [:]
-        for (n, h) in ["NotoSerifSC-Medium": 30.6, Face.kai: 35.6, "ZhuqueFangsong-Regular": 24.6, "ZCOOLXiaoWei-Regular": 30.6, "ZCOOLKuaiLe-Regular": 47.0, "ZCOOLQingKeHuangYou-Regular": 46.5, "WDXLLubrifontSC-Regular": 46.5, "LXGWMarkerGothic-Regular": 33.1] { d[n] = Gauge(half: h, rough: 0, brush: false) }
+        for (n, h) in ["NotoSerifSC-Medium": 30.6, Face.kai: 35.6, "ZhuqueFangsong-Regular": 24.6, "WordPrintKai-Regular": 23.8, "ZCOOLXiaoWei-Regular": 30.6, "ZCOOLKuaiLe-Regular": 47.0, "ZCOOLQingKeHuangYou-Regular": 46.5, "WDXLLubrifontSC-Regular": 46.5, "LXGWMarkerGothic-Regular": 33.1] { d[n] = Gauge(half: h, rough: 0, brush: false) }
         for (n, h) in ["DuobaoKai-Regular": 34.4, "DuobaoKaiExtra-Regular": 34.4, "LingfeiQingkai-Bold": 21.1, "ChillCalligraphyChunQiu_QiuHong": 39.1, "MaShanZheng-Regular": 37.2, "XuanZongTi-Regular": 44.6, "ChillCalligraphyChunQiu_ChenFeng": 29.5, "LantingXing-Regular": 33.4, "DongpoXingshu-Regular": 36.5, "slideyouran-Regular": 27.6, "Slidexiaxing-Regular": 34.1, "ZhiMangXing-Regular": 34.5, "LongCang-Regular": 25.4, "ZhiyongCao-Regular": 24.4, "LiuJianMaoCao-Regular": 26.5] { d[n] = Gauge(half: h, rough: 5, brush: true) }
         d["ZCOOLKuaiLe-Regular"]!.floor = 0.25; d["XuanZongTi-Regular"]!.floor = 0.25; return d
     }()
