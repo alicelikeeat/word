@@ -784,7 +784,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let n = v.form == .slips ? v.row(CGPoint(x: -o - 44, y: 0)) : v.form == .folds ? Int(((o + bounds.width / baseK / 2) / Bend.leaf).rounded(.down)) * v.leaf : Int((d / 874).rounded()) * v.leaf * 2
             return CGPoint(x: v.x(n) - v.pitch / 2, y: v.y(n) + 4)
         }
-        if let r = s.rule, r.leaf > 0, r.form != .vellum { return CGPoint(x: r.left - 402, y: (r.form == .album ? (d / 874).rounded() * 874 : d) + r.first(titled: false) + r.pitch / 2) }
+        if let r = s.rule, r.paged { return CGPoint(x: r.left - 402, y: (r.form == .album ? (d / 874).rounded() * 874 : d) + r.first(titled: false) + r.pitch / 2) }
         return s.form.flat ? CGPoint(x: s.rule?.left ?? 24, y: (down[s.id] ?? 0) + (s.rule.map { $0.framed ? Ruled.top + $0.pitch * 0.5 : 84 } ?? 84)) : CGPoint(x: -(off[s.id] ?? 0) - 40, y: 100)
     }
     /// 换了排法，还停在这个字上
@@ -794,7 +794,7 @@ final class PaperView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let n = v.row(p)
             return land(id, x: v.form == .slips ? max(0, -v.x(n) - 11.8) : v.form == .folds ? Folds.off(CGFloat(n / v.leaf), bounds.width / baseK) : 0, y: v.form == .album ? CGFloat(n / v.leaf / 2) * 874 : 0, end: false)
         }
-        if let p, let r = s.rule, r.leaf > 0, r.form != .vellum { return land(id, x: 0, y: ((p.y - (r.form == .album ? 0 : 88)) / r.tall).rounded(.down) * r.tall, end: false) }
+        if let p, let r = s.rule, r.paged { return land(id, x: 0, y: ((p.y - (r.form == .album ? 0 : 88)) / r.tall).rounded(.down) * r.tall, end: false) }
         land(id, x: p.map { s.form.flat ? 0 : max(0, -$0.x - 40) } ?? 0, y: p.map { s.form.flat ? max(0, $0.y - (s.rule?.framed == true ? Ruled.top : 70)) : 0 } ?? 0, end: false)
     }
 

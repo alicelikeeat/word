@@ -14,6 +14,8 @@ struct Ruled: Hashable {
     let leaf: Int
     /// 切成一张一张的（花笺）
     let cut: Bool
+    /// 停下来总停在整折、整开上的。羊皮和花笺滑到哪里算哪里
+    var paged: Bool { form == .folds || form == .album }
     /// 花笺横排：头一张从多高起，一张多高，隔多远
     static let brow: CGFloat = 40, sheet: CGFloat = 780, crack: CGFloat = 16
     /// 框的内沿
