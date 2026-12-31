@@ -979,7 +979,8 @@ final class WordUITests: XCTestCase {
         for n in 1...9 { swipe(at(0.5, 0.78), at(0.5, n % 3 == 0 ? 0.55 : 0.22)); right("滑停\(n)"); if n % 3 == 0 { shot("d2-滑停\(n)") } }
         for n in 1...3 { swipe(at(0.5, 0.25), at(0.5, 0.75)); right("往回\(n)") }
         // 点一下选中：重摆以后还是对的字，拷出去的是原文
-        at(0.4, 0.42).tap(); sleep(3); shot("d3-选中"); right("选中"); if choose("整句") { sleep(1) }; if choose("拷贝") { sleep(1); let got = copied(); print("乱码 拷出来", got); XCTAssertGreaterThan(got.count, 1); XCTAssertTrue(text.contains(got.trimmingCharacters(in: .whitespacesAndNewlines)), "拷出来的不是原文 \(got.prefix(30))") } else { XCTFail("没有拷贝") }
+        for y in [0.42, 0.45, 0.5, 0.36] { at(0.4, y).tap(); if item("整句").waitForExistence(timeout: 6) { break } }; shot("d3-选中"); right("选中");      // 碰巧点在两段中间的空白上，就换一处点
+         if choose("整句") { sleep(1) }; if choose("拷贝") { sleep(1); let got = copied(); print("乱码 拷出来", got); XCTAssertGreaterThan(got.count, 1); XCTAssertTrue(text.contains(got.trimmingCharacters(in: .whitespacesAndNewlines)), "拷出来的不是原文 \(got.prefix(30))") } else { XCTFail("没有拷贝") }
         right("拷完"); app.terminate()
         app.launchArguments = ["-fakeAI"]; app.launch(); back("沉浸阅读"); sleep(6); right("重开"); shot("d4-重开"); swipe(at(0.5, 0.78), at(0.5, 0.3)); right("重开再滑"); shot("d5-重开再滑")
     }
