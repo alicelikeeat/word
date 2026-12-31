@@ -23,7 +23,7 @@ struct PaneStage: View {
                 .animation(Motion.ui(.smooth(duration: 0.35)), value: shown)
         }
         .overlay(alignment: .bottom) { if desk.writing, !desk.slipped, !desk.sheeted { keys.transition(.opacity) } }
-        .sheet(item: Binding(get: { desk.pane }, set: { if $0 == nil { desk.unsheet() } })) { p in
+        .sheet(item: Binding(get: { desk.pane }, set: { if $0 == nil, !desk.swapping, desk.look?.glass == true { desk.unsheet() } })) { p in
             // 换字换纸从它的按钮里长出来
             if p == .faces { PaneSheet(desk: desk, pane: p).navigationTransition(.zoom(sourceID: "face", in: ns)) } else { PaneSheet(desk: desk, pane: p) }
         }
