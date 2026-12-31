@@ -70,7 +70,7 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.moving)|\(Int(desk.view.gpuAll))|\(desk.moveCost)|\(desk.view.crowd)")
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.moving)|\(Int(desk.view.gpuAll))|\(desk.moveCost)|\(desk.view.crowd)|\(Reach.list)|\(desk.picking)\(desk.pane == nil)\(desk.sheeted)\(desk.tucked)\(desk.view.frame)\(desk.view.window == nil)")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
         }
         #endif
@@ -178,6 +178,7 @@ struct Stamp: View {
     static func show(_ s: Spot) { hide(s); s.on = true; spots.append(Held(spot: s)) }
     static func hide(_ s: Spot) { s.on = false; spots.removeAll { $0.spot == nil || $0.spot === s } }
     static func pressed() { last = Date() }
+    static var list: String { spots.compactMap { $0.spot.map { "\($0.id)@\(Int($0.frame?.minX ?? -1)),\(Int($0.frame?.minY ?? -1)),\(Int($0.frame?.width ?? -1)),\(Int($0.frame?.height ?? -1))" } }.joined(separator: ";") }
     /// 两块叠着时（一张正在收走、一张刚出来），算后来的那张
     static func under(_ p: CGPoint) -> Spot? { spots.last { $0.spot?.frame?.contains(p) == true }?.spot }
     /// 漏到纸上的一下：等一眨眼，印自己没动静才替它按
