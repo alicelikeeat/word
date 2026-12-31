@@ -1360,7 +1360,7 @@ final class WordUITests: XCTestCase {
         panel { app.buttons["横排-格线"].tap(); sleep(1); app.buttons["横排-边框"].tap(); sleep(1); shot("s-开关") }; XCTAssertEqual(top(), was); shot("s-线都关了"); panel { app.buttons["横排-格线"].tap(); app.buttons["横排-边框"].tap(); sleep(1) }
         pen(app.frame.midX, app.frame.height * 0.4); _ = app.keyboards.firstMatch.waitForExistence(timeout: 15); write("雪夜读到这里"); sleep(2); seenAboveKeyboard("雪夜读到"); shot("s-白页写字"); swipe(at(0.5, 0.3), at(0.5, 0.27)); sleep(3)
         // 两套主题里没有格线
-        panel { app.buttons["主题-黄金"].tap(); sleep(2) }; XCTAssertEqual(probe[19], ""); shot("s-黄金"); panel { app.buttons["主题-玻璃"].tap(); sleep(2) }; XCTAssertEqual(probe[19], "")
+        panel { app.buttons["主题-黄金"].tap(); sleep(2) }; XCTAssertEqual(probe[19], ""); shot("s-黄金"); panel { app.buttons["主题-玻璃"].tap(); sleep(2) }; XCTAssertEqual(probe[19], ""); panel { app.buttons["主题-纸"].tap(); sleep(2) }          // 换回来：主题是记着的，留在玻璃上，同一台机子上后面的测试重开会是玻璃
         // 图多的、英文的、对照的
         for (n, f) in [("图", "u-pictures.epub"), ("英文", "w-英文.txt"), ("对照", "v-对照.txt")] {
             open(f); shot("t-\(n)-白页"); swipe(at(0.5, 0.75), at(0.5, 0.2)); sleep(3); shot("t-\(n)-白页-下")
