@@ -20,6 +20,8 @@ import ImageIO
             guard let c = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
             c.draw(i, in: CGRect(x: 0, y: 0, width: n, height: n)); return true
         }) else { return nil }
-        return Hue.main((0..<n * n).map { SIMD3(Float(px[$0 * 4]), Float(px[$0 * 4 + 1]), Float(px[$0 * 4 + 2])) / 255 })
+        var dots: [SIMD3<Float>] = []; dots.reserveCapacity(n * n)
+        for i in 0..<n * n { let r = Float(px[i * 4]), g = Float(px[i * 4 + 1]), b = Float(px[i * 4 + 2]); dots.append(SIMD3<Float>(r, g, b) / 255) }
+        return Hue.main(dots)
     }
 }
