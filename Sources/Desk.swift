@@ -1837,6 +1837,7 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 换主题：纸是原来的样子，黄金有素和漆两面。存着的字、每本书原来的字和纸都不动
     func wear(theme t: Theme) {
         guard t != theme else { return }
+        if Diag.on("-v4"), picking { picking = false; Task { @MainActor in try? await Task.sleep(for: .seconds(0.5)); self.theme = t; t.keep(); self.guise(); try? await Task.sleep(for: .seconds(0.8)); self.picking = true }; return }
         theme = t; t.keep(); guise()
     }
     /// 系统换了深浅

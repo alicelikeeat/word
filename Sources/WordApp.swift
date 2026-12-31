@@ -54,7 +54,7 @@ struct RootView: View {
         }
         .statusBarHidden().task { desk.greet() }
         // 玻璃主题的深浅交给系统去变；系统自己是深是浅，要从窗口外面看
-        .preferredColorScheme(desk.look.flatMap { $0.glass ? ($0.dark ? .dark : .light) : nil })
+        .preferredColorScheme(Diag.on("-v2") ? nil : desk.look.flatMap { $0.glass ? ($0.dark ? .dark : .light) : nil })
         .onChange(of: scheme, initial: true) { desk.dusk(desk.view.systemDark ?? (scheme == .dark)) }
         .onChange(of: desk.busy) { desk.refolio() }          // 纸条一开一合纸不一定动，页码自己跟上
         .overlay { if let n = desk.footnote { FootnoteSlip(note: n) { desk.annotateEcho() }.transition(.opacity) } }
@@ -70,8 +70,10 @@ struct RootView: View {
         #if DEBUG
         .overlay(alignment: .topLeading) {
             // 给测试看的：画过多少帧、现在是什么状态、在第几卷、展开了多远
-            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.moving)|\(Int(desk.view.gpuAll))|\(desk.moveCost)|\(desk.view.crowd)|\(Reach.list)|\(desk.picking)\(desk.pane == nil)\(desk.sheeted)\(desk.tucked)\(desk.view.frame)\(desk.view.window == nil)")
+            TimelineView(.periodic(from: .now, by: 1.5)) { _ in
+            Text("\(desk.frames)|\(desk.writing ? "w" : "r")|\(desk.universe.face)|\(desk.universe.material)|\(desk.pending?.changes ?? 0)|\(desk.view.here?.index ?? -1)|\(Int((desk.view.off[desk.view.current] ?? 0).rounded()))|\(desk.far ? "far" : "near")|\(desk.universe.shape.id)|\(Int((desk.view.down[desk.view.current] ?? 0).rounded()))|\(Int(desk.view.gpuMost))|\(desk.book == nil ? -1 : desk.page)|\(desk.view.plateCount)|\(Int((desk.zoom * 100).rounded()))|\(desk.sheets)|\(desk.moving)|\(Int(desk.view.gpuAll))|\(desk.moveCost)|\(desk.view.crowd)|\(Reach.list)|\(desk.picking)\(desk.pane == nil)\(desk.sheeted)\(desk.tucked)\(desk.view.frame)\(desk.view.window == nil)|\(Diag.hit(desk.view))")
                 .font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("probe").allowsHitTesting(false)
+            }
         }
         #endif
     }
@@ -927,5 +929,28 @@ struct ContentsPanel: View {
     private func small(_ t: String, _ c: Color, _ go: @escaping () -> Void) -> some View {
         Button { Reach.pressed(); go() } label: { Text(t).font(Kit.font(17)).foregroundStyle(c).frame(maxWidth: .infinity).frame(height: 50).contentShape(.rect) }
             .buttonStyle(Press()).accessibilityIdentifier(t).modifier(Reachable(id: t, act: go))
+    }
+}
+
+@MainActor enum Diag {
+    static func on(_ a: String) -> Bool { ProcessInfo.processInfo.arguments.contains(a) }
+    static func name(_ x: Any) -> String { String(String(describing: type(of: x)).prefix(36)) }
+    static func chain(_ w: UIWindow, _ p: CGPoint) -> String {
+        var out: [String] = [], h: UIView? = w.hitTest(p, with: nil)
+        while let x = h { out.append(name(x) + (x.isUserInteractionEnabled ? "" : "!")); h = x.superview }
+        return out.joined(separator: "<")
+    }
+    static func tree(_ x: UIView, _ d: Int) -> String {
+        if d == 0 { return "" }
+        var out: [String] = []
+        for s in x.subviews { out.append("\(name(s))[\(Int(s.frame.minY)),\(Int(s.frame.height)),\(s.isUserInteractionEnabled ? 1 : 0)\(s.isHidden ? "h" : "")](\(tree(s, d - 1)))") }
+        return out.joined(separator: " ")
+    }
+    static func hit(_ v: UIView) -> String {
+        guard let w = v.window else { return "没窗" }
+        var ws = ""
+        for x in w.windowScene?.windows ?? [] { ws += "\(name(x)):\(x.isKeyWindow):\(x.isUserInteractionEnabled) " }
+        let up = w.rootViewController?.presentedViewController
+        return "窗 \(ws) 中=\(chain(w, CGPoint(x: 200, y: 500))) 底=\(chain(w, CGPoint(x: 200, y: 808))) 树=\(tree(w, 5)) 台=\(up == nil ? "无" : name(up!)) 忽略=\(v.isUserInteractionEnabled)"
     }
 }

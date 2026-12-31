@@ -1043,13 +1043,15 @@ final class WordUITests: XCTestCase {
     /// 玻璃主题：书页和夜光、三种底、每一种面板都看一眼；按钮按下去不漏到纸上
     func testPane() {
         continueAfterFailure = true
-        func say(_ t: String) { print("乱码 诊", t, app.staticTexts["probe"].label, "钮", app.buttons.allElementsBoundByIndex.map { $0.identifier + ($0.isHittable ? "+" : "-") }.prefix(40)) }
-        unbox(); say("开头"); don("主题-玻璃"); say("换了玻璃"); shot("y1"); doff(); say("合上"); shot("y2")
-        swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(4); say("滑过一回"); shot("y3")
-        sleep(15); swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(4); say("等一会再滑"); shot("y4")
-        swipe(at(0.5, 0.25), at(0.5, 0.1)); sleep(4); say("上面滑"); shot("y5")
-        if app.buttons["宇宙"].isHittable { app.buttons["宇宙"].tap(); sleep(5); say("点字"); shot("y6"); if app.buttons["好了"].exists { doff() }; say("又合上") }
-        swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(4); say("再滑"); shot("y7")
+        for v in ["-v0", "-v1", "-v2", "-v3", "-v4"] {
+            func say(_ t: String) { let p = app.staticTexts["probe"].firstMatch.label.components(separatedBy: "|"); print("乱码 诊", v, t, p.count > 9 ? [p[0], p[3], p[9], p.last ?? ""] : p) }
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", v, "-book", Self.books + "x-连着读.txt"]; app.launch()
+            guard app.buttons["排好放进去"].waitForExistence(timeout: 90) else { print("乱码 诊", v, "没打开"); continue }
+            sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+            don("主题-玻璃"); sleep(2); say("开着"); if app.buttons["好了"].exists { doff() }; sleep(3); say("合上")
+            swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(4); say("滑过"); shot("y\(v)")
+            print("乱码 诊", v, "收了吗", !app.buttons["宇宙"].isHittable)
+        }
     }
 
     /// 从玻璃换回纸一模一样；和黄金各记各的；重开还穿着；四种样子都穿得上；停住了不再画

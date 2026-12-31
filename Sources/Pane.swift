@@ -29,7 +29,7 @@ struct PaneStage: View {
         .task { try? await Task.sleep(for: .seconds(0.45)); settled = true }
         .sheet(item: Binding(get: { settled ? desk.pane : nil }, set: { if $0 == nil, settled { desk.unsheet() } })) { p in
             // 换字换纸从它的按钮里长出来
-            if p == .faces { PaneSheet(desk: desk, pane: p).navigationTransition(.zoom(sourceID: "face", in: ns)) } else { PaneSheet(desk: desk, pane: p) }
+            if p == .faces, !Diag.on("-v1") { PaneSheet(desk: desk, pane: p).navigationTransition(.zoom(sourceID: "face", in: ns)) } else { PaneSheet(desk: desk, pane: p) }
         }
     }
 
@@ -107,7 +107,7 @@ struct PaneSheet: View {
             else if pane == .contents { ContentsPanel(desk: desk).presentationDetents([.medium, .large]) }
             else if pane == .taking { TakePanel(desk: desk).presentationDetents([.medium, .large]) }
             // 后面的书不变暗，边挑边看得见
-            else { UniversePanel(desk: desk).presentationDetents([.medium, .large]).presentationBackgroundInteraction(.enabled(upThrough: .medium)) }
+            else { UniversePanel(desk: desk).presentationDetents([.medium, .large]).presentationBackgroundInteraction(Diag.on("-v3") ? .automatic : .enabled(upThrough: .medium)) }
         }
         .environment(\.sheeted, true)
         .frame(maxHeight: .infinity, alignment: .top).padding(.top, 8)
