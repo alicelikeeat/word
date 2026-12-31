@@ -1325,7 +1325,6 @@ final class WordUITests: XCTestCase {
 
     /// 四种后添的书的样子：横竖、三种底、大小字号都截图；弯着折着的地方点哪儿选哪儿；写字、图、英文、对照各一屏；换来换去停在同一个字；停住不再画
     func testBooks() {
-        func words() -> [XCUIElement] { app.staticTexts.matching(identifier: "print").allElementsBoundByIndex }
         func open(_ f: String, _ more: [String] = []) {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
             XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1); (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
@@ -1355,9 +1354,18 @@ final class WordUITests: XCTestCase {
             app.buttons["离开沉浸阅读"].tap(); sleep(3)
         }
         // 八种样子换一圈，再回来还是那一段
-        func top() -> String { String((words().filter { $0.frame.maxY > 90 && $0.frame.minY < app.frame.height * 0.5 }.min { $0.frame.minY < $1.frame.minY }?.label ?? "").prefix(12)) }
+        func top() -> String { topLine(to: 0.5) }
         panel { app.buttons["样子-page"].tap(); sleep(2) }; swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(3); let was = top(); XCTAssertFalse(was.isEmpty)
         for f in ["slips", "scroll", "folds", "sutra", "album", "bound", "vellum", "page"] { panel { app.buttons["样子-\(f)"].tap(); sleep(2) } }; print("新样子 换一圈", was, top()); XCTAssertEqual(top(), was, "换一圈，挪了地方"); shot("n-换一圈")
+        print("新样子 完", probe)
+    }
+    /// 四种新样子里写字、大小字号、图多的、英文的、对照的
+    func testQuires() {
+        func open(_ f: String, _ more: [String] = []) {
+            app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
+            XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1); (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
+        }
+        func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
         // 写字：键盘不挡，收起还在
         for f in ["slips", "folds", "album", "vellum"] {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "chun", f == "slips" ? "slip-wood" : f == "folds" ? "sutra-paper" : f == "album" ? "album-paper" : "parchment", f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6); shot("m-\(f)-短文")
@@ -1373,7 +1381,6 @@ final class WordUITests: XCTestCase {
 
     /// 五种后添的纸：手卷、白页各一屏，大字看得出洇；花笺切成一张张，换上换下停在同一个字；硬黄配磁青经是褐的界栏
     func testSheets() {
-        func words() -> [XCUIElement] { app.staticTexts.matching(identifier: "print").allElementsBoundByIndex }
         func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
         func paper(_ m: String) { panel { find(app.buttons["材质-\(m)"], "材质-"); app.buttons["材质-\(m)"].tap(); sleep(1) } }
         for f in ["scroll", "page"] { for m in ["xuan-raw", "xuan-sized", "tiger", "yellow-waxed", "letter"] {
@@ -1384,7 +1391,7 @@ final class WordUITests: XCTestCase {
         for k in ["wash", "ink"] { panel { app.buttons["样子-scroll"].tap(); sleep(1); find(app.buttons["材质-xuan-raw"], "材质-"); app.buttons["材质-xuan-raw"].tap(); sleep(1); find(app.buttons["字材-\(k)"], "字材-"); app.buttons["字材-\(k)"].tap(); sleep(1) }; sleep(8); shot("p-生宣-\(k)") }
         app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + "红楼梦-头两回.txt"]; app.launch()
         XCTAssertTrue(app.buttons["排好放进去"].waitForExistence(timeout: 90)); sleep(1); app.buttons["排好放进去"].tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
-        func top() -> String { String((words().filter { $0.frame.maxY > 90 }.min { $0.frame.minY < $1.frame.minY }?.label ?? "").prefix(12)) }
+        func top() -> String { topLine() }
         app.buttons["目录"].tap(); XCTAssertTrue(app.buttons["章-1"].waitForExistence(timeout: 10)); app.buttons["章-1"].tap(); sleep(3); swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(3); let was = top()
         paper("letter"); shot("q-花笺-白页"); XCTAssertEqual(top(), was, "换上花笺，挪了地方")
         for _ in 0..<3 { paper("paper-new"); paper("letter") }; print("新纸 换来换去", was, top()); XCTAssertEqual(top(), was, "来回换，越换越往前")
