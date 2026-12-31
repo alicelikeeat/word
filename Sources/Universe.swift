@@ -162,8 +162,8 @@ struct Material: Identifiable {
         func four(_ v: Any?) -> SIMD4<Float>? { (v as? [NSNumber]).flatMap { $0.count == 4 ? SIMD4($0[0].floatValue, $0[1].floatValue, $0[2].floatValue, $0[3].floatValue) : nil } }
         if let g = value("ground") as? [String: Any], let k = (g["kind"] as? NSNumber)?.intValue, (0...4).contains(k), let l = four(g["look"]), let t = four(g["temper"]) { ground = Ground(kind: k, look: l, temper: t, quiet: min(0.8, max(0, (g["quiet"] as? NSNumber)?.floatValue ?? 0))) } else { ground = nil }
         strips = !mineOwn && value("strips") != nil
-        if ground == nil, let t = four(value("temper")) { temper0 = simd_clamp(t, .zero, .one) }
-        if let v = value("habit") as? [NSNumber], v.count == 3 { habit = simd_clamp(SIMD3(v[0].floatValue, v[1].floatValue, v[2].floatValue), .zero, .one) }
+        if ground == nil, let t = four(value("temper")) { temper0 = t.clamped(lowerBound: .zero, upperBound: .one) }
+        if let v = value("habit") as? [NSNumber], v.count == 3 { habit = SIMD3<Float>(v[0].floatValue, v[1].floatValue, v[2].floatValue).clamped(lowerBound: .zero, upperBound: .one) }
         if !mineOwn, let l = value("lines") as? [String: Any], let v = l["rgb"] as? [NSNumber], v.count == 3 { lines = SIMD3(v[0].floatValue, v[1].floatValue, v[2].floatValue) / 255 }
         if !mineOwn, let g = value("sheets") as? [String: Any], let m = g["mat"] as? [NSNumber], m.count == 3, let all = g["motifs"] as? [[String: Any]] {
             sheets = Sheets(mat: SIMD3(m[0].floatValue, m[1].floatValue, m[2].floatValue), motifs: all.compactMap { x -> Sheets.Motif? in
