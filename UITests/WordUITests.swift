@@ -1075,9 +1075,9 @@ final class WordUITests: XCTestCase {
         bar(); don("主题-纸"); doff(); XCTAssertEqual(probe[2], was.0); XCTAssertEqual(probe[3], was.1); shot("w3-换回纸")
         for f in ["scroll", "sutra", "bound"] { don("样子-" + f, "主题-玻璃", "璃-page"); doff(); XCTAssertEqual(probe[3], "white", "系统是浅的，书页却是黑的"); sleep(3); shot("w4-书页-" + f); bar(); don("璃-dusk"); doff(); sleep(3); shot("w4-夜光-" + f); bar(); don("主题-纸"); doff() }
         // 系统自己换深浅：跟着换面，读到的地方和排的方向都不动
-        don("样子-page", "主题-玻璃", "璃-auto"); doff(); swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(4); let at = (probe[8], probe[9])
-        system(dark: true); XCTAssertEqual(probe[3], "dusk", "没跟着系统变深"); XCTAssertEqual(probe[8], at.0); XCTAssertEqual(probe[9], at.1); shot("w5-系统变深")
-        system(dark: false); XCTAssertEqual(probe[3], "white", "没跟着系统变浅"); XCTAssertEqual(probe[8], at.0); XCTAssertEqual(probe[9], at.1); shot("w5-系统变浅")
+        don("样子-page", "主题-玻璃", "璃-auto"); doff(); swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(4); let at = (probe[8], topLine())
+        system(dark: true); XCTAssertEqual(probe[3], "dusk", "没跟着系统变深"); XCTAssertEqual(probe[8], at.0); XCTAssertEqual(topLine(), at.1, "换了深浅，挪了地方"); shot("w5-系统变深")
+        system(dark: false); XCTAssertEqual(probe[3], "white", "没跟着系统变浅"); XCTAssertEqual(probe[8], at.0); XCTAssertEqual(topLine(), at.1, "换了深浅，挪了地方"); shot("w5-系统变浅")
     }
 
     // MARK: 批注长成文章
