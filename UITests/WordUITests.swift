@@ -1062,6 +1062,7 @@ final class WordUITests: XCTestCase {
 
     /// 从玻璃换回纸一模一样；和黄金各记各的；重开还穿着；四种样子都穿得上；停住了不再画
     func testPaneBack() {
+        XCUIDevice.shared.appearance = .light
         unbox(); let was = (probe[2], probe[3]); shot("w0-纸"); don("主题-玻璃", "璃-dusk"); doff(); XCTAssertEqual(probe[3], "dusk")
         sleep(5); let f = probe[0]; sleep(10); XCTAssertEqual(probe[0], f, "停住了还在画")
         bar(); don("字路-楷书"); find(app.buttons["字体-kai"], "字体-"); app.buttons["字体-kai"].tap(); sleep(2); doff(); XCTAssertEqual(probe[2], "kai")
@@ -1069,7 +1070,7 @@ final class WordUITests: XCTestCase {
         don("主题-玻璃"); doff(); XCTAssertEqual(probe[2], "kai"); XCTAssertEqual(probe[3], "dusk")
         app.terminate(); app.launchArguments = ["-fakeAI"]; app.launch(); XCTAssertTrue(app.buttons["看全部"].waitForExistence(timeout: 60)); sleep(5); XCTAssertEqual(probe[3], "dusk"); shot("w2-重开")
         bar(); don("主题-纸"); doff(); XCTAssertEqual(probe[2], was.0); XCTAssertEqual(probe[3], was.1); shot("w3-换回纸")
-        for f in ["scroll", "sutra", "bound"] { don("样子-" + f, "主题-玻璃", "璃-page"); doff(); shot("w4-书页-" + f); bar(); don("璃-dusk"); doff(); shot("w4-夜光-" + f); bar(); don("主题-纸"); doff() }
+        for f in ["scroll", "sutra", "bound"] { don("样子-" + f, "主题-玻璃", "璃-page"); doff(); XCTAssertEqual(probe[3], "white", "系统是浅的，书页却是黑的"); shot("w4-书页-" + f); bar(); don("璃-dusk"); doff(); shot("w4-夜光-" + f); bar(); don("主题-纸"); doff() }
         // 系统自己换深浅：跟着换面，读到的地方和排的方向都不动
         don("样子-page", "主题-玻璃", "璃-auto"); doff(); swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(4); let at = (probe[8], probe[9])
         XCUIDevice.shared.appearance = .dark; sleep(5); XCTAssertEqual(probe[3], "dusk", "没跟着系统变深"); XCTAssertEqual(probe[8], at.0); XCTAssertEqual(probe[9], at.1); shot("w5-系统变深")

@@ -1845,6 +1845,9 @@ final class Desk: NSObject, UITextViewDelegate {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(0.5)); guard let self else { return }
             self.theme = t; self.guise()
+            // 头一回要先把纸备进显存，真换上了再打开，不然打开的还是旧的那一块
+            let glass = t.look(dark: self.dim ?? false)?.glass == true
+            for _ in 0..<50 where (self.look?.glass == true) != glass { try? await Task.sleep(for: .seconds(0.1)) }
             try? await Task.sleep(for: .seconds(0.8)); self.swapping = false
             if !self.sheeted, !self.writing, !self.calm, !self.far { self.picking = true }
         }
@@ -1859,7 +1862,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let go = { [weak self] in
             guard let self else { return }
             let change = {
-                self.look = l; Kit.look = l
+                self.look = l; Kit.look = l; self.view.side = l.map { $0.glass ? ($0.dark ? .dark : .light) : .unspecified } ?? .unspecified
                 for i in self.paper.streams.indices { if let l { self.paper.streams[i].universe.dress(l.picks, body: l.body, glass: l.glass) } else { self.paper.streams[i].universe.undress() } }
                 self.universe = self.paper.streams.first { $0.id == self.view.current }?.universe ?? self.universe
             }
