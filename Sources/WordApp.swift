@@ -491,8 +491,13 @@ struct UniversePanel: View {
     }
     private func middle(_ now: Material) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ThemeRow(desk: desk)
-            if desk.theme.kind == .paper { RuleRow(desk: desk).id(desk.universe.base) }
+            // 主题和横排的线放得下就并成一行，底下的字号才不会被挤到看不见的地方
+            if desk.theme.kind == .paper {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) { ThemeRow(desk: desk).fixedSize(); RuleRow(desk: desk, tight: true).id(desk.universe.base).fixedSize(); Spacer(minLength: 0) }
+                    VStack(alignment: .leading, spacing: 12) { ThemeRow(desk: desk); RuleRow(desk: desk).id(desk.universe.base) }
+                }
+            } else { ThemeRow(desk: desk) }
             Text((desk.theme.kind == .paper ? desk.universe.base : desk.universe.shape).hint + (desk.theme.kind == .paper && desk.universe.base.recast ? "。横排是今人的改法" : "")).font(Kit.font(13)).foregroundStyle(Kit.ink.opacity(0.68)).padding(.horizontal, 16)
             // 纸有三十来样：打开就停在眼前这一样上
             ScrollViewReader { r in

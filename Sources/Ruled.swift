@@ -187,12 +187,15 @@ enum Heart {
 /// 横排的格线、边框，各自能关。每种样子各记各的
 struct RuleRow: View {
     let desk: Desk
+    /// 和主题并在一行：前面隔一道细线，字靠紧一点
+    var tight = false
     @State private var line = true
     @State private var rim = true
     var body: some View {
         let f = desk.universe.base
         VStack(spacing: 0) { if f != .slips, f != .album { HStack(spacing: 0) {
-            Text(desk.universe.shape.flat ? "横排" : "横过来时").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.7)).padding(.horizontal, 16)
+            if tight { Rectangle().fill(Kit.ink.opacity(0.14)).frame(width: 0.5, height: 20).padding(.leading, 8) }
+            Text(desk.universe.shape.flat || tight ? "横排" : "横过来时").font(Kit.font(15)).foregroundStyle(Kit.ink.opacity(0.7)).padding(.leading, tight ? 12 : 16).padding(.trailing, tight ? 4 : 16)
             if f != .folds { pick("格线", $line, f) }
             pick(f == .page ? "竖线" : f == .scroll ? "界线" : "边框", $rim, f, "边框")
             Spacer(minLength: 0)
