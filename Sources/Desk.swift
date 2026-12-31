@@ -1861,9 +1861,23 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 换主题：纸是原来的样子，黄金有素和漆两面。存着的字、每本书原来的字和纸都不动
     func wear(theme t: Theme) {
-        guard t != theme else { return }
-        theme = t; t.keep(); guise()
+        guard t != theme, !swapping else { return }
+        t.keep()
+        // 自己画的面板和系统的面板不能当场对调：旧的那一块还没收完，新的盖上来，它就卡在半路，合上以后整个屏幕点不动。
+        // 先合上，换好了，再从按钮里长出来
+        guard picking, (t.look(dark: dim ?? false)?.glass == true) != (look?.glass == true) else { theme = t; return guise() }
+        swapping = true; picking = false
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(0.5)); guard let self else { return }
+            self.theme = t; self.guise()
+            // 头一回要先把纸备进显存，真换上了再打开，不然打开的还是旧的那一块
+            let glass = t.look(dark: self.dim ?? false)?.glass == true
+            for _ in 0..<50 where (self.look?.glass == true) != glass { try? await Task.sleep(for: .seconds(0.1)) }
+            try? await Task.sleep(for: .seconds(0.8)); self.swapping = false
+            if !self.sheeted, !self.writing, !self.calm, !self.far { self.picking = true }
+        }
     }
+    @ObservationIgnored private var swapping = false
     /// 系统换了深浅
     func dusk(_ dark: Bool) { guard dark != dim else { return }; dim = dark; guise() }
     /// 眼前该穿哪一身，就给每一卷换上；要用的纸先备进显存，换的时候不闪
@@ -1873,7 +1887,7 @@ final class Desk: NSObject, UITextViewDelegate {
         let go = { [weak self] in
             guard let self else { return }
             let change = {
-                self.look = l; Kit.look = l
+                self.look = l; Kit.look = l; self.view.side = l.map { $0.glass ? ($0.dark ? .dark : .light) : .unspecified } ?? .unspecified
                 for i in self.paper.streams.indices { if let l { self.paper.streams[i].universe.dress(l.picks, body: l.body, glass: l.glass) } else { self.paper.streams[i].universe.undress() } }
                 self.universe = self.paper.streams.first { $0.id == self.view.current }?.universe ?? self.universe
             }
