@@ -1862,13 +1862,15 @@ final class Desk: NSObject, UITextViewDelegate {
     /// 换主题：纸是原来的样子，黄金有素和漆两面。存着的字、每本书原来的字和纸都不动
     func wear(theme t: Theme) {
         guard t != theme, !swapping else { return }
-        t.keep()
+        t.keep(); if let d = view.systemDark { dim = d }
         // 自己画的面板和系统的面板不能当场对调：旧的那一块还没收完，新的盖上来，它就卡在半路，合上以后整个屏幕点不动。
         // 先合上，换好了，再从按钮里长出来
         guard picking, (t.look(dark: dim ?? false)?.glass == true) != (look?.glass == true) else { theme = t; return guise() }
         swapping = true; picking = false
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(0.5)); guard let self else { return }
+            // 系统的面板收得慢，等它真走了再换：不然它走到最后还会回头把新开的那一块关掉
+            for _ in 0..<40 where self.view.window?.rootViewController?.presentedViewController != nil { try? await Task.sleep(for: .seconds(0.1)) }
             self.theme = t; self.guise()
             // 头一回要先把纸备进显存，真换上了再打开，不然打开的还是旧的那一块
             let glass = t.look(dark: self.dim ?? false)?.glass == true
@@ -1877,17 +1879,17 @@ final class Desk: NSObject, UITextViewDelegate {
             if !self.sheeted, !self.writing, !self.calm, !self.far { self.picking = true }
         }
     }
-    @ObservationIgnored private var swapping = false
+    @ObservationIgnored private(set) var swapping = false
     /// 系统换了深浅
     func dusk(_ dark: Bool) { guard dark != dim else { return }; dim = dark; guise() }
     /// 眼前该穿哪一身，就给每一卷换上；要用的纸先备进显存，换的时候不闪
     private func guise() {
         let l = theme.look(dark: dim ?? false)
-        guard l != look else { return }
+        guard l != look else { return settle(l) }
         let go = { [weak self] in
             guard let self else { return }
             let change = {
-                self.look = l; Kit.look = l; self.view.side = l.map { $0.glass ? ($0.dark ? .dark : .light) : .unspecified } ?? .unspecified
+                self.look = l; Kit.look = l; self.settle(l)
                 for i in self.paper.streams.indices { if let l { self.paper.streams[i].universe.dress(l.picks, body: l.body, glass: l.glass) } else { self.paper.streams[i].universe.undress() } }
                 self.universe = self.paper.streams.first { $0.id == self.view.current }?.universe ?? self.universe
             }
@@ -1898,6 +1900,11 @@ final class Desk: NSObject, UITextViewDelegate {
         }
         guard opened, let l else { return go() }
         view.stock([l.material] + PaperView.stuff(paper), then: go)
+    }
+    /// 玻璃主题的深浅和系统不一样，才把自己这扇窗固定住；一样就让系统管着，它一变我们就知道
+    private func settle(_ l: Theme.Look?) {
+        guard let l, l.glass, l.dark != (dim ?? false) else { view.side = .unspecified; return }
+        view.side = l.dark ? .dark : .light
     }
     /// 新添的书、新写的一篇，也跟着穿上
     private func clothe() {
@@ -1937,7 +1944,7 @@ final class Desk: NSObject, UITextViewDelegate {
     func buzz() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
 
     /// 刚去「文件」里放了书回来，菜单里就该有
-    @objc private func comeBack() { nearby = FilePicker.nearby() }
+    @objc private func comeBack() { nearby = FilePicker.nearby(); if let d = view.systemDark { dusk(d) } }
 
     @objc private func leave() { saver?.cancel(); writeOut() }
 
