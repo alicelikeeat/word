@@ -364,7 +364,7 @@ final class WordUITests: XCTestCase {
             walk(s); return out
         }
         // 要找的叫什么：还没挪出来的，直接问它名字会算没过，从它的说明里取
-        let w = app.frame.width, bits = "\(e)".split(separator: "\""), name = bits.count > 1 ? String(bits[1]) : bits.first.map(String.init) ?? ""
+        let w = app.frame.width, bits = "\(e)".split(separator: "\""), name = bits.first.map(String.init) ?? ""
         var left = true, last: [String] = []
         for n in 0..<30 where !e.isHittable {
             let every = all(), seen = every.filter { $0.at.midX > 24 && $0.at.midX < w - 24 && $0.at.width > 0 }, own = seen.filter { !$0.id.hasSuffix("-加") }
