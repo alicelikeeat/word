@@ -185,7 +185,7 @@ jobs:
             rm -rf result.xcresult; ok=0
             xcodebuild test-without-building "${O[@]}" -resultBundlePath result.xcresult ${{ matrix.only }} \
               -retry-tests-on-failure -test-iterations 2 2>&1 | tee test.log \
-              | grep --line-buffered -E "error|材料读入|没打进去|没看见|没有键盘|乱码|格子|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|沉浸|连着|字号|夹注|找 |空灵|空白|页码|琉璃|兰亭|智永|文章|动 |说了原因|Test Case|failed|passed|TEST" | awk 'NR<=900{print;fflush()}' || ok=1
+              | grep --line-buffered -E "error|材料读入|没打进去|没看见|没有键盘|乱码|格子|最慢一张|做一份材质|选文件|自己的字体|量 |拓字|最像的|老办法|点得开|沉浸|连着|字号|夹注|找 |空灵|空白|页码|琉璃|兰亭|智永|文章|动 |说了原因|新样子|新纸|Test Case|failed|passed|TEST" | awk 'NR<=900{print;fflush()}' || ok=1
             [ $ok = 0 ] && exit 0
             # 只有测试程序自己没启动起来、一条测试都没跑，才重开模拟器再来；测试真的没过就是没过
             grep -q "failed to initialize for UI testing" test.log && ! grep -q "Test Case.*started" test.log || exit 1

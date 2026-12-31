@@ -359,6 +359,7 @@ final class WordUITests: XCTestCase {
         for n in 0..<26 where !e.isHittable {
             let seen = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", row)).allElementsBoundByIndex.filter(\.isHittable)
             guard let a = seen.first, let z = seen.last else { sleep(1); continue }
+            if n == 13 || n == 25 { print("新样子 还没找到", e, seen.map(\.identifier)); shot("x-找-\(n)") }
             let y = a.frame.midY, l = a.frame.midX, r = seen.count > 1 ? z.frame.midX : min(app.frame.width - 20, l + 240)
             let c = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
             c(n < 13 ? r : l).press(forDuration: 0.05, thenDragTo: c(n < 13 ? l : r), withVelocity: .fast, thenHoldForDuration: 0.1)
@@ -1305,7 +1306,7 @@ final class WordUITests: XCTestCase {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
             XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1); (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
         }
-        func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
+        func panel(_ go: () -> Void) { unfold(go) }
         func still(_ s: String) { sleep(2); let g = grid(); print("格子", s, g, probe); XCTAssertEqual(g.count, 4, s); if g[0] == "bound" || g[0] == "sutra" { XCTAssertLessThanOrEqual(Int(g[2]) ?? 99, 2, "\(s) 没停在整行 \(g)") } }
         open("红楼梦-头两回.txt")
         for f in ["page", "scroll", "sutra", "bound"] {
@@ -1337,13 +1338,20 @@ final class WordUITests: XCTestCase {
         }
     }
 
+    /// 打开换字换纸的面板，换完合上。头一下没点开就说出来，再点一下
+    private func unfold(_ go: () -> Void) {
+        app.buttons["宇宙"].tap()
+        if !app.buttons["好了"].waitForExistence(timeout: 8) { print("新样子 面板没开", probe); shot("x-面板没开"); app.buttons["宇宙"].tap(); XCTAssertTrue(app.buttons["好了"].waitForExistence(timeout: 12), "面板打不开") }
+        sleep(2); go(); app.buttons["好了"].tap(); sleep(3)
+    }
+
     /// 四种后添的书的样子：横竖、三种底、大小字号都截图；弯着折着的地方点哪儿选哪儿；写字、图、英文、对照各一屏；换来换去停在同一个字；停住不再画
     func testBooks() {
         func open(_ f: String, _ more: [String] = []) {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
             XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1); (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
         }
-        func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
+        func panel(_ go: () -> Void) { unfold(go) }
         func paper(_ m: String) { panel { find(app.buttons["材质-\(m)"], "材质-"); app.buttons["材质-\(m)"].tap(); sleep(1) } }
         /// 屏幕上这里选中的是哪个词
         func pick(_ x: CGFloat, _ y: CGFloat, _ w: String) -> String {
@@ -1382,7 +1390,7 @@ final class WordUITests: XCTestCase {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-book", Self.books + f] + more; app.launch()
             XCTAssertTrue(app.buttons["算了"].waitForExistence(timeout: 90)); sleep(1); (app.buttons["排好放进去"].exists ? app.buttons["排好放进去"] : app.buttons["放进去"]).tap(); sleep(4); if app.buttons["就这样"].exists { app.buttons["就这样"].tap(); sleep(1) }
         }
-        func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
+        func panel(_ go: () -> Void) { unfold(go) }
         // 写字：键盘不挡，收起还在
         for f in ["slips", "folds", "album", "vellum"] {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "chun", f == "slips" ? "slip-wood" : f == "folds" ? "sutra-paper" : f == "album" ? "album-paper" : "parchment", f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6); shot("m-\(f)-短文")
@@ -1398,7 +1406,7 @@ final class WordUITests: XCTestCase {
 
     /// 五种后添的纸：手卷、白页各一屏，大字看得出洇；花笺切成一张张，换上换下停在同一个字；硬黄配磁青经是褐的界栏
     func testSheets() {
-        func panel(_ go: () -> Void) { app.buttons["宇宙"].tap(); sleep(2); go(); app.buttons["好了"].tap(); sleep(3) }
+        func panel(_ go: () -> Void) { unfold(go) }
         func paper(_ m: String) { panel { find(app.buttons["材质-\(m)"], "材质-"); app.buttons["材质-\(m)"].tap(); sleep(1) } }
         for f in ["scroll", "page"] { for m in ["xuan-raw", "xuan-sized", "tiger", "yellow-waxed", "letter"] {
             app.terminate(); app.launchArguments = ["-fresh", "-fakeAI", "-world", "chun", m, f]; app.launch(); XCTAssertTrue(app.buttons["升级"].waitForExistence(timeout: 60)); sleep(6); shot("p-\(f)-\(m)")
