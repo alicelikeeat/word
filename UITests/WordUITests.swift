@@ -33,6 +33,13 @@ final class WordUITests: XCTestCase {
         for _ in 0..<3 where l.isEmpty { if let e = try? app.snapshot() { walk(e) } else { sleep(5) } }
         return l
     }
+    /// 眼前最上面那一行。to：只在屏幕上面这几成里找
+    private func topLine(_ n: Int = 12, from: CGFloat = 90, to: CGFloat = 2) -> String {
+        var l: [(CGFloat, String)] = []; let high = app.frame.height * to
+        func walk(_ e: XCUIElementSnapshot) { if e.identifier == "print", e.frame.maxY > from, e.frame.minY < high { l.append((e.frame.minY, e.label)) }; e.children.forEach(walk) }
+        for _ in 0..<3 where l.isEmpty { if let e = try? app.snapshot() { walk(e) } else { sleep(5) } }
+        return String((l.min { $0.0 < $1.0 }?.1 ?? "").prefix(n))
+    }
     /// 剪贴板里现在是什么。测试自己去读，系统会弹窗问许不许，没人答就一直停着；让 App 当成一本书读进来，看它的题目（头十二个字），再说算了
     private func copied() -> String {
         app.buttons["看全部"].tap(); sleep(4); app.buttons["放一本书"].firstMatch.tap(); sleep(2); app.buttons["剪贴板里的文字或网址"].firstMatch.tap()
