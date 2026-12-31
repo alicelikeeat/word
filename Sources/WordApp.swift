@@ -46,7 +46,7 @@ struct RootView: View {
                 Banner(text: desk.tug ?? desk.note)
                 Spacer(minLength: 0)
                 // 第一次的提示放在下面，不压住题目
-                Banner(text: desk.hint && desk.note == nil && !desk.picking && !desk.writing ? "左右滑是读，点两下就写，长按批注，上下滑换一篇" : nil).padding(.bottom, 12)
+                Banner(text: desk.hint && desk.note == nil && !desk.picking && !desk.writing ? desk.universe.shape.rolls || desk.universe.shape.fixed ? "上下滑是读，点两下就写，长按批注" : "左右滑是读，点两下就写，长按批注，上下滑换一篇" : nil).padding(.bottom, 12)
                 Dock(desk: desk).environment(\.patched, Multiverse.material(desk.universe.material).dim).environment(\.faint, Multiverse.material(desk.universe.material).faint)
             }
             .padding(.horizontal, 16)
