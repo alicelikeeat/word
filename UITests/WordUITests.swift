@@ -40,6 +40,13 @@ final class WordUITests: XCTestCase {
         for _ in 0..<3 where l.isEmpty { if let e = try? app.snapshot() { walk(e) } else { sleep(5) } }
         return String((l.min { $0.0 < $1.0 }?.1 ?? "").prefix(n))
     }
+    /// 屏幕上头两行：不停整行的样子，重排以后字对到行上，最多差不到一行
+    private func topTwo(from: CGFloat) -> [String] {
+        var l: [(CGFloat, String)] = []
+        func walk(_ e: XCUIElementSnapshot) { if e.identifier == "print", e.frame.maxY > from, e.frame.minY < app.frame.height { l.append((e.frame.minY, e.label)) }; e.children.forEach(walk) }
+        for _ in 0..<3 where l.isEmpty { if let e = try? app.snapshot() { walk(e) } else { sleep(5) } }
+        return l.sorted { $0.0 < $1.0 }.prefix(2).map { String($0.1.prefix(10)) }
+    }
     /// 剪贴板里现在是什么。测试自己去读，系统会弹窗问许不许，没人答就一直停着；让 App 当成一本书读进来，看它的题目（头十二个字），再说算了
     private func copied() -> String {
         app.buttons["看全部"].tap(); sleep(4); app.buttons["放一本书"].firstMatch.tap(); sleep(2); app.buttons["剪贴板里的文字或网址"].firstMatch.tap()
@@ -1335,7 +1342,12 @@ final class WordUITests: XCTestCase {
                 still("\(f) \(m)"); shot("r-\(f)-\(m)")
                 if m == "white" {
                     for v in 0..<3 { swipe(at(0.5, 0.7), at(0.5, v == 1 ? 0.62 : 0.3)); sleep(2); still("\(f) 滑 \(v)") }
-                    let was = top(); shot("r-\(f)-往下"); if app.buttons["竖排"].exists { app.buttons["竖排"].tap(); sleep(3); app.buttons["横排"].tap(); sleep(3); XCTAssertEqual(top(), was, "横竖来回，挪了地方"); still("\(f) 来回") }
+                    let was = topTwo(from: 100); shot("r-\(f)-往下"); if app.buttons["竖排"].exists {
+                        app.buttons["竖排"].tap(); sleep(3); app.buttons["横排"].tap(); sleep(3); let once = topTwo(from: 100); print("格子 \(f) 横竖来回", was, once)
+                        XCTAssertTrue(was.contains(once.first ?? "空") || once.contains(was.first ?? "空"), "横竖来回，挪了地方 \(was) \(once)"); still("\(f) 来回"); shot("r-\(f)-来回")
+                        // 再来两回，不会越挪越远
+                        for _ in 0..<2 { app.buttons["竖排"].tap(); sleep(2); app.buttons["横排"].tap(); sleep(3) }; XCTAssertEqual(topTwo(from: 100).first, once.first, "来回几次越挪越远")
+                    }
                     // 按着慢慢拖，松手最多走半行
                     swipe(at(0.5, 0.5), at(0.5, 0.52)); still("\(f) 慢拖")
                 }
