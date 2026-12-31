@@ -1333,7 +1333,7 @@ final class WordUITests: XCTestCase {
         /// 屏幕上这里选中的是哪个词
         func pick(_ x: CGFloat, _ y: CGFloat, _ w: String) -> String {
             at(x, y).tap(); guard item("拷贝").waitForExistence(timeout: 6) else { print("新样子 没选中", w, x, y, probe); shot("k-没选中-\(w)"); XCTFail("没选中 " + w); return "" }
-            shot("k-\(w)"); UIPasteboard.general.string = ""; _ = choose("拷贝"); sleep(1); at(0.5, 0.97).tap(); sleep(1); let t = UIPasteboard.general.string ?? ""; print("新样子 选中", w, t); return t
+            shot("k-\(w)"); XCTAssertTrue(choose("拷贝"), w); sleep(1); let t = copied(); print("新样子 选中", w, t); XCTAssertFalse(t.isEmpty, w); return t
         }
         func quiet(_ w: String) { sleep(3); let a = Int(probe[0]) ?? -1; sleep(4); let b = Int(probe[0]) ?? -2; print("新样子 停住", w, a, b); XCTAssertLessThanOrEqual(abs(b - a), 2, "停住了还在画 " + w) }
         open("红楼梦-头两回.txt")
