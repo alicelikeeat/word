@@ -308,7 +308,7 @@ struct Board {
     }
 
     /// 每一页（章）从一叶的第几行起。前面接上一页、收走一页，眼前这一叶的格子都不能挪
-    private var anchors: [Int: (key: String, rows: [Int: Int])] = [:]
+    private var anchors: [Int: (key: String, rows: [Int: Int], holds: [Int: Int])] = [:]
     /// 一段排好的字放到第 n 行起，遇到一叶的末尾就跳到下一叶。回来的是挪过的字、从第几行起、下一段从第几行起
     private static func flow(_ l: SegLayout, _ r: Ruled, _ n: Int, whole: Bool = false) -> (SegLayout, Int, Int) {
         let rows = Int(r.count(l.height))
@@ -336,25 +336,25 @@ struct Board {
 
     /// 横排，有格子：一切高度都是整数行。题目、图、表、纸条占若干整行，里面居中
     private mutating func ruled(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ r: Ruled) {
-        pin(st, &s, "\(r.form)\(r.pitch)", r.form == .album ? r.leaf * 2 : r.leaf) { me, s, pad, again in me.lines(st, &s, again ? me.cache : old, r, pad) }
+        pin(st, &s, "\(r.form)\(r.pitch)", r.form == .album ? r.leaf * 2 : r.leaf) { me, s, pad, holds, again in me.lines(st, &s, again ? me.cache : old, r, pad, holds) }
     }
     /// 一叶（一开）leaf 行：前面接上、收走一页，眼前的格子钉在原处
-    private mutating func pin(_ st: Stream, _ s: inout Scroll, _ key: String, _ leaf: Int, _ run: (inout Board, inout Scroll, Int, Bool) -> [Int: Int]) {
-        let known = anchors[st.id].flatMap { $0.key == key ? $0.rows : nil } ?? [:], page0 = st.segs.first?.page ?? 0, base = boxes.count, blank = s
-        var pad = leaf > 0 ? known[page0] ?? 0 : 0, tries = 0
+    private mutating func pin(_ st: Stream, _ s: inout Scroll, _ key: String, _ leaf: Int, _ run: (inout Board, inout Scroll, Int, [Int: Int], Bool) -> [Int: Int]) {
+        let was = anchors[st.id].flatMap { $0.key == key ? $0 : nil }, known = was?.rows ?? [:], page0 = st.segs.first?.page ?? 0, base = boxes.count, blank = s
+        var pad = leaf > 0 ? known[page0] ?? 0 : 0, tries = 0, holds = was?.holds ?? [:], first = 0
         while true {
-            let starts = run(&self, &s, pad, tries > 0)
-            guard leaf > 0, tries < 3, known[page0] == nil, let a = starts.keys.filter({ $0 > page0 && known[$0] != nil }).min(), let want = known[a], let now = starts[a], now != want else { anchors[st.id] = (key, starts); return }
-            // 前面新接来的一页：多出来的空行留在它的上面，后面的一格不动
-            pad = ((pad + want - now) % leaf + leaf) % leaf; tries += 1
-            boxes.removeSubrange(base...); s = blank
+            let starts = run(&self, &s, pad, holds, tries > 0)
+            guard leaf > 0, tries < 2, known[page0] == nil, let a = starts.keys.filter({ $0 > page0 && known[$0] != nil }).min(), let want = known[a], let now = starts[a], now != want else { anchors[st.id] = (key, starts, holds); return }
+            // 前面新接来的一页：多出来的空行留在它的上面，后面的一格不动。它自己有题目，从新的一叶起，上面留多少都没用，就留在两页中间
+            if tries == 0 { first = now - (holds[a] ?? 0); pad = ((pad + want - now) % leaf + leaf) % leaf } else { pad = 0; holds[a] = ((want - first) % leaf + leaf) % leaf }
+            tries += 1; boxes.removeSubrange(base...); s = blank
         }
     }
     /// 竖排的新样子：一切都站在一行行里，行有编号。画法和横排那一份是一样的道理
     private mutating func lanes(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ v: Lanes) {
-        pin(st, &s, "竖\(v.form)\(v.pitch)", v.form == .album ? v.leaf * 2 : 0) { me, s, pad, again in me.columns(st, &s, again ? me.cache : old, v, pad) }
+        pin(st, &s, "竖\(v.form)\(v.pitch)", v.form == .album ? v.leaf * 2 : 0) { me, s, pad, holds, again in me.columns(st, &s, again ? me.cache : old, v, pad, holds) }
     }
-    private mutating func columns(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ v: Lanes, _ pad: Int) -> [Int: Int] {
+    private mutating func columns(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ v: Lanes, _ pad: Int, _ holds: [Int: Int]) -> [Int: Int] {
         let own = st.mine && !st.article, album = v.form == .album
         var n = pad, stop: CGFloat = 0, starts: [Int: Int] = [:], tailed: Int?
         func wide(_ l: SegLayout) -> Int { max(1, Int((l.width / v.pitch).rounded())) }
@@ -381,6 +381,7 @@ struct Board {
                 continue
             }
             if turned, title { n = album ? v.next(n, true) : n + 1 } else if end { n = album ? v.next(n) : n + 1; tailed = n }
+            if turned, !title { n += holds[g.page] ?? 0 }
             if i == 0 || turned { starts[g.page] = album ? n % (v.leaf * 2) : 0; if st.book != nil { s.starts.append((g.page, i == 0 ? 0 : low(n))) } }
             if v.leaf > 0, g.chars.contains(where: { Things.special($0) }) { style.phase = n % v.leaf }
             let l = layout(of: g, in: st, style, 0, old), cols = title && album ? v.leaf : wide(l)
@@ -404,7 +405,7 @@ struct Board {
         return starts
     }
     /// 真正去排。回来的是每一页从一叶的第几行起
-    private mutating func lines(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ r: Ruled, _ pad: Int) -> [Int: Int] {
+    private mutating func lines(_ st: Stream, _ s: inout Scroll, _ old: Cache, _ r: Ruled, _ pad: Int, _ holds: [Int: Int]) -> [Int: Int] {
         let own = st.mine && !st.article, x = -(Layout.pageWidth - r.left), first = r.first(titled: !own && st.segs.first?.ink == .title)
         s.first = first
         var n = pad, stop: CGFloat = 0, starts: [Int: Int] = [:]
@@ -431,6 +432,7 @@ struct Board {
             let end = Self.ends(st, i), style = Self.style(st, i, own: own, tail: end), turned = i > 0 && st.segs[i - 1].page != g.page, title = g.ink == .title
             let above = y()
             if turned, title { n = r.leaf > 0 ? r.next(n) : n + (r.framed || r.form == .slips ? 1 : r.form == .scroll ? picture : 2) } else if end { n += 1 }
+            if turned, !title { n += holds[g.page] ?? 0 }
             if i == 0 || turned { starts[g.page] = r.leaf > 0 ? n % (r.form == .album ? r.leaf * 2 : r.leaf) : 0; if st.book != nil { s.starts.append((g.page, i == 0 ? 0 : y() - first)) } }
             if title, r.form == .vellum { n += 1 }
             var one = layout(of: g, in: st, style, title ? 0 : Self.lead(st, i, style), old)

@@ -37,21 +37,21 @@
     },
     "mine": {
       "value": [
-        126,
-        24,
-        14
+        111,
+        21,
+        12
       ],
       "evidence": "estimated",
-      "note": "自己写的字"
+      "note": "自己写的字，压深一点，和纸的反差过 4"
     },
     "note": {
       "value": [
-        150,
-        34,
-        22
+        144,
+        33,
+        21
       ],
       "evidence": "estimated",
-      "note": "AI 写的字和改动，朱砂色"
+      "note": "AI 写的字和改动，朱砂色，和纸的反差过 3"
     },
     "depth": {
       "value": 0.94,

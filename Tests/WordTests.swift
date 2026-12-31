@@ -129,7 +129,7 @@ final class WordTests: XCTestCase {
 
     /// 材质库里的每一份都读得出来，照片、颜色、出处齐全
     func testLibraryIsComplete() {
-        let pure = Multiverse.materials.prefix(2), old = Multiverse.materials.dropFirst(2).prefix(6), new = Multiverse.materials.dropFirst(8).prefix(12), gilt = Multiverse.materials.dropFirst(20)
+        let pure = Multiverse.materials.prefix(2), old = Multiverse.materials.dropFirst(2).prefix(6), new = Multiverse.materials.dropFirst(8).prefix(12), gilt = Multiverse.materials.dropFirst(20).prefix(3), more = Multiverse.materials.dropFirst(23)
         XCTAssertEqual(pure.map(\.id), ["white", "black"]); XCTAssertEqual(pure.map(\.pure), [true, true]); XCTAssertEqual(pure.map(\.base), [SIMD3(1, 1, 1), SIMD3(0, 0, 0)]); XCTAssertFalse((old + new).contains(where: \.pure))
         XCTAssertEqual(old.map(\.id), ["paper-old", "indigo-gold", "silk", "lacquer-shell", "paper-new", "paper-book"])
         XCTAssertEqual(old.map(\.craft), [.ink, .gold, .silk, .shell, .press, .ink])
@@ -138,12 +138,12 @@ final class WordTests: XCTestCase {
         for m in old { XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }
         XCTAssertEqual(new.map(\.id), ["bronze", "stele", "bamboo", "fleck", "purple", "goldleaf", "crackle", "old-jade", "enamel", "silk-gold", "kesi", "peacock"])
         // 黄金主题自己的两种底：不反光，也不摆在纸那一套里
-        XCTAssertEqual(gilt.map(\.id), ["su", "qi", "dusk"]); XCTAssertEqual(gilt.map(\.dark), [false, true, true]); for m in gilt { XCTAssertTrue(m.themed, m.id); XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }; XCTAssertFalse((pure + old + new).contains(where: \.themed))
+        XCTAssertEqual(gilt.map(\.id), ["su", "qi", "dusk"]); XCTAssertEqual(more.map(\.id), ["slip-wood", "sutra-paper", "album-paper", "parchment", "xuan-raw", "xuan-sized", "tiger", "yellow-waxed", "letter"]); XCTAssertFalse(more.contains(where: \.themed)); XCTAssertEqual(gilt.map(\.dark), [false, true, true]); for m in gilt { XCTAssertTrue(m.themed, m.id); XCTAssertNil(m.ground, m.id); XCTAssertNil(m.pair, m.id) }; XCTAssertFalse((pure + old + new).contains(where: \.themed))
         // 编号不能和很早以前的材料重名，不然会被换成别的
         for m in Multiverse.materials { XCTAssertEqual(Multiverse.material(m.id).id, m.id); XCTAssertNil(Multiverse.moved[m.id], m.id) }
         for m in new { XCTAssertNotNil(m.ground, m.id); XCTAssertNotNil(Skin.find(m.pair), m.id) }
         for m in Multiverse.materials {
-            XCTAssertFalse(m.work.isEmpty, m.id); XCTAssertEqual(m.license, "CC0-1.0", m.id)
+            XCTAssertFalse(m.work.isEmpty, m.id); XCTAssertTrue(m.license == "CC0-1.0" || m.license == "公有领域（PD）" && more.contains { $0.id == m.id }, m.id)
             let f = Library.folder.appending(path: m.id)
             let c = Photos.pixels(f.appending(path: "base.jpg"), Photos.width, Photos.height, gray: false)
             XCTAssertTrue(c != nil, m.id); XCTAssertTrue(Photos.pixels(f.appending(path: "height.jpg"), Photos.width, Photos.height, gray: true) != nil, m.id)
@@ -335,6 +335,9 @@ final class WordTests: XCTestCase {
         } }
     }
 
+    /// 是不是汉字：标点贴着前一个字，点在它中间算后一个
+    private func han(_ c: Character) -> Bool { c.unicodeScalars.first.map { (0x4E00...0x9FFF).contains($0.value) } ?? false }
+
     /// 简册、经折装、册页、羊皮：横竖、四档字号、几种题目，一个字不丢，不压绳，不出框，不跨折；经折装横竖都齐；点哪个字选哪个字；前面接一章，眼前的不动
     func testNewLooks() {
         defer { Layout.zoom = 1 }
@@ -371,8 +374,8 @@ final class WordTests: XCTestCase {
                 let n = (x.y + g.y - v.top) / v.cell - 0.5, c = (-x.x - g.x) / v.pitch - 0.5; XCTAssertEqual(n, n.rounded(), accuracy: 0.1, tag); XCTAssertEqual(c, c.rounded(), accuracy: 0.2, tag)
             } } }
             // 点在哪个字上，就是哪个字
-            if zoom == 1 || zoom == 1.6 { for x in b.boxes where x.ink == .print { for g in x.layout.glyphs where !g.key.inked && !g.red && g.char % 7 == 3 {
-                let q = CGPoint(x: x.x + g.x - (x.layout.flat ? 2 : 0), y: x.y + g.y - (x.layout.flat ? 0 : 3)), hit = b.hit(q, in: id)
+            if zoom == 1 || zoom == 1.6 { for x in b.boxes where x.ink == .print { for g in x.layout.glyphs where !g.key.inked && !g.red && g.char % 7 == 3 && han(segs.first { $0.id == x.seg }!.chars[g.char]) {
+                let q = CGPoint(x: x.x + g.x - (x.layout.flat ? g.key.size * 0.25 : 0), y: x.y + g.y - (x.layout.flat ? 0 : g.key.size * 0.25)), hit = b.hit(q, in: id)
                 XCTAssertEqual(hit, .char(seg: x.seg, index: g.char), "\(tag) 点歪了")
             } } }
             // 圈一整段：每一块都在纸上，合起来盖住每个字
@@ -404,7 +407,7 @@ final class WordTests: XCTestCase {
                 let q = CGPoint(x: x.x + g.x, y: x.y + g.y), h = g.key.size * 0.4
                 if s.form == .scroll { let d = (-q.x - Board.brink).truncatingRemainder(dividingBy: Board.note1 + Board.crack); if d < h || d > Board.note1 - h { bad += 1 } }
                 else { let d = (q.y - Ruled.brow).truncatingRemainder(dividingBy: Ruled.sheet + Ruled.crack); if d < h || d > Ruled.sheet - h { bad += 1 } }
-                if x.ink == .print, g.char % 9 == 4 { XCTAssertEqual(b.hit(CGPoint(x: q.x - (x.layout.flat ? 2 : 0), y: q.y - (x.layout.flat ? 0 : 3)), in: p.streams[0].id), .char(seg: x.seg, index: g.char), tag) }
+                if x.ink == .print, g.char % 9 == 4, han(p.streams[0].segs.first { $0.id == x.seg }!.chars[g.char]) { XCTAssertEqual(b.hit(CGPoint(x: q.x - (x.layout.flat ? g.key.size * 0.25 : 0), y: q.y - (x.layout.flat ? 0 : g.key.size * 0.25)), in: p.streams[0].id), .char(seg: x.seg, index: g.char), tag) }
             } }
             XCTAssertEqual(bad, 0, "\(tag) 有字写到纸外面了"); XCTAssertGreaterThan(s.count + (s.rule?.leaf ?? 0), 1)
         } } }
@@ -562,7 +565,7 @@ final class WordTests: XCTestCase {
             }
             if Form.old.contains(form) { XCTAssertEqual(b.rects(box, 1..<box.count - 1).count, 3, "\(form)") }
             let s = b.scrolls[0]; if form == .album, let v = s.lanes { XCTAssertEqual(b.hit(CGPoint(x: v.x(s.rows) - 5, y: v.y(s.rows) + 9), in: id), .below(stream: id)); continue }          // 册页一段占整个半开，块和块在同一个半开里
-            XCTAssertEqual(b.hit(form.flat ? CGPoint(x: -200, y: s.text + 60) : CGPoint(x: -s.text - 20, y: 400), in: id), .below(stream: id), "\(form)")
+            XCTAssertEqual(b.hit(form.fixed ? CGPoint(x: -200, y: s.text + 60) : CGPoint(x: -s.text - 20, y: 400), in: id), .below(stream: id), "\(form)")
             // 有字的块彼此不压着
             for (n, a) in b.boxes.enumerated() { for c in b.boxes[(n + 1)...] {
                 XCTAssertFalse(a.rect.insetBy(dx: 1, dy: 1).intersects(c.rect.insetBy(dx: 1, dy: 1)), "\(form) \(a.ink) \(c.ink)")
@@ -730,14 +733,14 @@ final class WordTests: XCTestCase {
             XCTAssertTrue(s.after); XCTAssertFalse(s.before)
             XCTAssertEqual(l.glyphs.count, title.filter { !$0.isWhitespace }.count, f.id); XCTAssertEqual(l.carets.count, title.count + 1, f.id)
             for (i, g) in l.glyphs.enumerated() { for h in l.glyphs[(i + 1)...] { XCTAssertGreaterThan(hypot(g.x - h.x, g.y - h.y), g.key.size * 0.7, "\(f.id) \(title)") } }
-            XCTAssertLessThan(t.rect.maxY, f.flat ? 400 : 860, f.id)
+            XCTAssertLessThan(t.rect.maxY, f.fixed ? 400 : 860, f.id)
             if f == .scroll { XCTAssertGreaterThan(s.paint, 1e5); XCTAssertLessThan(s.length, s.text + 400) }
             // 竖排的引号换成直角的，存着的字没变
             let body = try XCTUnwrap(b.box(p.streams[0].segs[1].id)), quote = p.streams[0].segs[1].chars.firstIndex(of: "“")!
             let g = try XCTUnwrap(body.layout.glyphs.first { $0.char == quote })
-            var u: [UniChar] = [f.flat ? 0x201C : 0x300C], want = [CGGlyph(0)]
+            var u: [UniChar] = [f.fixed ? 0x201C : 0x300C], want = [CGGlyph(0)]
             CTFontGetGlyphsForCharacters(g.font, &u, &want, 1)
-            if !f.flat { XCTAssertEqual(g.key.glyph, want[0], f.id) }
+            if !f.fixed { XCTAssertEqual(g.key.glyph, want[0], f.id) }
         }
     }
 
@@ -759,9 +762,9 @@ final class WordTests: XCTestCase {
             func spots(_ x: Board.Box) -> [(CGPoint, CGFloat)] { let c = Array(x.tuck ? note : text); return x.layout.glyphs.map { (CGPoint(x: x.x + $0.x, y: x.y + $0.y), min(x.layout.size, $0.key.size) * (x.tuck && c[$0.char].isASCII ? 0.3 : 1)) } }
             let all = spots(head) + spots(box) + spots(tail)
             for u in all.indices { for v in all.indices where v > u { XCTAssertGreaterThan(hypot(all[u].0.x - all[v].0.x, all[u].0.y - all[v].0.y), min(all[u].1, all[v].1) * 0.45, tag) } }
-            for g in spots(box) + spots(tail) { if f.flat { XCTAssertGreaterThan(g.0.x, Layout.margin - Layout.pageWidth, tag); XCTAssertLessThan(g.0.x, 16 - Layout.margin, tag) } else { XCTAssertLessThan(g.0.y.truncatingRemainder(dividingBy: 874), 800, tag) } }
+            for g in spots(box) + spots(tail) { if f.fixed { XCTAssertGreaterThan(g.0.x, Layout.margin - Layout.pageWidth, tag); XCTAssertLessThan(g.0.x, 16 - Layout.margin, tag) } else { XCTAssertLessThan(g.0.y.truncatingRemainder(dividingBy: 874), 800, tag) } }
             for x in [head, box, tail] { for c in stride(from: 1, to: x.count - 1, by: 3) { let q = x.layout.carets[c]
-                XCTAssertEqual(b.hit(f.flat ? CGPoint(x: x.x + q.x + 1, y: x.y + q.y + x.layout.pitch / 2) : CGPoint(x: x.x + q.x, y: x.y + q.y + 1), in: p.streams[i].id), .char(seg: x.seg, index: c), "\(tag) \(x.tuck) 第 \(c) 个") } }
+                XCTAssertEqual(b.hit(f.fixed ? CGPoint(x: x.x + q.x + 1, y: x.y + q.y + x.layout.pitch / 2) : CGPoint(x: x.x + q.x, y: x.y + q.y + 1), in: p.streams[i].id), .char(seg: x.seg, index: c), "\(tag) \(x.tuck) 第 \(c) 个") } }
             // 写的时候摊开
             b.open = n; b.build(p); XCTAssertEqual(b.box(n)?.tuck, false)
             // 存了再读还收着；删掉以后正文并回原样
@@ -779,7 +782,7 @@ final class WordTests: XCTestCase {
             let (p, b) = paper(f, [(.title, "陋室铭 · 刘禹锡"), (.print, text), (.print, text), (.mine, "我也去过"), (.print, text), (.ai, "他等的是一个懂他的人。")]), id = p.streams[0].id
             for (n, x) in b.boxes.enumerated() {
                 for y in b.boxes[(n + 1)...] where f != .album { XCTAssertFalse(x.rect.insetBy(dx: 1, dy: 1).intersects(y.rect.insetBy(dx: 1, dy: 1)), "\(f) \(z) \(x.ink) \(y.ink)") }
-                if f.flat { XCTAssertTrue(x.layout.glyphs.allSatisfy { $0.x > 0 && $0.x < Layout.measure + 2 }, "\(f) \(z)") } else if f != .album { XCTAssertLessThan(x.rect.maxY, f == .scroll ? 484 + 20 * max(1, z) : 775, "\(f) \(z) \(x.ink)") }
+                if f.fixed { XCTAssertTrue(x.layout.glyphs.allSatisfy { $0.x > 0 && $0.x < Layout.measure + 2 }, "\(f) \(z)") } else if f != .album { XCTAssertLessThan(x.rect.maxY, f == .scroll ? 484 + 20 * max(1, z) : 775, "\(f) \(z) \(x.ink)") }
             }
             let box = b.boxes[1], l = box.layout
             if let k = [Form.scroll: 21.3, .page: 19.5, .sutra: 26, .bound: 25][f] { XCTAssertEqual(l.size, k * z, accuracy: 0.01) }
@@ -833,7 +836,7 @@ final class WordTests: XCTestCase {
                 for g in st.segs { let x = try XCTUnwrap(b.box(g.id)); XCTAssertEqual(x.layout.carets.count, g.chars.count + 1, f.id); XCTAssertGreaterThan(x.layout.width, 0) }
                 for (i, q) in b.plates.enumerated() {
                     XCTAssertGreaterThan(q.rect.width, 10); XCTAssertGreaterThan(q.rect.height, 10)
-                    let low = q.rect.minY.truncatingRemainder(dividingBy: f == .album ? 874 : 1e6); XCTAssertGreaterThanOrEqual(low, f.flat ? 0 : 60, f.id); if !f.flat { XCTAssertLessThan(low + q.rect.height, 790, f.id) } else { XCTAssertGreaterThanOrEqual(q.rect.minX, -Layout.pageWidth + 20) }
+                    let low = q.rect.minY.truncatingRemainder(dividingBy: f == .album ? 874 : 1e6); XCTAssertGreaterThanOrEqual(low, f.fixed ? 0 : 60, f.id); if !f.fixed { XCTAssertLessThan(low + q.rect.height, 790, f.id) } else { XCTAssertGreaterThanOrEqual(q.rect.minX, -Layout.pageWidth + 20) }
                     for r in b.plates[(i + 1)...] { XCTAssertFalse(q.rect.intersects(r.rect), "\(f.id) 两块叠在一起") }
                     for x in b.boxes { for g in x.layout.glyphs { XCTAssertFalse(q.rect.insetBy(dx: 3, dy: 3).contains(CGPoint(x: x.x + g.x, y: x.y + g.y)), "\(f.id) \(n) 压着字") } }
                 }

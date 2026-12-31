@@ -750,6 +750,12 @@ enum Layout {
             // 点号、问号和收尾的引号可以挂在行外；开头的引号不留在行尾
             // 中文和英文挨着，中间空一点
             if latin != nil, !s.cells, !fresh, i > 0, (k == .side) != (kinds[i - 1] == .side), k == .full || kinds[i - 1] == .full { y += s.size * 0.14 }
+            // 一段很短的（简册，绳和绳之间）：后面跟着的标点会压到绳上，就连着这个字一起跳过去
+            if !s.bands.isEmpty, !fresh, k == .full {
+                var n = h, j = i + 1
+                while j < chars.count, [.point, .mark, .close].contains(kinds[j]) { n += kinds[j] == .close ? min(wide(j), s.size) * 0.86 : one * (kinds[j] == .point ? 0.62 : 0.92); j += 1 }
+                if j > i + 1 { if kinds[j - 1] != .close { n -= one * 0.4 }; if y + n > room + 12 { turn() } }
+            }
             if !fresh {
                 if s.cells, k == .open {} else if k == .open { if y + h + one > room + 0.5 { turn() } }
                 else if ![.point, .mark, .close, .newline, .space, .silent, .note].contains(k), y + h > room + 0.5 { turn() }
