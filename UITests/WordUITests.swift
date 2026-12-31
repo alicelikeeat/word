@@ -1364,7 +1364,7 @@ final class WordUITests: XCTestCase {
             at(x, y).tap(); guard item("拷贝").waitForExistence(timeout: 6) else { print("新样子 没选中", w, x, y, probe); shot("k-没选中-\(w)"); XCTFail("没选中 " + w); return "" }
             shot("k-\(w)"); XCTAssertTrue(choose("拷贝"), w); sleep(1); let t = copied(); print("新样子 选中", w, t); XCTAssertFalse(t.isEmpty, w); return t
         }
-        func quiet(_ w: String) { sleep(3); let a = Int(probe[0]) ?? -1; sleep(4); let b = Int(probe[0]) ?? -2; print("新样子 停住", w, a, b); XCTAssertLessThanOrEqual(abs(b - a), 2, "停住了还在画 " + w) }
+        func quiet(_ w: String) { sleep(3); let a = Int(probe[0].filter { $0.isNumber || $0 == "-" }) ?? -1; sleep(4); let b = Int(probe[0].filter { $0.isNumber || $0 == "-" }) ?? -2; print("新样子 停住", w, a, b); XCTAssertLessThanOrEqual(abs(b - a), 2, "停住了还在画 " + w) }
         open("红楼梦-头两回.txt")
         for (f, m) in [("slips", "slip-wood"), ("folds", "sutra-paper"), ("album", "album-paper"), ("vellum", "parchment")] {
             // 每一种都从头一回看起：书只有两回，一路往后滑会滑出书去
@@ -1426,7 +1426,7 @@ final class WordUITests: XCTestCase {
         app.buttons["目录"].tap(); XCTAssertTrue(app.buttons["章-1"].waitForExistence(timeout: 10)); app.buttons["章-1"].tap(); sleep(3); swipe(at(0.5, 0.7), at(0.5, 0.3)); sleep(3); let was = top()
         paper("letter"); shot("q-花笺-白页"); XCTAssertEqual(top(), was, "换上花笺，挪了地方")
         for _ in 0..<3 { paper("paper-new"); paper("letter") }; print("新纸 换来换去", was, top()); XCTAssertEqual(top(), was, "来回换，越换越往前")
-        for n in 0..<3 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(3); shot("q-花笺-往下-\(n)") }; let a = Int(probe[0]) ?? 0; sleep(4); XCTAssertLessThanOrEqual((Int(probe[0]) ?? 0) - a, 2, "停住了还在画"); print("新纸 显卡", probe[10], probe[16])
+        for n in 0..<3 { swipe(at(0.5, 0.75), at(0.5, 0.25)); sleep(3); shot("q-花笺-往下-\(n)") }; let a = Int(probe[0].filter { $0.isNumber || $0 == "-" }) ?? 0; sleep(4); XCTAssertLessThanOrEqual((Int(probe[0].filter { $0.isNumber || $0 == "-" }) ?? 0) - a, 2, "停住了还在画"); print("新纸 显卡", probe[10], probe[16])
         panel { app.buttons["样子-scroll"].tap(); sleep(2); find(app.buttons["材质-letter"], "材质-"); app.buttons["材质-letter"].tap(); sleep(1) }; shot("q-花笺-手卷"); swipe(at(0.2, 0.5), at(0.8, 0.5)); sleep(3); shot("q-花笺-手卷-往后")
         at(0.5, 0.3).tap(); XCTAssertTrue(item("拷贝").waitForExistence(timeout: 6)); shot("q-花笺-选中"); at(0.5, 0.97).tap(); sleep(1)
         app.buttons["沉浸阅读"].tap(); sleep(4); app.buttons["横排"].tap(); sleep(3); shot("q-花笺-手卷横"); app.buttons["竖排"].tap(); sleep(2); app.buttons["离开沉浸阅读"].tap(); sleep(3)
