@@ -1836,9 +1836,20 @@ final class Desk: NSObject, UITextViewDelegate {
 
     /// 换主题：纸是原来的样子，黄金有素和漆两面。存着的字、每本书原来的字和纸都不动
     func wear(theme t: Theme) {
-        guard t != theme else { return }
-        theme = t; t.keep(); guise()
+        guard t != theme, !swapping else { return }
+        t.keep()
+        // 自己画的面板和系统的面板不能当场对调：旧的那一块还没收完，新的盖上来，它就卡在半路，合上以后整个屏幕点不动。
+        // 先合上，换好了，再从按钮里长出来
+        guard picking, (t.look(dark: dim ?? false)?.glass == true) != (look?.glass == true) else { theme = t; return guise() }
+        swapping = true; picking = false
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(0.5)); guard let self else { return }
+            self.theme = t; self.guise()
+            try? await Task.sleep(for: .seconds(0.8)); self.swapping = false
+            if !self.sheeted, !self.writing, !self.calm, !self.far { self.picking = true }
+        }
     }
+    @ObservationIgnored private var swapping = false
     /// 系统换了深浅
     func dusk(_ dark: Bool) { guard dark != dim else { return }; dim = dark; guise() }
     /// 眼前该穿哪一身，就给每一卷换上；要用的纸先备进显存，换的时候不闪
