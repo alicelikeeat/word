@@ -1044,12 +1044,12 @@ final class WordUITests: XCTestCase {
     func testPane() {
         func say(_ w: String) { sleep(3); print("乱码 诊", w, probe[3], probe.suffix(2)) }
         unbox(); say("纸")
-        XCUIDevice.shared.appearance = .dark; say("纸 系统深"); XCUIDevice.shared.appearance = .light; say("纸 系统浅"); XCUIDevice.shared.appearance = .dark; say("纸 系统又深"); XCUIDevice.shared.appearance = .light; say("纸 系统又浅")
+        system(dark: true); say("纸 系统深"); system(dark: false); say("纸 系统浅"); 
         don("主题-玻璃"); doff(); say("玻璃 跟着")
-        XCUIDevice.shared.appearance = .dark; say("玻璃 系统深"); shot("d-1"); XCUIDevice.shared.appearance = .light; say("玻璃 系统浅"); shot("d-2")
-        for (n, k) in ["page", "dusk", "page", "dusk", "auto", "dusk"].enumerated() { bar(); don("璃-" + k); doff(); say("玻璃 " + k); shot("d-3-\(n)-\(k)"); sleep(6); shot("d-4-\(n)-\(k)") }
+        system(dark: true); say("玻璃 系统深"); shot("d-1"); system(dark: false); say("玻璃 系统浅"); shot("d-2")
+        for (n, k) in ["page", "dusk", "page", "dusk", "auto", "dusk"].enumerated() { bar(); don("璃-" + k); doff(); say("玻璃 " + k); shot("d-3-\(n)-\(k)"); sleep(5); say("后 " + k); shot("d-4-\(n)-\(k)") }
         bar(); don("璃-auto"); doff(); say("玻璃 又跟着")
-        XCUIDevice.shared.appearance = .dark; say("玻璃 又跟着 系统深"); shot("d-5"); XCUIDevice.shared.appearance = .light; say("玻璃 又跟着 系统浅")
+        system(dark: true); say("玻璃 又跟着 系统深"); shot("d-5"); system(dark: false); say("玻璃 又跟着 系统浅")
         for f in ["scroll", "sutra"] { bar(); don("主题-纸"); doff(); don("样子-" + f, "主题-玻璃", "璃-page"); doff(); say(f + " page"); shot("d-6-" + f); bar(); don("璃-dusk"); doff(); say(f + " dusk"); shot("d-7-" + f) }
     }
 
